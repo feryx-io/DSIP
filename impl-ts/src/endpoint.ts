@@ -398,6 +398,20 @@ export class Endpoint {
         this.endGrant(old, this.grantsIssued.get(id)!.keyScopes);
         return this.rotateDue();
       }
+      case "regrant_card": {
+        // §19.4 "A changed card" (spec-gap 192): a grant that follows a live grant we issued only to carry a changed
+        // profile card; one we did not issue, already followed or revoked, or past its valid_until is unknown
+        const followed = e["grant"] as string;
+        const old = this.grantsIssued.get(followed);
+        if (old === undefined || old.valid_until <= this.now) return void this.emit.push({ refused: "unknown-grant" });
+        // §19.4 (spec-gap 192): it permits exactly what the followed grant did, so the followed grant MUST NOT be
+        // revoked at the authority (no `revoke`). P§12.5: nor is this an ending, so nothing is due and nothing rotates
+        this.grantsIssued.delete(followed); // withdrawn at the granting side
+        // Same scope, valid_until and audience, the keys of its scopes at their current epochs (P§12.3); the followed
+        // grant heads the new grant's chain, before its own, as when re-granting for a rotation (P§12.5, spec-gap 159)
+        return this.issueGrant(followed, old.grantee, e["id"] as string, old.scope, old.valid_until,
+          old.presence_audience, [followed, ...old.chain]);
+      }
       case "reject_introduction": {
         const intro = e["introduction"] as string;
         const from = this.requests.get(intro);

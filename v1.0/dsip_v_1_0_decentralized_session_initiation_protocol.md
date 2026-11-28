@@ -1998,7 +1998,9 @@ An `invite` from an identity holding no grant (and matching no other allow polic
 
 **On an introduction.** The card is the member `profile` of the `sealed` plaintext, beside `purpose`: `{"purpose": "…", "profile": {…}}`. An introduction that carries a card therefore seals its purpose (the empty string when it states none), and it lists `profile-card/1.0` in `dsip.extensions`. An introduction that carries `sealed` and lists the extension MAY be up to **16,384** encoded bytes; every other introduction stays at 4,096. A holder cannot see whether a sealed plaintext holds a card, so the larger cap is the extension's, not the card's.
 
-**On a grant.** The card is the member `profile`: `{alg, enc, ct}`, HPKE as for a sealed purpose (`alg` `hpke-base-x25519-sha256-aes128gcm`), to the key agreement key of the grant's `to` (the grantee identity, so each of its devices opens it), `info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"profile": {…}}`. A grant that carries `profile` lists `profile-card/1.0` in `dsip.extensions`. A grantor sends a changed card with a grant that follows a grant (above).
+**On a grant.** The card is the member `profile`: `{alg, enc, ct}`, HPKE as for a sealed purpose (`alg` `hpke-base-x25519-sha256-aes128gcm`), to the key agreement key of the grant's `to` (the grantee identity, so each of its devices opens it), `info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"profile": {…}}`. A grant that carries `profile` lists `profile-card/1.0` in `dsip.extensions`.
+
+**A changed card** *(spec-gap 192)*. A grantor sends a changed card to a grantee on a grant that follows the live grant it issued to that grantee (above), with the followed grant's `scope`, `valid_until` and `presence_audience` unchanged, and the presence keys those carry now (P§12.3). Such a grant permits exactly what the followed one did, so the grantor MUST NOT revoke the followed grant at its authority for it: a revocation would end the presence subscription that grant admitted (P§7), which the grantee takes as the share ending ("Keeping it", below) and so drops the card it was just sent. The followed grant is withdrawn at the granting side and heads the new grant's chain, exactly as when re-granting for a key rotation (P§12.5, spec-gap 159): each grant of the chain still admits at the authority until the chain's `valid_until`, and ending or changing the share later revokes them all. To the grantee it is a grant that follows a grant like any other. A client sends it only while its user's choice to share with a grant given stands ("Consent"), and only to a grantee known to support the extension.
 
 **Who may be sent one.** The schemas of a receiver without the extension refuse a grant that carries `profile` and a sealed plaintext that is not exactly a purpose, and its size check refuses a larger introduction; an introduction is never answered, so the sender would not learn of it. A sender therefore MUST NOT send a card unless the receiving identity is known to support `profile-card/1.0` (§11.4), which it is when any of these holds:
 
@@ -2867,6 +2869,11 @@ or rejects.
 - §19.4: how the receiver of a grant's profile card learns that the grant was revoked, which it is never sent: a
   presence subscription that presented the grant ends `policy.terminated` before the grant's `valid_until`
   (spec-gap 190). No message, schema or vector changes: what the authority sends was P§7's already.
+- §19.4: a grant that follows a grant only to carry a changed profile card keeps the followed grant's `scope`,
+  `valid_until` and `presence_audience` and does not revoke it at the authority; the followed grant heads the new
+  one's chain, as in a key rotation (spec-gap 192). The text sent a changed card on a following grant, whose
+  revocation of the followed grant ended the grantee's presence subscription, which the grantee takes as the
+  grant's revocation (spec-gap 190) and drops the card. No message or schema changes.
 - §12.8 rule 7, §12.9: an `update` is outstanding only while `now < expires_at`; unanswered then, it lapses for both
   sides, the sender treating it as rejected with `session.expired` (spec-gap 191). The text had no end for an update
   never answered but `bye`. No message or schema changes.

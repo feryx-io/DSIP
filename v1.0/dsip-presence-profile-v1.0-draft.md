@@ -353,7 +353,9 @@ A client MAY say that it holds presence it cannot read.
 - **Rotation chains** (spec-gap 159). The grants that followed one another by re-granting form a chain, which all share
   one `valid_until`; the device that issued them keeps it. Each still admits at the authority, so when the share ends
   early or changes (P§7), the device revokes every grant of the chain, not only the newest. A chain whose `valid_until`
-  has passed needs no revocation.
+  has passed needs no revocation. A grant that followed another only to carry a changed profile card (core §19.4,
+  spec-gap 192) joins the chain the same way: it changes nothing the grantee may do, and the grant it followed is not
+  revoked.
 
 ### P§12.6 Profiles and migration
 

@@ -5747,3 +5747,37 @@ An update that arrives already expired was never a question: the pipeline refuse
 Vectors (hand-authored): `state/renegotiation-update-lapses-unanswered`, `state/renegotiation-inbound-update-lapses`,
 `state/renegotiation-ended-session-update-does-not-lapse`. The trace format gains `validity` on `local update`,
 `expires_at` on a received `update`, and the emission `ui update_lapsed` (vectors README, "Update expiry").
+
+## 192. §19.4, P§7 — sending a changed profile card makes its receiver drop it
+
+**Found** 2026-11-28, on devices: a picture added after two identities were already contacts never reached the other
+side (the app sent a card only with an introduction and with the grant answering one). **Decided (2026-11-28, user):
+(a), a following grant that does not revoke.**
+
+§19.4 "On a grant" sent a changed card "with a grant that follows a grant". A grant that follows a grant
+(spec-gap 150) revokes the followed grant at the grantor's authority, and P§7 has the authority end every presence
+subscription that grant admitted with `policy.terminated`. Spec-gap 190 made exactly that, before the grant's
+`valid_until`, the grantee's sign that the grant was revoked, on which it stops showing the grantor's card. So the
+two rules together had the new card dropped as it arrived whenever the grantee watched the grantor, and every
+contact's watch ended and began again each time a picture changed. Read from the text and from dsip-rs
+(`dsip-session` `Regrant`, `dsip-phone` presence); not run on devices.
+
+Choices:
+
+- **(a) A following grant for a card does not revoke.** Same `scope`, `valid_until` and `presence_audience`; the
+  followed grant heads the new one's chain, as a re-grant for a key rotation does (spec-gap 159). Nothing on the wire
+  is new, presence is untouched, and the three implementations already keep chains.
+- **(b) Keep revoking; the grantee ignores the termination** when it holds a grant following the one it presented,
+  and subscribes again. Presence still ends and begins on every change, and it depends on the new grant arriving
+  before the `terminated` notify.
+- **(c) A message of its own for a card.** No grant involved, but a new type, schema and vectors in all three
+  implementations.
+
+**Chosen: (a).** §19.4 "A changed card"; P§12.5 "Rotation chains" says such a grant joins the chain.
+
+Vectors (hand-authored): `state/first-contact-card-regrant`, `state/first-contact-card-regrant-then-changed`,
+`state/presence-keys-card-regrant-rotates-nothing`. The trace format gains the local event `regrant_card` (vectors
+README). The card is not in a trace: sealing it is covered by the `profile-card` vectors of spec-gap 186.
+
+The app (user, same day): a changed picture or name, or turning on sharing with accepted requests, sends the card
+by such a grant to every identity holding a live grant from this one that supports the extension.

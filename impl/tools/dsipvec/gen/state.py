@@ -873,6 +873,47 @@ def vectors() -> list[dict]:
                [{"revoke": [G2]}, S(type="grant", to=CAROL, session=G2, id=G3, scope=["dsip.invite", "dsip.subscribe"],
                                     valid_until=NOW + 3600, presence_audience="family")], {}, contacts(grants_issued=[G3])),
     ]))
+    C1, C2, C3 = uid("card-1", NOW + 21), uid("card-2", NOW + 22), uid("card-3", NOW + 23)
+    out.append(fctrace("first-contact-card-regrant",
+                       "A grant that follows a grant only to carry a changed profile card (§19.4, spec-gap 192) has the "
+                       "followed grant's scope, valid_until and audience, and its session names the followed grant, which is "
+                       "not revoked at the authority: it permits nothing new, and a revocation would end the presence "
+                       "subscription the followed grant admitted. The followed grant is withdrawn here and heads the new "
+                       "grant's chain, so ending the share later revokes both, newest first. A grant we did not issue, or one "
+                       "already followed, is refused unknown-grant.", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite", "dsip.subscribe"], "valid_until": year,
+                "presence_audience": "family"},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite", "dsip.subscribe"], valid_until=year,
+                  presence_audience="family")], {}, contacts(grants_issued=[G1])),
+        fcstep({"local": "regrant_card", "grant": G9, "id": C1}, [{"refused": "unknown-grant"}], {}, contacts(grants_issued=[G1])),
+        fcstep({"local": "regrant_card", "grant": G1, "id": C1},
+               [S(type="grant", to=CAROL, session=G1, id=C1, scope=["dsip.invite", "dsip.subscribe"], valid_until=year,
+                  presence_audience="family")], {}, contacts(grants_issued=[C1])),
+        fcstep({"local": "regrant_card", "grant": G1, "id": C2}, [{"refused": "unknown-grant"}], {}, contacts(grants_issued=[C1])),
+        fcstep({"local": "regrant_card", "grant": C1, "id": C2},
+               [S(type="grant", to=CAROL, session=C1, id=C2, scope=["dsip.invite", "dsip.subscribe"], valid_until=year,
+                  presence_audience="family")], {}, contacts(grants_issued=[C2])),
+        fcstep({"local": "revoke", "grant": C2}, [{"revoke": [C2, C1, G1]}], {}, contacts()),
+        fcstep({"local": "regrant_card", "grant": C2, "id": C3}, [{"refused": "unknown-grant"}], {}, contacts()),
+    ]))
+    out.append(fctrace("first-contact-card-regrant-then-changed",
+                       "A grant that followed another for a card (spec-gap 192) is one of a chain: a later grant that changes "
+                       "the share (spec-gap 150) revokes it and the grants it followed, and only a live grant can be followed "
+                       "for a card.", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite", "dsip.subscribe"], "valid_until": NOW + 100},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite", "dsip.subscribe"], valid_until=NOW + 100)],
+               {}, contacts(grants_issued=[G1])),
+        fcstep({"local": "regrant_card", "grant": G1, "id": C1},
+               [S(type="grant", to=CAROL, session=G1, id=C1, scope=["dsip.invite", "dsip.subscribe"], valid_until=NOW + 100)],
+               {}, contacts(grants_issued=[C1])),
+        fcstep({"local": "regrant", "grant": C1, "id": C2, "scope": ["dsip.invite"], "valid_until": NOW + 100},
+               [{"revoke": [C1, G1]}, S(type="grant", to=CAROL, session=C1, id=C2, scope=["dsip.invite"], valid_until=NOW + 100)],
+               {}, contacts(grants_issued=[C2])),
+        fcstep({"advance": 100}, []),
+        fcstep({"local": "regrant_card", "grant": C2, "id": C3}, [{"refused": "unknown-grant"}]),
+    ]))
     out.append(fctrace("first-contact-regrant-expired",
                        "Only a live grant can be followed: once its valid_until has passed, a regrant is refused unknown-grant "
                        "and the contact must introduce again (spec-gap 150, §12.9).", BOBPH_SELF, [
