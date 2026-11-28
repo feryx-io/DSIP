@@ -4,7 +4,8 @@
  *
  * Spec: M§5.4 / M§8.5 (durable processing, spec-gap 44; own items, spec-gap 47; re-joining,
  * spec-gap 69), M§12.1–M§12.3 (archive keys, archiving, a new device's first sync — spec-gaps 51,
- * 63, 64, 68), M§7.5 (successor groups, spec-gap 61).
+ * 63, 64, 68; a profile card in a conversation is state too, M§8.6, spec-gap 193), M§7.5 (successor groups,
+ * spec-gap 61).
  */
 import type { Json, JsonObject } from "../did.js";
 import type { Machine, Step } from "./device.js";
@@ -120,7 +121,10 @@ interface HeldRecord {
   record: JsonObject;
 }
 
-/** Whether a history step's `object` is a timeline entry: content, or no object named. Spec: M§12.2, M§13.3 */
+/**
+ * Whether a history step's `object` is a timeline entry: content, or no object named. A receipt, a call event or a
+ * profile card is state: archived and applied once by `id`, never shown. Spec: M§12.2, M§13.3, M§8.6 (spec-gap 193)
+ */
 function isTimeline(object: Json | undefined): boolean {
   return object === undefined || object === "content";
 }
@@ -174,7 +178,7 @@ export class History implements Machine {
         emit.push({ duplicate: id });
       } else {
         this.known.add(id);
-        // a receipt or call event is state, not a timeline entry; content (or no object named) is
+        // a receipt, call event or profile card is state, not a timeline entry; content (or no object named) is
         if (isTimeline(item["object"])) {
           this.show(id, seq);
           emit.push({ show: id });
