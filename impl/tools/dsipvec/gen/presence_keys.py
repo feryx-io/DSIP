@@ -176,6 +176,29 @@ def vectors() -> list[dict]:
            keys({"main": 1, FAMILY: 1}), [G6, G7]),
     ], {"sealed": ["main", FAMILY], "grant_ids": [R1]}))
 
+    # ---------------------------------------------------------------- spec-gap 192: a grant followed for a card
+    K1, K2 = uid("pk-k1", NOW + 8), uid("pk-k2", NOW + 9)
+    out.append(ktrace("presence-keys-card-regrant-rotates-nothing",
+                      "§19.4 (spec-gap 192): a grant that follows a grant only to carry a changed profile card carries the "
+                      "keys of the followed grant's scopes at their current epochs, revokes nothing and rotates nothing: "
+                      "the grantee keeps all it had. The followed grant heads the chain, as when re-granting for a rotation "
+                      "(spec-gap 159), and a rotation later follows the new grant.", [
+        *granting("pk-i1", APH, ALICE, G1, INV_SUB, audience=FAMILY, kids=["main.0", F0]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        st({"local": "regrant_card", "grant": G1, "id": K1},
+           [grant_sent(ALICE, G1, K1, INV_SUB, audience=FAMILY, kids=["main.0", F0])],
+           keys({"main": 0, FAMILY: 0}, chains={K1: [G1]}), [G2, K1]),
+        st({"local": "revoke", "grant": G2},
+           [{"revoke": [G2]}, rotated("main", 1), grant_sent(ALICE, K1, R1, INV_SUB, audience=FAMILY, kids=["main.1", F0])],
+           keys({"main": 1, FAMILY: 0}, chains={R1: [K1, G1]}), [R1]),
+        st({"local": "regrant_card", "grant": R1, "id": K2},
+           [grant_sent(ALICE, R1, K2, INV_SUB, audience=FAMILY, kids=["main.1", F0])],
+           keys({"main": 1, FAMILY: 0}, chains={K2: [R1, K1, G1]}), [K2]),
+        # main rotated a moment ago and waits out T-Presence-Rotate; family never did and rotates at once
+        st({"local": "revoke", "grant": K2}, [{"revoke": [K2, R1, K1, G1]}, rotated(FAMILY, 1)],
+           keys({"main": 1, FAMILY: 1}, {"main": NOW + 60}), []),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1]}))
+
     # ---------------------------------------------------------------- P§12.5: a sibling's epoch
     OTHER = tag(did_key_secret("bob"), BOB, "work")
     out.append(ktrace("presence-keys-sibling-epoch",

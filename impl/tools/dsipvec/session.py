@@ -346,6 +346,17 @@ class Endpoint:
             self.end_grant(old, keep=self.grants_issued[ev["id"]]["keys"])
             self.rotate_due()
             return
+        if kind == "regrant_card":
+            # §19.4 (spec-gap 192): a grant that follows a live grant we issued only to carry a changed profile card
+            # permits what the followed grant did, so the followed grant heads its chain and is not revoked
+            old = self.grants_issued.get(ev["grant"])
+            if old is None or old["valid_until"] <= self.now:
+                self.emit({"refused": "unknown-grant"})
+                return
+            del self.grants_issued[ev["grant"]]
+            self.issue_grant(ev["id"], old["grantee"], old["scope"], old["valid_until"], ev["grant"], old["audience"],
+                             [ev["grant"]] + old["chain"])
+            return
         if kind == "reject_introduction":
             req = self.requests.pop(ev["introduction"], None)
             if req is None:
