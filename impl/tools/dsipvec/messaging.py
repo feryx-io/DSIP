@@ -43,8 +43,10 @@ HANDOVER_WAIT_S = 300          # M§7.4 (spec-gap 71): how long a mailbox holds 
 MESSAGE_SCHEMAS = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put",
                    "mailbox-config"]
 OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "call-event", "archive-record", "recording-acceptance",
-                  "call-record"]
+                  "call-record", "profile-card"]
 MESSAGING_PROFILE = "messaging/1.0"
+# objects that are state, applied once by id and never a timeline entry (spec-gaps 63, 64, 68; a card, spec-gap 193)
+STATE_OBJECTS = ("receipt", "call-event", "profile-card")
 
 # Registries (M§17). Membership is checked here; the schemas only check token shape.
 DEPOSIT_CLASSES = {"handshake", "application", "welcome", "group-info", "ephemeral", "archive", "introduction", "grant"}
@@ -200,7 +202,7 @@ def check_object(o: dict, ctx: dict) -> dict:
         return accept(effective={"render": "ignore"})  # M§8.1: unknown object ignored
     if not schema_ok(name, o):
         return reject("schema-invalid")
-    if name in ("content", "receipt", "activity"):
+    if name in ("content", "receipt", "activity", "profile-card"):
         if o["sender"] != ctx.get("leaf_identity"):  # M§8.1: sender = MLS leaf identity
             return reject("sender-mismatch")
         # spec-gap 52: an undisclosed read watermark travels in the personal group (M§10.5) and names the
@@ -208,13 +210,15 @@ def check_object(o: dict, ctx: dict) -> dict:
         private_read = name == "receipt" and o.get("kind") == "read" and ctx.get("conversation_kind") == "personal"
         if o["conversation"] != ctx.get("conversation") and not private_read:
             return reject("conversation-mismatch")
-    if name in ("content", "receipt"):
+    if name in ("content", "receipt", "profile-card"):
         if abs(U.timestamp_ms(o["id"]) // 1000 - o["sent_at"]) > ULID_TOLERANCE_S:
             return reject("ulid-sent-at-mismatch")
     if name in ("archive-key", "call-event", "recording-acceptance") and ctx.get("conversation_kind") != "personal":  # M§12.1, M§13.3, C§5
         return reject("personal-group-only")
     if name == "call-record":
         return check_call_record(o, ctx)
+    if name == "profile-card":
+        return check_profile_card_object(o, ctx)
     if name == "content":
         return check_content(o, ctx)
     if name == "receipt":
@@ -228,6 +232,17 @@ def check_object(o: dict, ctx: dict) -> dict:
     if name == "activity":
         return accept(effective={"activity": o["activity"] if o["activity"] in ACTIVITIES else "active"})
     return accept()
+
+
+def check_profile_card_object(o: dict, ctx: dict) -> dict:
+    """M§8.6 (spec-gap 193): the sender's card as it is now, in the direct conversation with it."""
+    if ctx.get("conversation_kind") != "direct":  # a card goes to one party, by the choice made for its grant
+        return reject("direct-conversation-only")
+    # taken only from an identity whose live grant the receiver holds, and kept as that grant's card (§19.4)
+    card = take_card(o["profile"]) if ctx.get("grant_from_sender") is True else None
+    if card is None:
+        return accept(effective={"render": "ignore"})
+    return accept(effective={"render": "ignore", "store": "profile-card", "card": card})
 
 
 def check_call_record(o: dict, ctx: dict) -> dict:
@@ -1623,7 +1638,7 @@ class History:
         return [self._open(e)]
 
     def _open(self, e: dict) -> dict:
-        if e.get("object", "content") in ("receipt", "call-event"):
+        if e.get("object", "content") in STATE_OBJECTS:
             # spec-gaps 63, 64: an archived receipt or call event restores state; it is not a conversation timeline entry
             if e["id"] in self.applied:
                 return {"duplicate": e["id"]}
@@ -1637,7 +1652,7 @@ class History:
         return self._sent(e)
 
     def _sent(self, e: dict) -> list:
-        if e.get("object", "content") in ("receipt", "call-event"):
+        if e.get("object", "content") in STATE_OBJECTS:
             # spec-gap 68: a device archives the read watermark it sends, so a device added later knows where its
             # user had read (M§10.3, M§10.5); like any archived receipt it is state, not a timeline entry; a call
             # event too, sent or received (spec-gap 63)

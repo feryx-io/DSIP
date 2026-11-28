@@ -388,6 +388,53 @@ def object_vectors():
       reject("conversation-mismatch"), ctx={**OBJ_CTX, "conversation_kind": "personal"})
     o("receipt-read-in-direct-conversation-other-conversation-refused",
       "Outside the personal group a read watermark must name its own conversation.", ["M§8.1"], rd, reject("conversation-mismatch"))
+    # M§8.6 (spec-gap 193): a profile card sent in a direct conversation. Expectations authored from M§8.6 and §19.4.
+    pc_pic = {"content_type": "image/jpeg", "data": b64url_encode(b"\xff\xd8\xff\xe0" + bytes(60))}
+    pc_card = {"display_name": "Alice Example", "picture": pc_pic}
+    pc_ctx = {**OBJ_CTX, "grant_from_sender": True}
+    pc = lambda profile=pc_card, **f: {"object": "profile-card", "id": uid("card-1"), "conversation": CONV, "sender": ALICE,
+                                       "sent_at": NOW, "profile": profile, **f}
+    kept = lambda card: accept(effective={"render": "ignore", "store": "profile-card", "card": card})
+    unkept = accept(effective={"render": "ignore"})
+    o("profile-card-object-taken", "A card sent in a direct conversation by an identity whose live grant the receiver holds "
+      "is taken: it is kept as that identity's card and never rendered as a message.", ["M§8.6", "§19.4"], pc(), kept(pc_card),
+      ctx=pc_ctx)
+    o("profile-card-object-name-only", "A card without a picture is taken as it is: the receiver then shows no picture.",
+      ["M§8.6", "§19.4"], pc({"display_name": "Alice Example"}), kept({"display_name": "Alice Example"}), ctx=pc_ctx)
+    o("profile-card-object-empty-card", "A card with neither name nor picture is a card: the sender shows as nothing now.",
+      ["M§8.6", "§19.4"], pc({}), kept({}), ctx=pc_ctx)
+    o("profile-card-object-unknown-member-dropped", "A card member the receiver does not know is ignored; the rest is taken.",
+      ["M§8.6", "§19.4"], pc({**pc_card, "motto": "Carpe diem"}), kept(pc_card), ctx=pc_ctx)
+    o("profile-card-object-bad-name-ignored", "A card that is not one (an empty display_name) is ignored whole; the object "
+      "is not an error.", ["M§8.6", "§19.4"], pc({"display_name": "", "picture": pc_pic}), unkept, ctx=pc_ctx)
+    o("profile-card-object-picture-over-limit-ignored", "A picture over 4,096 bytes makes the card ignored.",
+      ["M§8.6", "§19.4"], pc({"picture": {"content_type": "image/jpeg", "data": b64url_encode(bytes(4097))}}), unkept, ctx=pc_ctx)
+    o("profile-card-object-picture-other-type-ignored", "So does a picture of another content type.", ["M§8.6", "§19.4"],
+      pc({"picture": {"content_type": "image/gif", "data": pc_pic["data"]}}), unkept, ctx=pc_ctx)
+    o("profile-card-object-card-not-an-object-ignored", "A profile that is not a JSON object is ignored, not refused.",
+      ["M§8.6", "§19.4"], pc("Alice Example"), unkept, ctx=pc_ctx)
+    o("profile-card-object-without-grant-ignored", "A receiver that holds no live grant from the sender takes no card "
+      "from it: there is no grant for the card to be kept with.", ["M§8.6"], pc(), unkept)
+    o("profile-card-object-grant-flag-not-true-ignored", "Holding no grant, said outright.", ["M§8.6"], pc(), unkept,
+      ctx={**OBJ_CTX, "grant_from_sender": False})
+    o("profile-card-object-in-group-refused", "A card is sent to one party: in a group conversation it is refused.",
+      ["M§8.6"], pc(), reject("direct-conversation-only"), ctx={**pc_ctx, "conversation_kind": "group"})
+    o("profile-card-object-in-personal-group-refused", "Nor does it travel in the personal group.", ["M§8.6"], pc(),
+      reject("direct-conversation-only"), ctx={**pc_ctx, "conversation_kind": "personal"})
+    o("profile-card-object-sender-not-leaf", "The sender is the MLS sender leaf's identity: nobody sends another's card.",
+      ["M§8.6", "M§8.1"], pc(sender=BOB), reject("sender-mismatch"), ctx=pc_ctx)
+    o("profile-card-object-sender-checked-before-kind", "The sender is checked before the conversation's kind.",
+      ["M§8.6"], pc(sender=BOB), reject("sender-mismatch"), ctx={**pc_ctx, "conversation_kind": "group"})
+    o("profile-card-object-other-conversation", "It names the conversation it is sent in.", ["M§8.6", "M§8.1"],
+      pc(conversation=uid("conversation-2")), reject("conversation-mismatch"), ctx=pc_ctx)
+    o("profile-card-object-id-far-from-sent-at", "Its id is a ULID within 300 s of sent_at, as a content object's.",
+      ["M§8.6", "M§8.1"], pc(sent_at=NOW + 301), reject("ulid-sent-at-mismatch"), ctx=pc_ctx)
+    o("profile-card-object-id-at-tolerance", "Exactly 300 s apart is within it.", ["M§8.6", "M§8.1"], pc(sent_at=NOW + 300),
+      kept(pc_card), ctx=pc_ctx)
+    o("profile-card-object-without-profile", "The object carries profile.", ["M§8.6"],
+      {k: v for k, v in pc().items() if k != "profile"}, reject("schema-invalid"), ctx=pc_ctx)
+    o("profile-card-object-unknown-member-refused", "The object itself takes no other member.", ["M§8.6"],
+      pc(text="hello"), reject("schema-invalid"), ctx=pc_ctx)
     o("unknown-object-ignored", "Unknown object types are ignored.", ["M§8.1"],
       {"object": "poll-vote", "choice": 2}, accept(effective={"render": "ignore"}))
     out.append(mv("conversation-ext-unknown-kind-is-group", "Unknown conversation kind is handled as group.", ["M§6.3"],
@@ -4039,6 +4086,21 @@ def call_history_vectors():
                          ({"sent": {"group": GROUP, "seq": 7, "id": "r7", "object": "receipt"}}, [{"duplicate": "r7"}], hst(current=K1)),
                          ({"sent": {"group": GROUP, "seq": 8, "id": "m8"}},
                           [{"show": "m8"}, {"archive": {"group": GROUP, "seq": 8, "akid": K1}}], hst(["m8"], current=K1)),
+                     ]))
+    out.append(trace("history-profile-card-is-state",
+                     "A profile card sent in a conversation (spec-gap 193) is state, not a timeline entry: received or sent it "
+                     "is archived and applied once, and a restored one is applied in its place among the others.",
+                     ["M§8.6", "M§12.2", "M§12.3"], H, {"component": "history", "keys": [{"akid": K1, "created_at": NOW}], "joined": {}}, [
+                         ({"mls": {"group": GROUP, "seq": 3, "epoch": 1, "id": "p3", "object": "profile-card"}},
+                          [{"archive": {"group": GROUP, "seq": 3, "akid": K1}}], hst(current=K1)),
+                         ({"mls": {"group": GROUP, "seq": 3, "epoch": 1, "id": "p3", "object": "profile-card"}},
+                          [{"duplicate": "p3"}], hst(current=K1)),
+                         ({"sent": {"group": GROUP, "seq": 4, "id": "p4", "object": "profile-card"}},
+                          [{"archive": {"group": GROUP, "seq": 4, "akid": K1}}], hst(current=K1)),
+                         ({"archive": {"cursor": c(1), "akid": K1, "group": GROUP, "seq": 5, "id": "p5", "object": "profile-card"}},
+                          [{"apply": c(1)}], hst(current=K1)),
+                         ({"archive": {"cursor": c(2), "akid": K1, "group": GROUP, "seq": 3, "id": "p3", "object": "profile-card"}},
+                          [{"duplicate": "p3"}], hst(current=K1)),
                      ]))
     out.append(trace("history-archived-call-event-applied",
                      "Call events are archived too (spec-gap 63), so a device added later has the identity's call history; like a "

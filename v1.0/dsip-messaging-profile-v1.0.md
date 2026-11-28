@@ -1164,6 +1164,7 @@ only, no floats). Its `object` member discriminates:
 | `call-event` | call history, personal group only | M§13.3 |
 | `recording-acceptance` | the user's acceptance of a recorded conversation, personal group only (v0.10) | Recording Profile C§5 |
 | `call-record` | one call leg's record for the organisation's record-keeper, direct conversations only (v0.13) | Recording Profile C§9 |
+| `profile-card` | the sender's profile card as it is now, direct conversations only (1.x, spec-gap 193) | M§8.6 |
 
 An unknown `object` MUST be ignored (not rendered, not an error).
 
@@ -1295,6 +1296,43 @@ it allows fits: 180 s at 1 Mbit/s, video and audio together, is about 22.5 MB. I
 - **Display order** is hub `seq` order within a group. For a conversation spanning successor groups
   it is predecessor items first. `sent_at` MAY be displayed but MUST NOT reorder history, so a
   backdated `sent_at` cannot insert content into the past.
+
+### M§8.6 Profile cards *(1.x, spec-gap 193)*
+
+Two identities that are already contacts have a direct conversation, or may make one (M§7.2). A changed profile
+card (core §19.4) goes there, as an object of its own:
+
+```json
+{
+  "object": "profile-card",
+  "id": "01M3250V00JYBWAX8APKJPP0PK",
+  "conversation": "01M3250V00JYBWAX8APKJPP0PK",
+  "sender": "did:web:example.com:users:alice",
+  "sent_at": 1790000000,
+  "profile": { "display_name": "Alice Example", "picture": { "content_type": "image/jpeg", "data": "<base64url>" } }
+}
+```
+
+`id`, `conversation`, `sender` and `sent_at` obey the rules of a content object (M§8.1). `profile` is the
+sender's card as §19.4 defines it, whole: what the sender asks to be shown as from now on.
+
+**Sending.** A device sends its identity's card this way only in a direct conversation, only to an identity that
+holds a live grant its identity issued, and only while its user's choice to share a card with a grant given stands
+(§19.4 "Consent"): it is the card that grant would carry, sent after the grant. It needs no knowledge of what the
+other party supports: a receiver that does not know the object ignores it (M§8.1). An application message is
+ordered and delivered like any other (M§9) and is not a first-contact deposit, so the rate limits of M§14.3 do not
+count it. A sender that shares no direct conversation with the grantee and cannot make one sends the card on a
+grant that follows the grant (§19.4 "A changed card").
+
+**Receiving.** In any conversation that is not direct the object is refused. A receiver takes the card only when
+it holds a live grant from `sender`; otherwise, and when the card is one §19.4 "Receiving" ignores, the object is
+ignored and nothing the receiver holds changes. A card taken is kept and shown exactly as if the grant held from
+`sender` had carried it (§19.4 "Showing it", "Keeping it"): it replaces the sender's earlier card, one without
+`picture` removes the picture, and it ends with that grant. Of the cards a receiver takes from one identity, on a
+grant or in a conversation, the one taken last stands. The object is never rendered as a message. It is state,
+like a receipt (M§12.2): archived, and applied once by `id`, so a device added later shows the same card. The
+sender's own other devices, which are members of the conversation, hold no grant from their own identity and
+ignore it.
 
 ## M§9 Delivery model
 
@@ -2073,4 +2111,5 @@ Within 1.0:
 | 180 | M§5.4 | a page fits the cap as encoded, so it may hold fewer than `limit` items; a device sent an envelope over the cap syncs again with half the `limit`; `items-pages`, `resume-trace` `too_large` |
 | 183 | M§8.2, M§8.4 | `video` content is `video/mp4` (H.264 constrained baseline, Opus), which a client rendering video MUST play; `video/webm` MAY; a recording's bitrate fits `max_blob_bytes` |
 | 184 | M§13.2 | a voicemail is `video` only when the attempt offered video and the callee's entry `accepts` `video`; else `audio`; `voicemail-offer` `kind` |
+| 193 | M§8.1, M§8.6 | the object `profile-card`: a changed card goes in the direct conversation, taken only from an identity whose live grant the receiver holds, kept as that grant's card; state, never a timeline entry |
 | 185 | M§4.1, M§4.3, M§5.7, M§14.3, M§16 | a mailbox MAY enrol only by an operator's admission code, in `mailbox-config` `admission`, sent only where `hello` says `enrolment: "admission"`; refusals `mailbox.admission-required`, `mailbox.admission-refused`; `enrolment-trace` `admission` |

@@ -1,0 +1,37 @@
+{
+  "vector": "messaging/profile-card-object-other-conversation",
+  "format": 1,
+  "kind": "messaging",
+  "description": "It names the conversation it is sent in.",
+  "spec_ref": [
+    "M§8.6",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00KZHHG6PJKEDN0JXD",
+      "sender": "did:web:alice.example",
+      "sent_at": 1760000000,
+      "profile": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "conversation-mismatch"
+  }
+}

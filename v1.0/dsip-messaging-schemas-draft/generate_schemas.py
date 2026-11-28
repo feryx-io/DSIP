@@ -330,6 +330,15 @@ OBJECTS = {
         "accepted_at": {"$ref": "#/$defs/timestamp"},
     }, ["conversation", "recorders", "accepted_at"],
         "The user's acceptance of a recorded conversation, personal group only (Recording Profile C§5, v0.10)."),
+    "profile-card": content_object("profile-card", {
+        "id": {"$ref": "#/$defs/ulid"},
+        "conversation": {"$ref": "#/$defs/ulid"},
+        "sender": {"$ref": "#/$defs/did"},
+        "sent_at": {"$ref": "#/$defs/timestamp"},
+        "profile": {"description": "The sender's card (core §19.4). Any JSON value: a card that is not one is "
+                                   "ignored, and never makes the object invalid."},
+    }, ["id", "conversation", "sender", "sent_at", "profile"],
+        "The sender's profile card as it is now, direct conversations only (M§8.6, spec-gap 193)."),
     "call-record": content_object("call-record", {
         "session": {"$ref": "#/$defs/ulid"},
         "device": {"$ref": "#/$defs/did"},

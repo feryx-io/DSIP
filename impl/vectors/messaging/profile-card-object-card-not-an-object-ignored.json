@@ -1,0 +1,33 @@
+{
+  "vector": "messaging/profile-card-object-card-not-an-object-ignored",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A profile that is not a JSON object is ignored, not refused.",
+  "spec_ref": [
+    "M§8.6",
+    "§19.4"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00AX1F6HVTRWBW227R",
+      "sender": "did:web:alice.example",
+      "sent_at": 1760000000,
+      "profile": "Alice Example"
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "effective": {
+      "render": "ignore"
+    }
+  }
+}

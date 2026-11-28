@@ -1,0 +1,37 @@
+{
+  "vector": "messaging/profile-card-object-sender-not-leaf",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The sender is the MLS sender leaf's identity: nobody sends another's card.",
+  "spec_ref": [
+    "M§8.6",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00AX1F6HVTRWBW227R",
+      "sender": "did:web:example.com:users:bob",
+      "sent_at": 1760000000,
+      "profile": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "sender-mismatch"
+  }
+}

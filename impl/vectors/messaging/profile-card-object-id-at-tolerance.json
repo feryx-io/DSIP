@@ -1,0 +1,47 @@
+{
+  "vector": "messaging/profile-card-object-id-at-tolerance",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Exactly 300 s apart is within it.",
+  "spec_ref": [
+    "M§8.6",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00AX1F6HVTRWBW227R",
+      "sender": "did:web:alice.example",
+      "sent_at": 1760000300,
+      "profile": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "effective": {
+      "render": "ignore",
+      "store": "profile-card",
+      "card": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  }
+}
