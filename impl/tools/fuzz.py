@@ -355,8 +355,9 @@ def gen_history(r: random.Random):
     keys, ev, n = [ulid(500), ulid(501)], [], 0
     for _ in range(r.randint(3, 9)):
         x, seq = r.random(), r.randint(1, 5)
-        obj = r.choice([None, None, None, "receipt", "call-event", "profile-card"])
-        ident = "%s%d" % ("m" if obj is None else obj[0], seq)
+        # spec-gap 194: an object history has no place for (one the profile handles elsewhere, one nobody knows)
+        obj = r.choice([None, None, None, "content", "receipt", "call-event", "profile-card", "call-record", "sticker"])
+        ident = "%s%d" % ("m" if obj in (None, "content") else obj[0], seq)
         extra = {} if obj is None else {"object": obj}
         if x < 0.35:
             n += 1
@@ -365,7 +366,7 @@ def gen_history(r: random.Random):
             k = r.choice(keys)
             ev.append({"archive_key": {"akid": k, "created_at": NOW + (60 if k == keys[1] else 0)}})
         elif x < 0.75:
-            ev.append({"mls": {"group": G1, "seq": seq, "epoch": r.randint(1, 4), "id": "m%d" % seq}})  # content only (README)
+            ev.append({"mls": {"group": G1, "seq": seq, "epoch": r.randint(1, 4), "id": ident, **extra}})
         elif x < 0.9:
             ev.append({"sent": {"group": G1, "seq": seq, "id": ident, **extra}})
         else:

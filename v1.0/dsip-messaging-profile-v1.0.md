@@ -1567,6 +1567,11 @@ The device encrypts it with AES-256-GCM under the current archive key: random no
   receipt state as history: it sends no receipts for them (M§10.2 concerns new items) and does not
   archive them again. A restored receipt is not a timeline entry. A record for a conversation the device
   has not joined yet waits until it has.
+- *(1.x, spec-gap 194)* **Nothing else is archived.** A device archives content, the receipts above, call events
+  (M§13.3) and profile cards (M§8.6). An object that is none of these, whether one this profile gives another
+  handling (M§8.1) or one the device does not know, is not archived and is not a timeline entry; an archive
+  record that carries one is skipped without error, and leaves nothing behind that could make a later object a
+  duplicate of it (M§8.5).
 
 ### M§12.3 Adding a device
 
