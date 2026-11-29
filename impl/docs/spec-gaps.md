@@ -5335,14 +5335,542 @@ Choices:
 - **(b) H.264 and VP8 both MUST** (RFC 7742 parity). Apple and Windows need a software VP8 encoder to conform.
 - **(c) Leave it open, H.264 SHOULD.**
 
+**Recommended: (a).**
+
+**Decided (2026-11-13, user): (a).** In place, B§3.4: an endpoint that offers or accepts video MUST support
+`codec:video/h264` constrained baseline (`profile-level-id=42e01f`, `packetization-mode=1`) and SHOULD support
+`codec:video/vp8`; the table marks them. Core A.16 records it. It is a capability, not a wire rule: no message, field
+or token changes, and no vector can see it (an offer listing only VP8 is still well-formed).
+
+## 182. B§3.4 — the codec table is shorter than the mappings implementations check
+
+**Found (2026-11-13).** B§2.1 requires an `a=rtpmap` "for the mapped codec (§3.4)" for every descriptor codec. B§3.4
+maps Opus, H.264, VP8 and AV1. The Python harness and dsip-rs also map PCMU, PCMA, G722 and VP9 and reject a
+descriptor naming one of them with no matching `rtpmap`; `impl-ts`, written from the table, did not check them. No
+vector exercised the difference, so the suite agreed while the implementations did not.
+
+Choices:
+
+- **(a) Add the rows** (`PCMU/8000`, `PCMA/8000`, `G722/8000`, `VP9/90000`), and say a codec with no row is not
+  checked.
+- **(b) The table is exhaustive:** only listed codecs may be used over `transport:webrtc`; the others leave the code.
+
+**Recommended: (a)**, which is what the reference implementations do.
+
+**Decided (2026-11-13, user): (a).** In place, B§3.4 gains the four rows (G722's clock rate 8000, RFC 3551) and a
+paragraph: every row is checked by §2.1, a codec with no row has no mapping in binding 1.0 and is not checked.
+`impl-ts`'s map gains the rows. Vectors: `media-binding/offer-codec-{vp9-valid,vp9-missing,pcma-valid,g722-missing,
+unmapped-unchecked}` (5).
+
+## 183. M§8.2 — video content SHOULD be WebM, which cannot carry the one codec every platform encodes
+
+**Found (2026-11-13).** M§8.2: `video` content, "`video/webm` SHOULD be supported". WebM carries VP8, VP9 and AV1, not
+H.264, and H.264 is the only codec Apple and Windows encode (181). A video message from an iPhone either breaks the
+SHOULD or needs a software VP8 encoder. Nothing names a format every client can play. Video size has no guidance
+beyond `max_blob_bytes`, with chunked blobs deferred (M§19).
+
+Choices:
+
+- **(a) `video/mp4` with H.264 constrained baseline and Opus:** a client that renders video MUST play it, and it is
+  what clients send; WebM becomes MAY. A note on fitting `max_blob_bytes`.
+- **(b) MP4 and WebM both SHOULD.** Two clients may still not play each other's messages.
+- **(c) Keep WebM:** Apple and Windows clients ship a VP8 encoder.
+
+**Recommended: (a).** Unverified: Opus in MP4 on older Apple releases (playback is the client's to arrange).
+
+**Decided (2026-11-13, user): (a).** In place, M§8.2's `video` row, and after M§8.4's rule 8 a note: a recording is
+one blob, bounded by the sender's mailbox `max_blob_bytes`, so a client recording video SHOULD pick a bitrate at
+which its longest recording fits (180 s at 1 Mbit/s is about 22.5 MB). Messaging M-B and Core A.16 record it. The
+content check (`blob`, `duration_ms`) is unchanged, so no vector changes; the format is a client capability.
+
+## 184. M§13.2 — when a voicemail may be video
+
+**Found (2026-11-13).** M§13.1 lets a voicemail be `audio` or `video`; M§13.2 says when a caller may offer one and
+that `audio/ogg; codecs=opus` MUST be supported, but nothing says when it may be video. A client could record video
+after an audio-only call, or to a callee whose clients cannot render it (`accepts`, M§4.2).
+
+Choices:
+
+- **(a) Video only when the attempt offered video and the callee's entry `accepts` `video`; else audio.**
+- **(b) Video whenever the callee accepts it**, even after an audio-only call.
+- **(c) Audio only for now.**
+
+**Recommended: (a).**
+
+**Decided (2026-11-13, user): (a).** In place, M§13.2: a voicemail MAY be `video` only when the attempt's `invite`
+offered video and the callee's entry lists `video` in `accepts`, else `audio`; a client offering a video voicemail
+also offers a voice one. The `voicemail-offer` check gains inputs `call_video` and `accepts` and answers `kind`
+(`audio` or `video`) with every offer; the 7 vectors that offer now expect `kind: audio`, and 6 new ones
+(`voicemail-offer-{video-call-accepts-video,video-call-accepts-no-video,video-call-no-accepts,
+audio-call-accepts-video,video-call-busy,video-call-blocked}`) pin the rule. Python, impl-ts and dsip-rs
+(`dsip_messaging::client::voicemail_offer`, and `dsip-wasm`'s `voicemail_offer` with an optional `call_video`) agree.
+
+## 185. M§4.1, M§5.7, M§14.3 — enrolment is open to anyone or to no one: an operator cannot admit only the identities it chose
+
+**Found (2026-11-15, reviewing the hosted mailboxes).** M§4.1 (spec-gap 115) lets a mailbox serve the identities its
+operator configures, and MAY let others enrol by binding "within a bound the operator sets". Those are the only two
+admissions: a list the operator writes ahead of time, or anyone. Identities cost nothing to mint (§19, M§14.3: "minting
+new identities is still cheap"), so an open mailbox's bound is a race. Anyone who knows its URI and DID (both public:
+they are in every served identity's document or hint, M§4.2) can enrol fresh `did:key` identities until the bound is
+reached. Each one gets its own quota (M§4.4), and the operator's real users are then refused `mailbox.not-served`.
+Nothing is read or forged: owner operations need the identity's own delegated device (M§4.3) and content is MLS. What is
+taken is storage and the operator's places.
+
+A hosted mailbox (one operator, many users who sign up, a person's app enrolling at first run) needs a third
+admission: **enrolment by an operator's say-so, given out of band** (a sign-up page, a purchase, an invitation from an
+organisation). The configured list cannot do it, because a `did:key` made in a browser or an app does not exist
+until first run (spec-gap 115). Per-identity rate limits (M§14.3) do not help, because each new identity is a new
+sender. Spec-gap 115 set aside option (c), "an operator-issued token presented in the first `mailbox-config`", as
+"deployment, can be added without touching the profile". That holds for a mailbox and the operator's own client, not
+for interoperation. A client cannot tell why it was refused (`mailbox.not-served` says only "no"), cannot know a code
+is wanted, and has no field to send one in. Every client and every mailbox would invent their own.
+
+The relay has the same shape (§13.6: open, private or closed, nothing between). It is not part of this gap, but a
+mechanism chosen here should be one the relay could take later.
+
+Choices:
+
+- **(a) An admission code.** An opaque string the operator issues out of band, presented once in `mailbox-config`
+  (new optional field `admission`) by a device of an identity the mailbox does not yet serve. A valid code enrols the
+  identity (counting against the bound, M§4.1) and is spent. Codes are single-use unless the operator issues them
+  otherwise (as §19.4's `contact_token`, whose rules this follows), and expire at the operator's discretion. A mailbox
+  that wants one refuses an owner operation from an identity it does not serve with a new reason
+  `mailbox.admission-required`, and a code that is unknown, spent or expired with `mailbox.admission-refused`. The
+  `hello` `mailbox` capabilities gain an informative `enrolment` ∈ {`open`, `admission`, `closed`}, so a client can ask
+  for a code before it tries. The operator ends an admitted enrolment as any other (release, idle expiry, by the
+  operator, spec-gap 164). A plan or quota the code stands for is the operator's.
+- **(b) An admission grant.** The mailbox's service identity signs a core `grant` (§19.4) to the identity, with a new
+  scope `dsip.mailbox` (registry `dsip-grant-scope`) and `valid_until` as the paid-for term, presented in
+  `mailbox-config`. It is bound to one DID, so it cannot be passed on, revocable with `grant-revocation`, and checkable by
+  any instance of the mailbox from the signature alone. But the issuer must know the DID before issuing, which
+  needs an issuance step of its own (a page that takes the DID with proof of control, or a code exchanged for the
+  grant, which is (a) again). Its expiry also duplicates what the operator can already do (end an enrolment at any
+  time, spec-gap 164).
+- **(c) No profile change: admission stays deployment.** Operators keep `serve_any` closed and add owners through
+  their own sign-up API (the configured list, written by a program). Each operator's client and mailbox are then one
+  product, a third-party client cannot sign up anywhere, and the open/closed race above remains for everyone else.
+- **(d) Proof of work, or cost, per enrolment.** It slows the race but does not stop it, and tells the operator nothing
+  about who it admitted.
+
+**Recommended: (a).** It is the smallest addition that interoperates: one optional field, two reason tokens, one
+informative capability. It follows a mechanism the core already has (`contact_token`, §19.4), and it works for an
+identity that does not yet exist when the code is issued, which (b) cannot do without becoming (a). Binding to a DID
+adds little. A code is spent at its first use, so one passed on admits one identity, the same as a person signing
+up twice. (b) can come later as a second kind of admission if an operator needs stateless checks across instances.
+
+**Proposed text and conformance, if (a):**
+
+- M§4.1 "Whom a mailbox serves": a mailbox MAY require an admission code for enrolment. The code is issued by its
+  operator out of band, presented in `mailbox-config` `admission` (M§5.7), and spent when it enrols an identity.
+  Codes are single-use unless the operator issues them otherwise, and expire at its discretion.
+- M§5.7: `admission` (string, 1–256 characters, opaque). Only an identity the mailbox does not serve sends it. A
+  served identity's `admission` is ignored and not spent. With `release: true` it is not applied (as for every other
+  field).
+- M§4.1 refusals: an owner operation from an identity the mailbox does not serve, at a mailbox that requires a code,
+  is refused `mailbox.admission-required`. One presenting a code that is unknown, spent or expired is refused
+  `mailbox.admission-refused`. A valid code with the bound reached is still `mailbox.not-served`, and the code is
+  not spent. M§15.5 needs no change, because only the identity's own device sees these answers.
+- M§4.3: the `mailbox` capability gains `enrolment` ∈ {`open`, `admission`, `closed`} (informative, §13.2).
+- M§14.3: admission codes are the operator's bound on enrolment, the abuse control for a mailbox open to sign-ups.
+- Registries: reason tokens `mailbox.admission-required`, `mailbox.admission-refused` (the `mailbox` category
+  exists). Messaging schema: `mailbox-config.admission`, and the capability's `enrolment`.
+- Vectors (the `enrolment-trace` family of spec-gap 130):
+  - `admission-required` refuses an unserved identity's `sync`;
+  - a valid code enrols it, and later owner operations are served;
+  - the same code from a second identity is `admission-refused` (spent);
+  - an expired code is `admission-refused`;
+  - a valid code at a full mailbox is `not-served`, and the code is still usable afterwards;
+  - a served identity's `admission` is ignored and not spent;
+  - `admission` with `release: true` is not applied;
+  - schema: `admission` empty, or over 256 characters, is rejected.
+  Then Python, impl-ts and dsip-rs (`dsip-mailbox`: an `admission` store, codes issued with
+  `dsip-mailbox admin admission new [--uses n] [--expires t]`), and dsip-app (asks for a code on
+  `mailbox.admission-required`, or takes one from a sign-up link).
+
+**Decided (2026-11-15, user): (a).** In place:
+- M§4.1 "Admission codes": the order is the bound first (`mailbox.not-served`, no code looked at), then no code
+  (`mailbox.admission-required`), then a code not issued, used up or expired (`mailbox.admission-refused`).
+- M§4.3: the capability `enrolment` ∈ {`open`, `admission`, `closed`}.
+- M§5.7: `admission` (1–256 characters), sent only where the `hello` says `admission` (§11.4).
+- M§14.3: refusals are rate-limited per binding. M§16 registers the two tokens; Messaging M-B and Core A.16 record it.
+- Vectors: `enrolment-trace` takes `context.admission` (`[{code, uses?, expires_at?}]`), `admission` on `owner_op` and
+  `release`, and `codes` in the state. The six `enrolment-admission-*` traces, and four `mailbox-config-admission-*`
+  schema vectors. `fuzz.py` `enrolment` presents codes.
+- Python, impl-ts and dsip-rs (`dsip_messaging::enrolment`; `dsip-mailbox --admission`, `admin admission-new`,
+  `admissions`, `admission-revoke`) agree.
+
+## 186. §19.4, §18.2 — an identity cannot give the party it introduces itself to, or accepts, its name and picture
+
+**Found (2026-11-20).** A client can show a picture for a contact only when its own user picked one. §18.2 says
+avatars and display names are claims, and an `introduction` carries the introducer's `identity.display_name`, but
+nothing carries a picture, and nothing carries either from the accepting side. A user sending an introduction cannot
+show the recipient who is asking; a user accepting one cannot say what to show for them.
+
+What an answer has to meet:
+
+- The picture is not public: not in the DID document, and not readable by a relay or mailbox holding the message.
+- A picture on a request is persuasive, so it is an impersonation tool: it is rendered as the sender's claim, never as
+  verified.
+- The accepting side may have no right to message the introducer (M§14.2 admits by a grant from the mailbox's owner),
+  so Messaging content cannot be the only carriage.
+- The introduction cap (4,096 bytes) is deliberately small; a sealed, encoded picture does not fit under it.
+
+Choices (carriage):
+
+- **(a) Sealed on the first-contact messages themselves.** A profile card, `{display_name, picture?}` with
+  `picture` = `{content_type, data}`, travels sealed with HPKE to the other identity's key agreement key. On an
+  `introduction` it is a member `profile` of the `sealed` plaintext, beside `purpose` (so an introduction carrying a
+  card seals its purpose too, and its schema does not change). On a `grant` it is a new member `profile`:
+  `{alg, enc, ct}`, bound to the grant's `id`, `from` and `to` as `presence_keys` is (P§12.3). A changed card is sent
+  with a grant that follows a grant (spec-gap 150).
+- **(b) Messaging content**: a `contact` content object with a new purpose `profile` in the pair's conversation. End
+  to end by MLS and easy to update, but nothing before consent, and the accepting side may not be allowed to create
+  the conversation.
+- **(c) A new sealed message type** delivered like a grant: both directions without Messaging, at the cost of a type,
+  its routing, holding and rate limits.
+- **(d) The DID document, or a link to fetch.** Public, or tells the sender the recipient's address and that it
+  looked. Rejected.
+
+**Recommended: (a)**, with (b) left open as a later addition for updates inside an existing conversation.
+
+**Decided (2026-11-20, user): (a), on the introduction and on the grant, sent only where it is known to be
+supported.** §11.4 settles how: the schemas are closed, so a 1.0 receiver refuses a grant with an unknown member, a
+sealed plaintext that is not exactly a purpose, and an introduction over 4,096 bytes, and an introduction is never
+answered, so the sender would not learn of it. The user chose to keep the card on the two messages and gate it,
+over a separate message type that 1.0 would drop harmlessly and over breaking compatibility.
+
+In the text (core §19.4 "Profile cards", §18.2, §11.4, A.16; M§14.1), as the extension `profile-card/1.0`:
+
+1. **The card**: `display_name` (1 to 256 characters) and `picture` (`image/jpeg` or `image/png`, `data` unpadded
+   base64url of at most **4,096** bytes), each optional; unknown card members are ignored. The picture bound is 4,096
+   and not the 8,192 first proposed: the card is encoded three times over (plaintext, ciphertext, envelope), so 4,096
+   bytes of picture are about 9,700 bytes of envelope, and 8,192 would not fit under the cap.
+2. **Carriage**: `profile` in the `sealed` plaintext of an introduction, beside `purpose`; a new sealed member
+   `profile` of a grant (`info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to`, plaintext
+   `{"profile": {…}}`). Both list the extension in `dsip.extensions`.
+3. **Size**: an introduction that carries `sealed` and lists the extension may be up to **16,384** encoded bytes;
+   any other stays at 4,096.
+4. **Known support**: the receiver listed the extension in `dsip.extensions` of an introduction or grant it sent;
+   or its DID document lists it in `dsipExtensions`; or it said so out of band with the address it gave (the
+   deployment's link or QR code). §11.4's list of sources gains "a means the extension or profile itself defines"
+   for the last. A larger introduction goes only through a holder whose `hello` advertises
+   `introduction_max_bytes`.
+5. **Opt-in**, off by default; with introductions sent and with grants given are separate choices.
+6. **A claim, attributed**: shown labelled unverified, an introduction's card in the requests surface only; the
+   receiving user's own picture for a contact wins; a client MAY let its user hide pictures on requests.
+7. **Replacement and removal**: a later grant's card replaces; a card without `picture` removes the picture; a grant
+   without `profile` leaves what is held. After revocation or expiry the receiver SHOULD stop showing it.
+8. **A card that fails** is ignored and never invalidates the message that carries it.
+
+Open:
+
+- **`did:key` identities**: closed by spec-gap 189 (the hint's own `dsip.extensions`).
+- Whether a card may also travel as Messaging content ((b)) between identities that already share a conversation.
+- A recorded video greeting on an introduction (asked 2026-11-20): too large for any inline cap, so it would be an
+  encrypted blob by reference. Its own gap if wanted.
+- The endpoint traces (kind `state`) do not carry cards: a card rides the grant or introduction the application
+  builds, and the checks below are what a client is measured by.
+- Not yet done: the app (two switches under Me, and its share link stating support).
+
+**Fixed while writing the vectors (2026-11-21), each now in §19.4 or the vectors README:**
+
+- A card on an introduction or a grant that does not list `profile-card/1.0` is **ignored** (considered: taken
+  anyway, which leaves the MUST to list it without effect; refusing the carrier, which contradicts rule 8).
+- The picture's bytes are counted from the length of `data`, ⌊3n/4⌋. Decoding it would make the verdict depend on
+  whether a base64 decoder tolerates unused trailing bits, which differs between libraries.
+- A mailbox reads the payload of a carried compact envelope for `sealed` and the extension to pick the cap; one it
+  cannot read stays at 4,096.
+- `introduction_max_bytes` is an integer of at least 4,096 (`hello` schema).
+- The sealed plaintext of an introduction, and of a grant's `profile`, is parsed as §10.3 JSON, as a sealed body's
+  already was (§10.4). Before this the Python harness read a sealed purpose with a byte-order mark, or in UTF-16,
+  and dsip-rs and impl-ts did not: found by probing the three with generated cards.
+
+**Vectors (70, hand-authored):** `payload/grant-profile-*`, `payload/hello-relay-introduction-max-bytes*`,
+`semantic/introduction-card-size-*`, `semantic/introduction-sealed-unlisted-size-over-4096`,
+`semantic/introduction-listed-unsealed-size-over-4096`, `envelope/introduction-card-*`,
+`envelope/introduction-sealed-unlisted-too-large`, `messaging/sealed-introduction-profile-card-*`,
+`messaging/sealed-introduction-extension-listed-no-card`, `messaging/grant-profile-*` (check `grant-profile-open`),
+`messaging/profile-card-send-*` (check `profile-card-send`, the sender's rule) and
+`messaging/deposit-introduction-card-*`, `-sealed-unlisted-`, `-listed-unsealed-`. Python, impl-ts and dsip-rs agree.
+
+## 187. §13.3 — whether a cancel the attempt does not act on keeps the relay holding the attempt
+
+**Found (2026-11-21, `fuzz.py` seed 1164, in CI).** §13.3 lets a relay discard an attempt once more than 1,800 s
+have passed since it "received an attempt-scoped message for it from a leg or the initiator". A `cancel` from the
+initiator, naming the attempt's session but addressed to a device that is no leg of it, is routed by `to` (§12.11:
+a device address is a targeted cancel of one leg, and this is no leg) and changes nothing in the attempt. Python and
+dsip-rs restarted the count on it; impl-ts did not. The trace: bind one device, an invite, a cancel to another
+device one second later, 1,800 s: Python and Rust still held the attempt, TypeScript had forgotten it.
+
+Choices:
+
+- **(a) It does not count.** Attempt-scoped means the attempt acts on it; a message the relay only routes onward is
+  not the attempt's.
+- **(b) It counts**: any message of the session from the initiator, read literally.
+
+**Recommended: (a).** The Python model already called that cancel "not the attempt's business" and restarted the
+count only by the order of two statements.
+
+**Decided (2026-11-21, user): (a).** In place, §13.3: a message is attempt-scoped when the attempt acts on it, and a
+`cancel` from the initiator addressed to a device that is no leg of the attempt does not restart the count. Vector
+`state/relay-cancel-to-no-leg-does-not-keep-the-attempt` (hand-authored) pins the trace. Python changed
+(`dsipvec/relay.py`); impl-ts already read it so; dsip-rs follows with the pin.
+
+## 188. §10.3 — whether JSON holding a lone surrogate is a payload
+
+**Found** 2026-11-21, probing the three implementations with generated profile cards (spec-gap 186). **Decided (2026-11-21, user): (a).**
+
+§10.3 says a payload is UTF-8 JSON and says nothing of a string that holds a lone surrogate, which JSON's grammar
+allows as an escape: `{"display_name": "\ud83d"}`. The three disagree. dsip-rs (serde_json) refuses the text, so the
+payload is `payload-not-json`, and a sealed plaintext `sealed-plaintext-invalid`. The Python harness and impl-ts
+parse it and carry the unpaired code unit on. Observed on sealed plaintexts (a sealed purpose, a card), which use
+the §10.3 parse; the same parse reads every envelope payload, so a signed message with such a string is accepted by
+two implementations and refused by the third. No vector holds one, which is why the suite did not see it.
+
+A raw lone surrogate (bytes `ED A0 80`) is not UTF-8 and all three already refuse it. The question is the escape.
+
+Choices:
+
+- **(a) Refuse.** A payload, or a sealed plaintext, in which any string or member name holds a lone surrogate,
+  escaped or not, is not JSON for §10.3: `payload-not-json`. This is I-JSON's rule (RFC 7493 §2.1), what did:webvh
+  log lines already get (spec-gap 101 item 4), and what the deployed Rust does. Python and impl-ts change.
+- **(b) Accept.** The text is JSON by RFC 8259, and the string is carried as it is. dsip-rs changes, and needs a
+  JSON parser that keeps unpaired surrogates, which Rust strings cannot hold.
+
+Recommended: **(a)**. A string that cannot be encoded as UTF-8 cannot be shown, compared or re-sent faithfully, and
+(b) is not implementable in every language.
+
+**Decided (a)**, in place in §10.3: such a text is `payload-not-json`, checked before `payload-float`; a sealed
+plaintext that holds one is `sealed-plaintext-invalid`. Vectors (hand-authored): `envelope/payload-lone-surrogate-*`,
+`envelope/payload-lone-low-surrogate-escape`, `envelope/payload-surrogate-pair-escape` (a pair is accepted),
+`messaging/sealed-introduction-plaintext-lone-surrogate`, `messaging/grant-profile-plaintext-lone-surrogate`,
+`messaging/mls-conversation-bytes-lone-surrogate`. The Python harness and impl-ts changed; dsip-rs already read it so.
+The harness's §10.3 parse also stopped accepting `NaN` and `Infinity`, which are not JSON and which the other two
+never accepted.
+
+## 189. §19.4, DHT Hints Profile §3 — an identity with no document cannot tell a stranger it supports an extension
+
+**Found** 2026-11-21, building profile cards into the app (spec-gap 186). **Decided (2026-11-21, user): in the hint.**
+
+A card may be sent only to an identity known to support `profile-card/1.0`: it listed the extension on a message it
+sent, its DID document lists it, or it said so out of band. An app identity is a `did:key`: no document. The app
+gives out bare DIDs, so nothing is said out of band. A first introduction to someone never met, which is the case
+the extension exists for, could therefore never carry a card.
+
+Choices:
+
+- **(a) A new member of the hint** (`extensions: [...]`). The hint schema is closed, so this is a schema change that
+  a 1.0 hints node refuses.
+- **(b) The hint's own `dsip.extensions`.** Every payload has the list, an unknown non-critical entry is ignored
+  (§11.2), and spec-gap 186 already reads the list on an introduction or grant as "this identity supports it". No
+  schema changes and a 1.0 node stores the hint.
+- **(c) A marker in the address the app gives out.** Works only for addresses given in the new form.
+
+**Chosen: (b).** §19.4: a reachability hint that the sender verified (§8.3) and that has not expired counts as the
+identity listing the extension. It is the identity's own signed statement, as its key agreement delegation in a hint
+is (spec-gap 179), and it decides nothing but whether a card may be sent: a false or stale listing costs a refused
+introduction. The authority order of §8.1 is untouched. Hints profile §3 says a publisher lists what it supports
+there.
+
+Vectors (hand-authored): `dht/hint-lists-extension` (a node stores it, knowing the extension or not),
+`messaging/profile-card-send-hint-lists-it`. No implementation changed: all three already accepted both.
+
+## 190. §19.4, P§7 — the receiver of a grant's card is never told that the grant was revoked
+
+**Found** 2026-11-22, building profile cards into the app (spec-gap 186). **Decided (2026-11-22, user): inferred from presence.**
+
+§19.4 "Keeping it": when the grant that carried a card is revoked or expires, the receiver SHOULD stop showing the
+card. Expiry is the grant's own `valid_until`. A revocation is a `grant-revocation` sent to the grantor's authority
+and not answered: nothing is sent to the grantee, so the SHOULD named an event the receiver could not see. The app
+kept a revoked grant's card until the grant's `valid_until`.
+
+Choices:
+
+- **(a) Infer it from presence.** P§7 already has the authority end every subscription a revoked grant admitted with
+  a `terminated` notify, reason `policy.terminated`. A grantee whose subscription presented the grant sees that
+  before the grant's `valid_until`. No message changes, and a grantor who blocks someone tells them nothing more
+  than today. It reaches only a grantee that watches the grantor's presence, and `policy.terminated` is also what
+  another withdrawn authorization looks like, so it is an inference.
+- **(b) Send the grantee the revocation.** Exact and immediate, but a new wire behaviour in all three
+  implementations, and it tells a person they were revoked or blocked, which M§14 lets a client do silently.
+- **(c) Leave it.** The card stays until `valid_until`.
+
+**Chosen: (a).** §19.4: a presence subscription that presented the grant and ends `policy.terminated` before the
+grant's `valid_until` is taken as the grant's revocation, for the card only. A wrong inference costs a card that is
+no longer shown, which the grantor's next grant with a card restores; nothing else is decided by it. A receiver that
+does not watch learns nothing and keeps to `valid_until`.
+
+No vector: nothing on the wire changes, and "Keeping it" is the receiver's own display, with no vectors of its own.
+Implemented in dsip-rs (`dsip-phone` says when a watch that presented grants was ended by policy before they
+expired) and in the app (the card that came on a grant from that identity is dropped).
+
+## 191. §12.8, §12.9 — an `update` that is never answered stays outstanding until `bye`
+
+**Found** 2026-11-23, adding video to a call under way in dsip-rs (#75) and the app (dsip-app #102). **Decided (2026-11-23, user): (b), the update's `expires_at`.**
+
+§12.8 rule 1 has an `update` answered with `answer` or `reject`, and rule 2 holds the sender in RENEGOTIATING
+"while an update is outstanding (sent but not yet answered or rejected)", one per session across both directions.
+§12.9 has no timer for it: T-Establish, T-Ring and T-Queue all stop at the invite's answer. Nothing says what
+happens when neither reply comes: the peer's reply is lost, the peer is an implementation that does not answer
+updates, or a person never decides. The sender then cannot send another `update` (rule 2), its local offer is
+never rolled back (B§5.2 names only a rejected update), and the session stays that way until one side sends `bye`
+(rule 6). The update's own `expires_at` bounds its delivery (§12.9 "Expiry") and says nothing of the reply.
+
+Seen: an app that adds video to a call with an app that predates it shows "Asking for video…" for the rest of
+the call.
+
+Choices:
+
+- **(a) A sender's timer (T-Update).** Started on sending `update`, stopped by its `answer` or `reject`. On expiry
+  the sender treats the update as rejected (`session.timeout`), rolls back (B§5.2) and may offer again. Only the
+  sender knows it fired: a receiver that answers afterwards has applied a selection the sender no longer holds,
+  so the rule must also say what the sender does with that late `answer` (most simply, `bye`, or an `error` the
+  receiver rolls back on), and the two sides disagree about the session's media until it arrives.
+- **(b) The update's `expires_at` bounds its answer.** An `update` is outstanding only while `now < expires_at`:
+  after it the sender treats it as rejected and rolls back, and the receiver MUST NOT answer it (a reply at or
+  after `expires_at` is discarded by the sender). Both sides read the same instant from the signed message, and
+  no new timer or message is needed. The usual 30 s validity is short where a person must consent, so the
+  sender would choose a longer one for such an update, within the 300 s replay window.
+- **(c) Leave it.** `bye` is the only way out of an unanswered update; a client shows that the request is
+  pending and offers to hang up.
+
+**Chosen: (b).** §12.8 rule 7 (a 1.0 erratum): an update is outstanding only while `now < expires_at`. Unanswered
+at that instant it lapses for both sides: the sender treats it as rejected, `session.expired`, and may offer again;
+the receiver must no longer answer or reject it. §12.9 names the update's validity (30 s by default; above 300 s
+not recommended). Rule 2 counts the outstanding update across both directions, and only (b) lets both sides know
+when it stopped being one.
+
+One race is left, and the rule says so: an `answer` sent just before the lapse can arrive after it. The sender
+discards it and SHOULD send a new `update`, which states its whole offer again (B§5.1), so that the two agree.
+An update that arrives already expired was never a question: the pipeline refuses it (`expired`).
+
+Vectors (hand-authored): `state/renegotiation-update-lapses-unanswered`, `state/renegotiation-inbound-update-lapses`,
+`state/renegotiation-ended-session-update-does-not-lapse`. The trace format gains `validity` on `local update`,
+`expires_at` on a received `update`, and the emission `ui update_lapsed` (vectors README, "Update expiry").
+
+## 192. §19.4, P§7 — sending a changed profile card makes its receiver drop it
+
+**Found** 2026-11-28, on devices: a picture added after two identities were already contacts never reached the other
+side (the app sent a card only with an introduction and with the grant answering one). **Decided (2026-11-28, user):
+(a), a following grant that does not revoke.**
+
+§19.4 "On a grant" sent a changed card "with a grant that follows a grant". A grant that follows a grant
+(spec-gap 150) revokes the followed grant at the grantor's authority, and P§7 has the authority end every presence
+subscription that grant admitted with `policy.terminated`. Spec-gap 190 made exactly that, before the grant's
+`valid_until`, the grantee's sign that the grant was revoked, on which it stops showing the grantor's card. So the
+two rules together had the new card dropped as it arrived whenever the grantee watched the grantor, and every
+contact's watch ended and began again each time a picture changed. Read from the text and from dsip-rs
+(`dsip-session` `Regrant`, `dsip-phone` presence); not run on devices.
+
+Choices:
+
+- **(a) A following grant for a card does not revoke.** Same `scope`, `valid_until` and `presence_audience`; the
+  followed grant heads the new one's chain, as a re-grant for a key rotation does (spec-gap 159). Nothing on the wire
+  is new, presence is untouched, and the three implementations already keep chains.
+- **(b) Keep revoking; the grantee ignores the termination** when it holds a grant following the one it presented,
+  and subscribes again. Presence still ends and begins on every change, and it depends on the new grant arriving
+  before the `terminated` notify.
+- **(c) A message of its own for a card.** No grant involved, but a new type, schema and vectors in all three
+  implementations.
+
+**Chosen: (a).** §19.4 "A changed card"; P§12.5 "Rotation chains" says such a grant joins the chain.
+
+Vectors (hand-authored): `state/first-contact-card-regrant`, `state/first-contact-card-regrant-then-changed`,
+`state/presence-keys-card-regrant-rotates-nothing`. The trace format gains the local event `regrant_card` (vectors
+README). The card is not in a trace: sealing it is covered by the `profile-card` vectors of spec-gap 186.
+
+The app (user, same day): a changed picture or name, or turning on sharing with accepted requests, sends the card
+by such a grant to every identity holding a live grant from this one that supports the extension.
+
+## 193. §19.4, M§14.3 — a changed profile card is counted as a first contact
+
+**Found** 2026-11-28, on devices, the day spec-gap 192 shipped: one identity changed its picture nine times in
+twenty minutes; the other saw the first five and then none. Its mailbox's log shows the five grants held and the
+next four refused `policy.rate-limited`. **Decided (2026-11-28, user): (1), the card goes in the direct
+conversation.**
+
+Spec-gap 192 sends a changed card on a grant that follows the grant. A grant reaches a messaging identity as a
+first-contact deposit (M§14.1, spec-gap 54), and a mailbox counts every first-contact deposit that does not answer
+an introduction its owner sent (spec-gap 81) against the limits of §19.4 and M§14.3: per sender identity and per
+recipient inbox (the reference mailbox: 5 in 3,600 s). The limit is per sender across the mailbox, so an identity
+with more grantees at one mailbox than the limit cannot send one changed card to all of them within the window,
+and each card it does send takes from what its real introductions may use.
+
+Choices:
+
+- **(1) The card goes in the direct conversation**, as an object of its own. The two are contacts and have an
+  authenticated channel that is ordered, delivered while a device is away and not metered as a stranger's write;
+  every device of the receiver gets it, and so does one added later. A new object, schema and vectors; no service
+  changes, and a receiver that does not know the object ignores it (M§8.1).
+- **(2) The mailbox does not count a grant from an identity its owner knows.** Keeps spec-gap 192's carriage, but the
+  mailbox must be told who its owner's contacts are (more than spec-gap 81's one answer per introduction), and
+  every mailbox must be upgraded.
+- **(3) The sender queues and retries** after `retry_after`. No protocol change; still the limit's pace, and still
+  at the cost of the sender's introductions.
+
+**Chosen: (1).** M§8.1 (the table), M§8.6 (new), §19.4 "A changed card" (when it goes there). Spec-gap 192's grant
+stays for two identities with no direct conversation and no means to make one.
+
+Open in the text, decided here: a receiver takes such a card only when it holds a live grant from the sender, and
+keeps it as that grant's card, so that §19.4's lifetime ("Keeping it", spec-gap 190) has one anchor whichever way
+the card came. Between a grant's card and a conversation's, the one taken last stands: nothing orders the two
+channels against each other.
+
+Vectors (hand-authored): `messaging/profile-card-object-*` (19, check `object`, with `context.grant_from_sender`
+and the verdict `direct-conversation-only`), `messaging/history-profile-card-is-state`. The schema set gains
+`profile-card` (an object).
+
+## 194. M§8.1, M§12.2 — the history trace does not say what a device does with an object that is none of the four it names
+
+**Found** 2026-11-28, writing the `profile-card` object into the history model (spec-gap 193); confirmed 2026-11-29 by
+probe vectors, actual against actual. **Decided (2026-11-29, user): (a), ignored.**
+
+The `history-trace` check (vectors README, M§12.2, M§12.3, M§8.5) gives each `mls`, `sent` and `archive` event an
+`object`, the type of the object it carries, and says: absent or `content` is a timeline entry; `receipt`,
+`call-event` or `profile-card` is state, archived and applied once by `id` and never in the timeline. It says nothing
+of any other value. M§8.1 names three more objects (`archive-key`, `recording-acceptance`, `call-record`) and rules
+that an unknown `object` "MUST be ignored (not rendered, not an error)". M§12.2 archives an item "carrying `content`,
+or a `receipt` that changes rendering" (and, by spec-gaps 63, 68 and 193, a call event and a profile card): of the
+others it says neither that they are archived nor that they are not.
+
+The implementations read the silence two ways. `messaging/history-profile-card-is-state` with every `object` set to
+`recording-acceptance`, `call-record`, `archive-key` or an unknown `sticker` (four probes, received, repeated, sent
+and restored):
+
+| | received or sent | restored from the archive | timeline |
+|---|---|---|---|
+| Python harness, dsip-rs | `show`, `archive` | `show` | holds it |
+| impl-ts | `archive` | `apply` | empty |
+
+Python and Rust take the two named cases as the exceptions and everything else as content; impl-ts takes `content`
+as the exception and everything else as state. No vector carries another value and `fuzz.py`'s `history` generator
+draws only from the four, so the suite and the differential fuzz both pass. Neither reading is M§8.1's: one renders
+an object the device does not know, the other archives and applies it.
+
+Choices:
+
+- **(a) Ignored.** An event whose `object` is none of the four emits nothing and changes nothing: not shown, not
+  archived, not applied, not counted as a duplicate later. This is M§8.1's rule for an unknown object, and M§12.2
+  read as a closed list of what is archived. The three known objects have their own handling outside this trace
+  (`archive-key` has its own event; the Recording Profile's two are C§5 and C§9). All three implementations change.
+- **(b) State**, as impl-ts does: anything that is not content is archived and applied once. A later device then
+  holds, and can apply, an object an older sibling did not understand; but a device archives what it cannot read
+  the meaning of, and "applied" has no meaning for an unknown object.
+- **(c) Timeline**, as Python and Rust do. Contradicts "not rendered" in M§8.1.
+- **(d) The trace's vocabulary is closed**: the README says `object` is one of the four and a vector carrying
+  another is malformed. Removes the divergence from the contract without saying what a device does; the question
+  returns with the next object the profile adds.
+
 **Chosen: (a).** It is the only one that follows from text already in the profile, and it makes the rule for the
 next new object the default one: until a spec-gap says an object is state, an older device does nothing with it.
 M§12.2 gains "Nothing else is archived"; the README's `history-trace` row says what such an event does.
 
 Decided with it, because a device learns what an item carries only by reading it: an `mls` event from before the
 join epoch is `prejoin` whatever its `object` (the device cannot open it), and an archive record under a key the
-device does not hold is held whatever its `object`, and emits nothing when the key arrives.
+device does not hold is held whatever its `object`, and emits nothing when the key arrives. Such an event emits
+nothing even when its `id` is one already shown or applied: it is not a duplicate of it, it is nothing.
 
 Vectors (hand-authored): `messaging/history-other-object-ignored` (an object the profile handles elsewhere and one
-no device knows: received, sent and restored; content with the same `id` afterwards is shown),
-`messaging/history-other-object-held-then-skipped`. `fuzz.py`'s `history` generator draws the other values too.
+no device knows: received, sent and restored; content with the same `id` afterwards is shown, and such an object
+with the `id` of content already shown emits nothing), `messaging/history-other-object-held-then-skipped`.
+`fuzz.py`'s `history` generator draws the other values too.
