@@ -1625,7 +1625,9 @@ class History:
         out, keep = [], []
         for h in self.held:
             if h["akid"] == e["akid"]:
-                out.append(self._open(h))
+                opened = self._open(h)
+                if opened is not None:
+                    out.append(opened)
             else:
                 keep.append(h)
         self.held = keep
@@ -1635,9 +1637,17 @@ class History:
         if e["akid"] not in self.keys:
             self.held.append(e)
             return [{"hold": e["cursor"]}]
-        return [self._open(e)]
+        opened = self._open(e)
+        return [] if opened is None else [opened]
 
-    def _open(self, e: dict) -> dict:
+    @staticmethod
+    def _other(e: dict) -> bool:
+        """M§12.2, M§8.1 (spec-gap 194): an object that is neither content nor state history keeps has no place in it."""
+        return e.get("object", "content") not in ("content",) + STATE_OBJECTS
+
+    def _open(self, e: dict) -> dict | None:
+        if self._other(e):
+            return None  # spec-gap 194: an archive record carrying such an object is skipped without error
         if e.get("object", "content") in STATE_OBJECTS:
             # spec-gaps 63, 64: an archived receipt or call event restores state; it is not a conversation timeline entry
             if e["id"] in self.applied:
@@ -1652,6 +1662,8 @@ class History:
         return self._sent(e)
 
     def _sent(self, e: dict) -> list:
+        if self._other(e):
+            return []  # spec-gap 194: not shown, not archived, not applied, and no duplicate of anything later
         if e.get("object", "content") in STATE_OBJECTS:
             # spec-gap 68: a device archives the read watermark it sends, so a device added later knows where its
             # user had read (M§10.3, M§10.5); like any archived receipt it is state, not a timeline entry; a call

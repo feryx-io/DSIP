@@ -4136,6 +4136,39 @@ def call_history_vectors():
                          ({"archive": {"cursor": c(1), "akid": K1, "group": GROUP, "seq": 3, "id": "m3", "object": "content"}},
                           [{"show": "m3"}], hst(["m1", "m2", "m3"], current=K1)),
                      ]))
+    out.append(trace("history-other-object-ignored",
+                     "An object that is neither content nor state history keeps (spec-gap 194) is ignored: one the profile "
+                     "handles elsewhere and one no device knows, received, sent or restored, are not shown, archived or "
+                     "applied; content or state that later carries the same id is no duplicate of it, and it is none of theirs.", ["M§12.2", "M§8.1", "M§8.5"], H,
+                     {"component": "history", "keys": [{"akid": K1, "created_at": NOW}], "joined": {}}, [
+                         ({"mls": {"group": GROUP, "seq": 1, "epoch": 1, "id": "x1", "object": "call-record"}}, [], hst(current=K1)),
+                         ({"mls": {"group": GROUP, "seq": 2, "epoch": 1, "id": "x2", "object": "sticker"}}, [], hst(current=K1)),
+                         ({"sent": {"group": GROUP, "seq": 3, "id": "x3", "object": "recording-acceptance"}}, [], hst(current=K1)),
+                         ({"archive": {"cursor": c(1), "akid": K1, "group": GROUP, "seq": 4, "id": "x4", "object": "sticker"}},
+                          [], hst(current=K1)),
+                         ({"mls": {"group": GROUP, "seq": 2, "epoch": 1, "id": "x2", "object": "sticker"}}, [], hst(current=K1)),
+                         ({"mls": {"group": GROUP, "seq": 5, "epoch": 1, "id": "x2"}},
+                          [{"show": "x2"}, {"archive": {"group": GROUP, "seq": 5, "akid": K1}}], hst(["x2"], current=K1)),
+                         ({"archive": {"cursor": c(2), "akid": K1, "group": GROUP, "seq": 6, "id": "x4", "object": "receipt"}},
+                          [{"apply": c(2)}], hst(["x2"], current=K1)),
+                         ({"mls": {"group": GROUP, "seq": 7, "epoch": 1, "id": "x2", "object": "sticker"}}, [], hst(["x2"], current=K1)),
+                         ({"archive": {"cursor": c(3), "akid": K1, "group": GROUP, "seq": 8, "id": "x4", "object": "sticker"}},
+                          [], hst(["x2"], current=K1)),
+                     ]))
+    out.append(trace("history-other-object-held-then-skipped",
+                     "What an item carries is known only once it is read (spec-gap 194): an archive record under a key not "
+                     "held is held whatever it carries and skipped when the key arrives, beside the content released with "
+                     "it; an MLS item from before the join epoch is skipped as any other.", ["M§12.2", "M§12.3", "M§8.1"], H,
+                     {"component": "history", "keys": [], "joined": {GROUP: 2}}, [
+                         ({"archive": {"cursor": c(1), "akid": K1, "group": GROUP, "seq": 1, "id": "x1", "object": "sticker"}},
+                          [{"hold": c(1)}], hst(held=[1])),
+                         ({"archive": {"cursor": c(2), "akid": K1, "group": GROUP, "seq": 2, "id": "m2"}},
+                          [{"hold": c(2)}], hst(held=[1, 2])),
+                         ({"mls": {"group": GROUP, "seq": 3, "epoch": 1, "id": "x3", "object": "sticker"}}, [{"prejoin": 3}],
+                          hst(held=[1, 2])),
+                         ({"mls": {"group": GROUP, "seq": 4, "epoch": 2, "id": "x4", "object": "sticker"}}, [], hst(held=[1, 2])),
+                         ({"archive_key": {"akid": K1, "created_at": NOW}}, [{"show": "m2"}], hst(["m2"], current=K1)),
+                     ]))
     return out
 
 

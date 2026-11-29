@@ -129,6 +129,22 @@ function isTimeline(object: Json | undefined): boolean {
   return object === undefined || object === "content";
 }
 
+/**
+ * The objects history keeps as state: archived and applied once by `id`, never timeline entries.
+ * Spec: M§12.2 (receipts, spec-gaps 64, 68), M§13.3 (call events), M§8.6 (profile cards, spec-gap 193)
+ */
+const STATE_OBJECTS: ReadonlySet<string> = new Set(["receipt", "call-event", "profile-card"]);
+
+/**
+ * Whether history has a place for a step's `object`: content (or no object named) or one of the state objects.
+ * Anything else, whether an object the profile handles elsewhere (`archive-key`, `recording-acceptance`,
+ * `call-record`) or one the device does not know, is not archived, not a timeline entry and not remembered.
+ * Spec: M§12.2 "Nothing else is archived" (spec-gap 194), M§8.1 (an unknown `object` MUST be ignored)
+ */
+function isKept(object: Json | undefined): boolean {
+  return isTimeline(object) || (typeof object === "string" && STATE_OBJECTS.has(object));
+}
+
 /** One timeline out of MLS items, the device's own sent items, and archive records. Spec: M§12.2, M§12.3 */
 export class History implements Machine {
   private readonly keys = new Map<string, number>();
@@ -157,13 +173,20 @@ export class History implements Machine {
       if (!this.keys.has(akid)) {
         this.held.push({ cursor, akid, record });
         emit.push({ hold: cursor });
-      } else emit.push(this.restore(record));
+      } else {
+        const restored = this.restore(record);
+        if (restored !== null) emit.push(restored);
+      }
     } else if ("archive_key" in e) {
       const { akid, created_at } = e["archive_key"] as { akid: string; created_at: number };
       this.keys.set(akid, created_at);
       const released = this.held.filter((h) => h.akid === akid);
       this.held = this.held.filter((h) => h.akid !== akid);
-      for (const h of released) emit.push(this.restore(h.record));
+      for (const h of released) {
+        // what a held record carries is known only now that it can be read (spec-gap 194): one skipped emits nothing
+        const restored = this.restore(h.record);
+        if (restored !== null) emit.push(restored);
+      }
     } else if ("joined" in e) {
       const { group, epoch } = e["joined"] as { group: string; epoch: number };
       this.joined[group] = epoch;
@@ -174,6 +197,9 @@ export class History implements Machine {
       const joinEpoch = this.joined[group];
       if (!own && joinEpoch !== undefined && (item["epoch"] as number) < joinEpoch) {
         emit.push({ prejoin: seq }); // epochs before the join cannot be decrypted: skipped, no error
+      } else if (!isKept(item["object"])) {
+        // M§12.2, M§8.1 (spec-gap 194): an object history has no place for, received or sent, is not shown, not
+        // archived and not applied; its `id` is not remembered, so a later object carrying it is no duplicate (M§8.5)
       } else if (this.known.has(id)) {
         emit.push({ duplicate: id });
       } else {
@@ -197,9 +223,16 @@ export class History implements Machine {
     this.timeline.sort((a, b) => a.seq - b.seq); // display order is hub seq order
   }
 
-  /** Spec: M§12.2 (spec-gap 64) — restored records are history: no receipts sent, nothing archived again. */
-  private restore(record: JsonObject): Json {
+  /**
+   * Restores one archive record the device can open; `null` when the record is skipped and nothing is emitted.
+   * Spec: M§12.2 (spec-gap 64) — restored records are history: no receipts sent, nothing archived again;
+   * M§12.2, M§8.1 (spec-gap 194) — a record carrying an object history has no place for is skipped without error.
+   */
+  private restore(record: JsonObject): Json | null {
     const id = record["id"] as string;
+    // M§12.2 (spec-gap 194): skipped before the duplicate check, leaving nothing behind that could make a later
+    // object a duplicate of it (M§8.5)
+    if (!isKept(record["object"])) return null;
     if (this.known.has(id)) return { duplicate: id };
     this.known.add(id);
     if (!isTimeline(record["object"])) return { apply: record["cursor"]! };
