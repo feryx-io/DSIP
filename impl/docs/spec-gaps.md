@@ -5781,3 +5781,41 @@ README). The card is not in a trace: sealing it is covered by the `profile-card`
 
 The app (user, same day): a changed picture or name, or turning on sharing with accepted requests, sends the card
 by such a grant to every identity holding a live grant from this one that supports the extension.
+
+## 193. §19.4, M§14.3 — a changed profile card is counted as a first contact
+
+**Found** 2026-11-28, on devices, the day spec-gap 192 shipped: one identity changed its picture nine times in
+twenty minutes; the other saw the first five and then none. Its mailbox's log shows the five grants held and the
+next four refused `policy.rate-limited`. **Decided (2026-11-28, user): (1), the card goes in the direct
+conversation.**
+
+Spec-gap 192 sends a changed card on a grant that follows the grant. A grant reaches a messaging identity as a
+first-contact deposit (M§14.1, spec-gap 54), and a mailbox counts every first-contact deposit that does not answer
+an introduction its owner sent (spec-gap 81) against the limits of §19.4 and M§14.3: per sender identity and per
+recipient inbox (the reference mailbox: 5 in 3,600 s). The limit is per sender across the mailbox, so an identity
+with more grantees at one mailbox than the limit cannot send one changed card to all of them within the window,
+and each card it does send takes from what its real introductions may use.
+
+Choices:
+
+- **(1) The card goes in the direct conversation**, as an object of its own. The two are contacts and have an
+  authenticated channel that is ordered, delivered while a device is away and not metered as a stranger's write;
+  every device of the receiver gets it, and so does one added later. A new object, schema and vectors; no service
+  changes, and a receiver that does not know the object ignores it (M§8.1).
+- **(2) The mailbox does not count a grant from an identity its owner knows.** Keeps spec-gap 192's carriage, but the
+  mailbox must be told who its owner's contacts are (more than spec-gap 81's one answer per introduction), and
+  every mailbox must be upgraded.
+- **(3) The sender queues and retries** after `retry_after`. No protocol change; still the limit's pace, and still
+  at the cost of the sender's introductions.
+
+**Chosen: (1).** M§8.1 (the table), M§8.6 (new), §19.4 "A changed card" (when it goes there). Spec-gap 192's grant
+stays for two identities with no direct conversation and no means to make one.
+
+Open in the text, decided here: a receiver takes such a card only when it holds a live grant from the sender, and
+keeps it as that grant's card, so that §19.4's lifetime ("Keeping it", spec-gap 190) has one anchor whichever way
+the card came. Between a grant's card and a conversation's, the one taken last stands: nothing orders the two
+channels against each other.
+
+Vectors (hand-authored): `messaging/profile-card-object-*` (19, check `object`, with `context.grant_from_sender`
+and the verdict `direct-conversation-only`), `messaging/history-profile-card-is-state`. The schema set gains
+`profile-card` (an object).

@@ -1,0 +1,36 @@
+{
+  "vector": "messaging/profile-card-object-in-personal-group-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nor does it travel in the personal group.",
+  "spec_ref": [
+    "M§8.6"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00AX1F6HVTRWBW227R",
+      "sender": "did:web:alice.example",
+      "sent_at": 1760000000,
+      "profile": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "direct-conversation-only"
+  }
+}

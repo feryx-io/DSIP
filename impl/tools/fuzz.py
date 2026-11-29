@@ -355,7 +355,7 @@ def gen_history(r: random.Random):
     keys, ev, n = [ulid(500), ulid(501)], [], 0
     for _ in range(r.randint(3, 9)):
         x, seq = r.random(), r.randint(1, 5)
-        obj = r.choice([None, None, None, "receipt", "call-event"])
+        obj = r.choice([None, None, None, "receipt", "call-event", "profile-card"])
         ident = "%s%d" % ("m" if obj is None else obj[0], seq)
         extra = {} if obj is None else {"object": obj}
         if x < 0.35:
@@ -863,6 +863,28 @@ def gen_recording(r: random.Random):
         else:
             steps.append({"local": r.choice(["accept", "accept", "decline", "answer"])})
     return "recording", None, ctx, steps
+
+
+def gen_profile_card_object(r: random.Random):
+    """A profile card sent in a conversation (M§8.6, spec-gap 193; README `check: "object"`): senders, conversations and
+    their kinds, the grant held or not, and cards well-formed and not."""
+    conv, at = ulid(9), NOW + r.choice([0, 0, 0, 300, 301, -300, -301])
+    pic = lambda n, t="image/jpeg": {"content_type": t, "data": "A" * n}
+    card = r.choice([{}, {"display_name": "Alice"}, {"display_name": ""}, {"display_name": "A" * 257}, {"display_name": 7},
+                     {"picture": pic(40)}, {"display_name": "Alice", "picture": pic(5462)}, {"picture": pic(5463)},
+                     {"picture": pic(41)}, {"picture": pic(40, "image/gif")}, {"picture": {"data": "AAAA"}},
+                     {"picture": pic(40), "motto": "x"}, {"picture": {**pic(40), "width": 4}}, "Alice", None, [], 3])
+    o = {"object": "profile-card", "id": ulid(1), "conversation": r.choice([conv, conv, conv, ulid(8)]),
+         "sender": r.choice([ALICE, ALICE, ALICE, BOB]), "sent_at": at, "profile": card}
+    if r.random() < 0.08:
+        del o[r.choice(["id", "conversation", "sender", "sent_at", "profile"])]
+    if r.random() < 0.05:
+        o["text"] = "hello"
+    ctx = {"conversation": conv, "conversation_kind": r.choice(["direct", "direct", "direct", "personal", "group"]),
+           "leaf_identity": ALICE}
+    if r.random() < 0.8:
+        ctx["grant_from_sender"] = r.choice([True, True, True, False])
+    return "messaging", "object", ctx, {"object": o}
 
 
 def gen_call_record(r: random.Random):
@@ -1434,6 +1456,7 @@ TARGETS = {
     "successor": gen_successor, "client": gen_client, "hub": gen_hub, "mailbox": gen_mailbox, "endpoint": gen_endpoint,
     "relay": gen_relay, "deposit-fields": gen_deposit_fields, "gateway-reason": gen_gateway_reason,
     "call-record": gen_call_record, "call-record-outcome": gen_call_record_outcome,
+    "profile-card-object": gen_profile_card_object,
     "alias-query": gen_alias_query, "alias-monitor": gen_alias_monitor, "alias-head": gen_alias_head,
     "alias-lookup": gen_alias_lookup, "leave-proposals": gen_leave, "roster-change": gen_roster_change,
     "presence-aggregate": gen_presence_aggregate, "presence-authority": gen_presence_authority,

@@ -2002,6 +2002,8 @@ An `invite` from an identity holding no grant (and matching no other allow polic
 
 **A changed card** *(spec-gap 192)*. A grantor sends a changed card to a grantee on a grant that follows the live grant it issued to that grantee (above), with the followed grant's `scope`, `valid_until` and `presence_audience` unchanged, and the presence keys those carry now (P§12.3). Such a grant permits exactly what the followed one did, so the grantor MUST NOT revoke the followed grant at its authority for it: a revocation would end the presence subscription that grant admitted (P§7), which the grantee takes as the share ending ("Keeping it", below) and so drops the card it was just sent. The followed grant is withdrawn at the granting side and heads the new grant's chain, exactly as when re-granting for a key rotation (P§12.5, spec-gap 159): each grant of the chain still admits at the authority until the chain's `valid_until`, and ending or changing the share later revokes them all. To the grantee it is a grant that follows a grant like any other. A client sends it only while its user's choice to share with a grant given stands ("Consent"), and only to a grantee known to support the extension.
 
+Where the two share a direct conversation of the Messaging Profile, or can make one, the changed card goes there instead, as the object `profile-card` (M§8.6) *(spec-gap 193)*: a grant is deposited as a first contact and is counted by the limits that protect an inbox from strangers (above; M§14.3), which a sender with many grantees, or one that changes its card several times, soon meets. A receiver keeps a card taken from that object exactly as one its held grant carried.
+
 **Who may be sent one.** The schemas of a receiver without the extension refuse a grant that carries `profile` and a sealed plaintext that is not exactly a purpose, and its size check refuses a larger introduction; an introduction is never answered, so the sender would not learn of it. A sender therefore MUST NOT send a card unless the receiving identity is known to support `profile-card/1.0` (§11.4), which it is when any of these holds:
 
 - it listed `profile-card/1.0` in `dsip.extensions` of an introduction or a grant it sent to the sender, or of a reachability hint (§8.5, the DHT Hints Profile) that the sender verified as §8.3 requires and that has not expired *(spec-gap 189)*. A hint is signed under the identity's delegation, so this is the identity saying so; it tells the sender nothing else, and the authority order of §8.1 is unchanged. An introducer that supports the extension SHOULD list it on every introduction, with or without a card, so that the grant answering it may carry the grantor's;
@@ -2874,6 +2876,9 @@ or rejects.
   one's chain, as in a key rotation (spec-gap 192). The text sent a changed card on a following grant, whose
   revocation of the followed grant ended the grantee's presence subscription, which the grantee takes as the
   grant's revocation (spec-gap 190) and drops the card. No message or schema changes.
+- §19.4: where the two share a direct conversation of the Messaging Profile, a changed profile card goes there, as
+  the object `profile-card` (M§8.6, spec-gap 193), and is kept as the card of the grant held. A following grant is
+  a first-contact deposit, counted by the limits of §19.4 and M§14.3. The core's messages and schemas are unchanged.
 - §12.8 rule 7, §12.9: an `update` is outstanding only while `now < expires_at`; unanswered then, it lapses for both
   sides, the sender treating it as rejected with `session.expired` (spec-gap 191). The text had no end for an update
   never answered but `bye`. No message or schema changes.

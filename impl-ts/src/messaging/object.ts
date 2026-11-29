@@ -4,17 +4,19 @@
  * Spec: M§8.1 (objects, sender/conversation/ULID rules), M§8.2 (kind and purpose, with fallback),
  * M§10 (receipts), M§10.5 (the personal-group read watermark, spec-gap 52), M§11.1 (activity),
  * M§12 / M§13.3 (archive keys and call events live in the personal group only), C§5 (recording acceptances
- * too, v0.10), C§9 (call records, at the record-keeper only, v0.13), §10.3 (no floats).
+ * too, v0.10), C§9 (call records, at the record-keeper only, v0.13), M§8.6 (profile cards, direct conversations
+ * only, spec-gap 193), §10.3 (no floats).
  */
 import type { Json, JsonObject } from "../did.js";
 import { ulidSeconds } from "../encoding.js";
+import { takeCard } from "../profile-card.js";
 import { reject, type Verdict } from "../verdict.js";
 import { messagingSchemas } from "./schemas.js";
 
 /** Spec: M§8.1 — object discriminator → schema; anything else is ignored. */
 const OBJECTS: Record<string, string> = {
   content: "content", receipt: "receipt", activity: "activity", "archive-key": "archive-key", "call-event": "call-event",
-  "recording-acceptance": "recording-acceptance", "call-record": "call-record",
+  "recording-acceptance": "recording-acceptance", "call-record": "call-record", "profile-card": "profile-card",
 };
 /** Spec: M§12, M§13.3, C§5 — objects that would disclose the identity's own state to a peer anywhere else. */
 const PERSONAL_ONLY = ["archive-key", "call-event", "recording-acceptance"];
@@ -54,6 +56,8 @@ export interface ObjectContext {
   leaf_device?: string;
   /** The capabilities of the sender leaf's device delegation; absent is none (E§2, spec-gap 165). */
   leaf_capabilities?: string[];
+  /** Whether the receiver holds a live grant from the object's `sender`; absent is `false` (M§8.6, spec-gap 193). */
+  grant_from_sender?: boolean;
 }
 
 /** Check one decrypted object. */
@@ -80,6 +84,7 @@ export function checkObject(object: JsonObject, ctx: ObjectContext): Verdict {
   if (PERSONAL_ONLY.includes(schema) && ctx.conversation_kind !== "personal") return reject("personal-group-only");
 
   if (schema === "call-record") return checkCallRecord(object, ctx);
+  if (schema === "profile-card") return checkProfileCard(object, ctx);
   if (schema === "content") return checkContent(object, ctx);
   if (schema === "receipt") return checkReceipt(object);
   if (schema === "activity") {
@@ -176,4 +181,19 @@ function checkCallRecord(record: JsonObject, ctx: ObjectContext): Verdict {
   const ordered = times.every((t, i) => i === 0 || times[i - 1]! <= t);
   if (hasAnswer !== (record["outcome"] === "answered") || !ordered) return reject("call-record-invalid");
   return { verdict: "accept", effective: { render: "ignore", store: "call-record" } };
+}
+
+/**
+ * A profile card sent in a conversation, after the sender, conversation and ULID rules of a content object: refused
+ * outside a direct conversation; ignored, nothing held changing, unless the receiver holds a live grant from the
+ * sender and the card is one §19.4 takes; otherwise kept as that grant's card. Never rendered as a message.
+ *
+ * Spec: M§8.6 (spec-gap 193), §19.4 (Profile cards: the card as taken)
+ */
+function checkProfileCard(object: JsonObject, ctx: ObjectContext): Verdict {
+  if (ctx.conversation_kind !== "direct") return reject("direct-conversation-only");
+  // M§8.6: taken only from an identity whose live grant the receiver holds; a card §19.4 ignores is ignored whole
+  const card = ctx.grant_from_sender === true ? takeCard(object["profile"]) : null;
+  if (card === null) return { verdict: "accept", effective: { render: "ignore" } };
+  return { verdict: "accept", effective: { render: "ignore", store: "profile-card", card } };
 }
