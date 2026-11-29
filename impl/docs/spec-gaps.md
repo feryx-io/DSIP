@@ -5874,3 +5874,49 @@ Vectors (hand-authored): `messaging/history-other-object-ignored` (an object the
 no device knows: received, sent and restored; content with the same `id` afterwards is shown, and such an object
 with the `id` of content already shown emits nothing), `messaging/history-other-object-held-then-skipped`.
 `fuzz.py`'s `history` generator draws the other values too.
+
+## 195. §13.2 — the keepalive is the client's Ping alone, and nothing asks a service to end a connection that went silent
+
+Found on the public relays and mailboxes (2026-11-29): connections silent for up to 17 days, each still a binding.
+A device that loses its network without closing (a phone going from Wi-Fi to the mobile network, a computer put to
+sleep, a NAT that forgot the flow) leaves its connection open at the service for ever. The service then
+
+- delivers to nothing: a relay sends the device's `invite` down the dead connection instead of holding it (§13.3);
+- never wakes the device: W§5.1 sends no wake while the device is bound, and it is bound for ever;
+- at a mailbox, keeps the dead connection as the device's binding beside each new one (M§5.4), so every later
+  connection of the device ends as "bound again" on the dead one.
+
+§13.2 says: "RECOMMENDED: client Ping after 30 s of inactivity; either side MAY close after 90 s with no traffic and
+no Pong." Two things are missing.
+
+1. **The close is a MAY, with nothing depending on it.** Store-and-forward (§13.3) and the Wake Profile (W§5.1) are
+   only as good as the service's knowledge that a device is gone, and a silent connection is how a mobile device
+   usually goes. The reference relay and mailbox never closed one; the reference client sent its Pings and never
+   looked for an answer.
+2. **Only the client's Ping is named, and a browser cannot send one.** The browser's WebSocket answers a Ping with a
+   Pong and offers no way to send a Ping. A service that applied the 90 s rule on the client's silence alone would
+   close every idle browser client, however alive.
+
+Choices:
+
+- **(a) The service pings too, and SHOULD close.** A relay (and a mailbox, whose connections are §13.2's) sends a
+  Ping of its own after 30 s without a frame from the client, and SHOULD close a connection from which nothing came
+  for 90 s, not even a Pong; the closed connection's binding ends as on any loss. A client SHOULD treat a connection
+  as lost (and reconnect, §13.2) when nothing came for 90 s, its own Pings unanswered. Any client stays connected by
+  doing what its WebSocket already does: answering Pings.
+- **(b) A keepalive envelope.** A DSIP message a browser can send. Contradicts §13.2's "not DSIP envelopes", costs a
+  signature every 30 s per device, and every service must verify it.
+- **(c) Leave the MAY.** A service that never closes is conformant, and the Wake Profile silently does not work for
+  the devices that need it most.
+
+**Draft choice: (a).** Implemented as an Impl choice pending a decision (dsip-rs: `dsip_transport::liveness`, the
+relay's and the mailbox's connection loops, `Connection::recv`): the numbers are §13.2's, and a service that pings
+and closes is within today's text ("either side MAY close"), so no implementation that follows §13.2 as written is
+broken by it. The proposed text, for §13.2 "Keepalive and reconnection":
+
+> A relay SHOULD send a Ping of its own after 30 s without a frame from a client, and SHOULD close a connection from
+> which no frame, Ping or Pong arrived for 90 s; the binding ends with it (§13.3, W§5.1). A client SHOULD treat a
+> connection on which nothing arrived for 90 s as lost.
+
+No vector: the suite has no connection clock (the `transport/` vectors are frame verdicts). dsip-rs tests it
+(`dsip-relay/tests/liveness.rs`, `dsip-mailbox/tests/wake.rs`).
