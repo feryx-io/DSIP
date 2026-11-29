@@ -5819,3 +5819,57 @@ channels against each other.
 Vectors (hand-authored): `messaging/profile-card-object-*` (19, check `object`, with `context.grant_from_sender`
 and the verdict `direct-conversation-only`), `messaging/history-profile-card-is-state`. The schema set gains
 `profile-card` (an object).
+
+## 194. M§8.1, M§12.2 — the history trace does not say what a device does with an object that is none of the four it names
+
+**Found** 2026-11-28, writing the `profile-card` object into the history model (spec-gap 193); confirmed 2026-11-29 by
+probe vectors, actual against actual. **Open: no choice made.**
+
+The `history-trace` check (vectors README, M§12.2, M§12.3, M§8.5) gives each `mls`, `sent` and `archive` event an
+`object`, the type of the object it carries, and says: absent or `content` is a timeline entry; `receipt`,
+`call-event` or `profile-card` is state, archived and applied once by `id` and never in the timeline. It says nothing
+of any other value. M§8.1 names three more objects (`archive-key`, `recording-acceptance`, `call-record`) and rules
+that an unknown `object` "MUST be ignored (not rendered, not an error)". M§12.2 archives an item "carrying `content`,
+or a `receipt` that changes rendering" (and, by spec-gaps 63, 68 and 193, a call event and a profile card): of the
+others it says neither that they are archived nor that they are not.
+
+The implementations read the silence two ways. `messaging/history-profile-card-is-state` with every `object` set to
+`recording-acceptance`, `call-record`, `archive-key` or an unknown `sticker` (four probes, received, repeated, sent
+and restored):
+
+| | received or sent | restored from the archive | timeline |
+|---|---|---|---|
+| Python harness, dsip-rs | `show`, `archive` | `show` | holds it |
+| impl-ts | `archive` | `apply` | empty |
+
+Python and Rust take the two named cases as the exceptions and everything else as content; impl-ts takes `content`
+as the exception and everything else as state. No vector carries another value and `fuzz.py`'s `history` generator
+draws only from the four, so the suite and the differential fuzz both pass. Neither reading is M§8.1's: one renders
+an object the device does not know, the other archives and applies it.
+
+Choices:
+
+- **(a) Ignored.** An event whose `object` is none of the four emits nothing and changes nothing: not shown, not
+  archived, not applied, not counted as a duplicate later. This is M§8.1's rule for an unknown object, and M§12.2
+  read as a closed list of what is archived. The three known objects have their own handling outside this trace
+  (`archive-key` has its own event; the Recording Profile's two are C§5 and C§9). All three implementations change.
+- **(b) State**, as impl-ts does: anything that is not content is archived and applied once. A later device then
+  holds, and can apply, an object an older sibling did not understand; but a device archives what it cannot read
+  the meaning of, and "applied" has no meaning for an unknown object.
+- **(c) Timeline**, as Python and Rust do. Contradicts "not rendered" in M§8.1.
+- **(d) The trace's vocabulary is closed**: the README says `object` is one of the four and a vector carrying
+  another is malformed. Removes the divergence from the contract without saying what a device does; the question
+  returns with the next object the profile adds.
+
+**Recommended: (a).** It is the only one that follows from text already in the profile, and it makes the rule for
+the next new object the default one: until a spec-gap says an object is state, an older device does nothing with it.
+
+If (a): M§12.2 gains a sentence (an object that is neither content nor one this section names is not archived, and
+an archive record carrying one is skipped without error); the README's `history-trace` row says so; hand-authored
+vectors `messaging/history-other-object-ignored` (a known non-history object and an unknown one; received, sent,
+restored, and a later content object under the same `seq` not a duplicate of it), and `fuzz.py` draws the other
+values too. Then Python, impl-ts and dsip-rs until the three agree.
+
+M§8.1's last sentence ("`object` names what was shown; `content`, like no `object` at all, is a timeline entry
+whether it was received, sent or opened from the archive") is the trace's vocabulary in the profile's text, after
+the content object's rules where it does not belong; whichever choice is made, it moves to the README.
