@@ -1,0 +1,53 @@
+{
+  "vector": "wake/schedule-trace-highest-due-expired",
+  "format": 1,
+  "kind": "wake",
+  "description": "Only the due hint with the highest `seq` is looked at: when it has expired nothing is published, though one with a lower `seq` would still be live.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1,
+                "issued_at": 1760000010,
+                "expires_at": 1760003610
+              },
+              {
+                "seq": 2,
+                "issued_at": 1760000020,
+                "expires_at": 1760000030
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000040,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 2
+      }
+    },
+    {
+      "emit": [],
+      "held": {}
+    }
+  ]
+}

@@ -246,6 +246,11 @@ authoritative source:
   no `DSIPMailbox` entry. When a document lists entries and none is usable, the identity has no
   mailbox: a client MUST NOT fall back to a hint, because a hint signed by one device would then
   override the authoritative source (§8.1, M§15.4).
+- *(1.x, spec-gap 196)* **A mailbox that serves the identity.** A hint lives an hour and only a device signs
+  one, so an identity whose devices sleep has none. A mailbox that serves an identity (M§4.1) and finds neither a
+  document entry nor a verified hint for it delivers to itself: the identity enrolled there. A document entry or a
+  verified hint that names another mailbox is followed first. So that other mailboxes still find it, a device leaves
+  its coming hints with a waker (Wake Profile W§4.5).
 
 ### M§4.3 Binding and capabilities
 

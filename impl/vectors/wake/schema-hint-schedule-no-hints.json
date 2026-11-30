@@ -1,0 +1,35 @@
+{
+  "vector": "wake/schema-hint-schedule-no-hints",
+  "format": 1,
+  "kind": "wake",
+  "description": "`hints` is required, even when empty.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schema",
+    "schema": "hint-schedule",
+    "value": {
+      "dsip": {
+        "core": "1.0",
+        "min_core": "1.0",
+        "profiles": [
+          "wake/0.1"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "hint-schedule",
+      "id": "01K742SG003JYMMG1BF6Y7N5SA",
+      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "to": "did:web:mbx.example.com",
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

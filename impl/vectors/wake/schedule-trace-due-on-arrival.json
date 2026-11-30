@@ -1,0 +1,50 @@
+{
+  "vector": "wake/schedule-trace-due-on-arrival",
+  "format": 1,
+  "kind": "wake",
+  "description": "A hint already due when it arrives is published in the same step.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1759999940,
+                "issued_at": 1759999940,
+                "expires_at": 1760003540
+              },
+              {
+                "seq": 1760002500,
+                "issued_at": 1760002500,
+                "expires_at": 1760006100
+              }
+            ]
+          }
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 1759999940
+          }
+        }
+      ],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    }
+  ]
+}

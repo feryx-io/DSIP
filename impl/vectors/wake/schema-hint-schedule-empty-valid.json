@@ -1,0 +1,36 @@
+{
+  "vector": "wake/schema-hint-schedule-empty-valid",
+  "format": 1,
+  "kind": "wake",
+  "description": "No hints, with `replace`: the schedule ends.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schema",
+    "schema": "hint-schedule",
+    "value": {
+      "dsip": {
+        "core": "1.0",
+        "min_core": "1.0",
+        "profiles": [
+          "wake/0.1"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "hint-schedule",
+      "id": "01K742SG00EWQ3XGYE32RQP6D4",
+      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "to": "did:web:mbx.example.com",
+      "hints": [],
+      "replace": true,
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

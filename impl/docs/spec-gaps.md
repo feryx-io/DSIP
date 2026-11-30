@@ -5977,8 +5977,26 @@ mechanism is open:
     today a mailbox can only withhold.
   - Changes Hints Profile §2 ("a device delegated by the subject") and §4, and every verifier.
 
-**Recommended: (a).** It needs one new owner operation and no change to what a hint is or who may sign one, and it
-does not depend on which device holds the identity key. To be built on a decision: the operation (name, schema, the
-horizon and count bounds, replace and cancel), the vectors (the schedule's verification at the mailbox: each entry a
-valid hint of the bound device's identity, strictly increasing `seq`, within the horizon), the three
-implementations, the mailbox's publishing, and the app.
+**Decided (2026-11-30, user: "go with the schedule"): (a)**, with a horizon of 7 days. It needs one new message and
+no change to what a hint is or who may sign one, and it does not depend on which device holds the identity key.
+
+As adopted (Wake Profile W§4.5; M§4.2 and Hints Profile §2 point to it):
+
+- The message is `hint-schedule`, from a bound device to a waker (a relay or a mailbox) that advertises
+  `hint_schedule` in its `wake` capability: at most 64 hints a message (the frame cap), `replace: true` to drop what
+  is held first, answered `wake-accepted`.
+- The waker's checks, in order: every hint verifies as a hint with the clock at its own `issued_at` and is of the
+  bound device's identity, and the hints are in increasing `seq` and `issued_at` order (`wake.schedule-invalid`);
+  none is more than W-Schedule (604,800 s) ahead and the device holds at most 256 (`wake.schedule-too-long`).
+- The waker publishes each at its `issued_at`, the highest `seq` only when several are due, none that has expired,
+  and drops a device's schedule on `replace`, on the device's revocation, and when it forgets the device.
+- A device spaces its hints at most ⅔ of their lifetime apart, replaces the schedule before it publishes a hint
+  naming other endpoints, and renews it when less than half is left.
+
+Not taken: tying a schedule to a wake registration (a device that cannot be woken still gains from being found:
+what is sent to it is held until it opens the app), and a waker skipping scheduled hints while the device is bound
+(the device's own hint and the scheduled one say the same thing, and a rule about bindings would make the trace
+depend on them).
+
+Vectors (hand-authored): `wake/schema-hint-schedule-*`, `wake/schedule-*` (the checks and their order),
+`wake/schedule-trace-*` (publishing, several due at once, expiry, replace, revocation, forgetting).

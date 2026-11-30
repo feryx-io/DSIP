@@ -49,7 +49,8 @@ A hint is a DSIP-JOSE envelope (§10.2) whose payload is:
   satisfies this for a single publisher clock; multi-device publishers SHOULD coordinate or
   accept that the latest clock wins.
 - `expires_at − issued_at` MUST be ≤ 3,600 s (v0.8, spec-gap 96). Publishers SHOULD re-sign at ⅔ of
-  the lifetime.
+  the lifetime. A device that will sleep signs the hints of that time beforehand and leaves them with a waker, which
+  publishes each at its `issued_at` (1.x, spec-gap 196; Wake Profile W§4.5): they are hints like any other.
 - Envelope rules apply, with the core §12.9 exception for hints: the age bound is the record's own
   `expires_at`, not the 300 s replay window — a node stores, replicates and returns a hint, and a
   reader accepts it, while `issued_at` is no more than 300 s in the future and `now < expires_at`.

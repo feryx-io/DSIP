@@ -1,7 +1,8 @@
 """Wake Profile (draft, `wake/0.1`) — reference for the `wake/` vectors.
 
 Spec: W§3 (enrolment at the gateway), W§4 (the registration, `wake-register`, when a registration ends), W§5 (when a
-waker wakes, the `wake`, the gateway's checks and what it forwards), W§6 (the sealed hint). Contract:
+waker wakes, the `wake`, the gateway's checks and what it forwards), W§6 (the sealed hint), W§4.5 (the hint
+schedule: a waker's checks and what it publishes when). Contract:
 impl/vectors/README.md, kind `wake`.
 """
 from __future__ import annotations
@@ -148,6 +149,93 @@ def open_hint(i: dict) -> dict:
     return {"verdict": "accept", "hint": hint}
 
 
+W_SCHEDULE_S = 604_800        # W§7
+SCHEDULE_MAX = 256            # W§4.5
+
+
+def scheduled_hint(env, ctx: dict) -> dict | None:
+    """W§4.5 check 1: a scheduled hint verifies as a hint with the clock at its own `issued_at` (README, check
+    `schedule`). Returns its payload."""
+    from .wire import _IntOnly, FloatFound
+    try:
+        p = json.loads(b64url_decode(env["payload"]).decode("utf-8"), cls=_IntOnly)
+    except (KeyError, TypeError, AttributeError, UnicodeDecodeError, ValueError, FloatFound, RecursionError):
+        return None
+    at = p.get("issued_at") if isinstance(p, dict) else None
+    if not isinstance(at, int) or isinstance(at, bool):
+        return None
+    c = {**ctx, "now": at, "seen_ids": [], "existing": None}
+    verdict, ver = E.verify(env, E.Context.from_vector(c))
+    if not verdict.ok:
+        return None
+    from .harness import run_dht_tail
+    if run_dht_tail({"context": c, "input": {"envelope": env}}, verdict, ver).get("verdict") != "accept":
+        return None
+    return ver.payload
+
+
+def schedule(i: dict, ctx: dict) -> dict:
+    """W§4.5: the waker's checks on a verified `hint-schedule`, in order."""
+    p, now = i["schedule"], ctx["now"]
+    if not schema_ok("hint-schedule", p):
+        return reject("schema-invalid")
+    entries, last = [], None
+    for env in p["hints"]:
+        h = scheduled_hint(env, ctx)
+        if h is None or h["subject"] != ctx["identity"]:
+            return refuse("wake.schedule-invalid")
+        if last is not None and not (h["seq"] > last["seq"] and h["issued_at"] > last["issued_at"]):
+            return refuse("wake.schedule-invalid")
+        last = h
+        entries.append({"seq": h["seq"], "issued_at": h["issued_at"], "expires_at": h["expires_at"]})
+    replace = p.get("replace") is True
+    if any(e["issued_at"] > now + W_SCHEDULE_S for e in entries) \
+            or len(entries) + (0 if replace else ctx.get("held", 0)) > SCHEDULE_MAX:
+        return refuse("wake.schedule-too-long")
+    return {"verdict": "accept", "schedule": {"device": i["device"], "replace": replace, "entries": entries}}
+
+
+class Schedules:
+    """A waker's scheduled hints (W§4.5): held per device by `seq`, each published when its `issued_at` has come."""
+
+    def __init__(self):
+        self.held: dict[str, dict[int, dict]] = {}
+
+    def step(self, ev: dict) -> list:
+        at = ev["at"]
+        if "schedule" in ev:
+            x = ev["schedule"]
+            if x.get("replace") is True:
+                self.held.pop(x["device"], None)
+            for e in x["entries"]:
+                self.held.setdefault(x["device"], {})[e["seq"]] = {"seq": e["seq"], "issued_at": e["issued_at"],
+                                                                   "expires_at": e["expires_at"]}
+        elif "revoke" in ev:
+            self.held.pop(ev["revoke"], None)
+        elif "forget" in ev:
+            self.held.pop(ev["forget"], None)
+        elif "tick" in ev:
+            pass
+        else:
+            raise ValueError(ev)
+        out = []
+        for d in sorted(self.held):
+            due = sorted(s for s, e in self.held[d].items() if e["issued_at"] <= at)
+            if not due:
+                continue
+            top = self.held[d][due[-1]]
+            if top["expires_at"] > at:
+                out.append({"publish": {"device": d, "seq": top["seq"]}})
+            for s in due:
+                del self.held[d][s]
+            if not self.held[d]:
+                del self.held[d]
+        return out
+
+    def counts(self) -> dict:
+        return {d: len(self.held[d]) for d in sorted(self.held)}
+
+
 class Waker:
     """A relay's or a mailbox's wake state (W§4.3, W§5.1): registrations, bindings, what it holds, and the wakes it
     sends. Every event carries `at`; what has expired by then is settled first: held invites, then registrations."""
@@ -259,5 +347,10 @@ def run(v: dict):
         return gateway_wake(i, ctx)
     if check == "open-hint":
         return open_hint(i)
+    if check == "schedule":
+        return schedule(i, ctx)
+    if check == "schedule-trace":
+        s = Schedules()
+        return [{"emit": s.step(st["event"]), "held": s.counts()} for st in i["steps"]]
     w = Waker(ctx)
     return [{"emit": w.step(st["event"]), "registrations": sorted(w.regs)} for st in i["steps"]]

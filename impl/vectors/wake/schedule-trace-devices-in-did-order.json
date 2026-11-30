@@ -1,0 +1,83 @@
+{
+  "vector": "wake/schedule-trace-devices-in-did-order",
+  "format": 1,
+  "kind": "wake",
+  "description": "Two devices with a hint due at once publish in code point order of their DIDs.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1760000100,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66",
+            "entries": [
+              {
+                "seq": 3,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000100,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": 1,
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66",
+            "seq": 3
+          }
+        },
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 1760000100
+          }
+        }
+      ],
+      "held": {}
+    }
+  ]
+}

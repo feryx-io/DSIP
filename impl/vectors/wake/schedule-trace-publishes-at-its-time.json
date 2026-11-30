@@ -1,0 +1,137 @@
+{
+  "vector": "wake/schedule-trace-publishes-at-its-time",
+  "format": 1,
+  "kind": "wake",
+  "description": "Each scheduled hint is published when its `issued_at` has come, and held no longer.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1760000100,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              },
+              {
+                "seq": 1760002500,
+                "issued_at": 1760002500,
+                "expires_at": 1760006100
+              },
+              {
+                "seq": 1760004900,
+                "issued_at": 1760004900,
+                "expires_at": 1760008500
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000099,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760000100,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760000101,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760002500,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760004900,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760007300,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 3
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 3
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 1760000100
+          }
+        }
+      ],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 2
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 2
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 1760002500
+          }
+        }
+      ],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 1760004900
+          }
+        }
+      ],
+      "held": {}
+    },
+    {
+      "emit": [],
+      "held": {}
+    }
+  ]
+}

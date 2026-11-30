@@ -1,0 +1,89 @@
+{
+  "vector": "wake/schedule-trace-revoked-drops",
+  "format": 1,
+  "kind": "wake",
+  "description": "A revoked device's schedule is dropped (§7.4); its sibling's stays.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1760000100,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66",
+            "entries": [
+              {
+                "seq": 1760000100,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000001,
+          "revoke": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu"
+        }
+      },
+      {
+        "event": {
+          "at": 1760000100,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": 1,
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": 1
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66",
+            "seq": 1760000100
+          }
+        }
+      ],
+      "held": {}
+    }
+  ]
+}

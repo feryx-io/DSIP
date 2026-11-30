@@ -592,5 +592,208 @@ def trace_vectors() -> list[dict]:
     return out
 
 
+# ---------------------------------------------------------------- the hint schedule (W§4.5, spec-gap 196)
+
+ALICE, APH, ALAP = F.did("alice"), F.did("alice-phone"), F.did("alice-laptop")
+STEP = 2400            # ⅔ of a hint's hour
+
+
+def sched_hint(label, at, signer="alice-phone", subject=None, seq=None, ttl=3600, **over):
+    """A scheduled hint: a reachability hint (Hints Profile §2) issued at `at`, its `seq` its `issued_at`."""
+    from .dht import hint
+    from .common import signed
+    subject = subject or ALICE
+    p = hint(f"sched-{label}", subject, subject, at if seq is None else seq, at=at, ttl=ttl,
+             uri="wss://relay.example.com/dsip")
+    p.update(over)
+    return signed(p, signer)
+
+
+def entry(at, seq=None, ttl=3600):
+    return {"seq": at if seq is None else seq, "issued_at": at, "expires_at": at + ttl}
+
+
+def schedule_vectors() -> list[dict]:
+    from .common import default_context, signed
+    out = []
+    t = NOW
+    ref = ["W§4.5"]
+
+    def sched_msg(label, hints, **fields):
+        return msg("hint-schedule", f"schedule-{label}", APH, MAILBOX, hints=hints, **fields)
+
+    def sv(vid, desc, value, ok):
+        out.append(wv(f"schema-hint-schedule-{vid}", desc, ref, {"check": "schema", "schema": "hint-schedule", "value": value},
+                      acc() if ok else rej("schema-invalid")))
+
+    three = [sched_hint("a", t + 60), sched_hint("b", t + 60 + STEP), sched_hint("c", t + 60 + 2 * STEP)]
+    three_entries = [entry(t + 60), entry(t + 60 + STEP), entry(t + 60 + 2 * STEP)]
+    sv("valid", "A hint-schedule with three scheduled hints and `replace`.", sched_msg("valid", three, replace=True), True)
+    sv("empty-valid", "No hints, with `replace`: the schedule ends.", sched_msg("empty", [], replace=True), True)
+    sv("no-hints", "`hints` is required, even when empty.",
+       {k: v for k, v in sched_msg("nohints", []).items() if k != "hints"}, False)
+    sv("replace-false", "`replace` is `true` or absent.", sched_msg("replace-false", three, replace=False), False)
+    sv("too-many", "At most 64 hints a message.", sched_msg("many", [three[0]] * 65), False)
+    sv("hint-a-frame", "A hint is an envelope object, not its compact text.", sched_msg("frame", ["a.b.c"]), False)
+
+    def cv(vid, desc, value, expect, **ctx):
+        context = default_context(identity=ALICE, **ctx)
+        out.append(wv(f"schedule-{vid}", desc, ref, {"check": "schedule", "schedule": value, "device": APH}, expect, context))
+
+    def ok(entries, replace=False):
+        return acc(schedule={"device": APH, "replace": replace, "entries": entries})
+
+    bad, long = refused("wake.schedule-invalid"), refused("wake.schedule-too-long")
+    cv("accepted", "Three hints of the coming hours, each valid at its own `issued_at` though none is yet.",
+       sched_msg("ok", three), ok(three_entries))
+    cv("accepted-replace", "`replace: true` is told with the entries.", sched_msg("ok-replace", three, replace=True),
+       ok(three_entries, True))
+    cv("accepted-empty-replace", "No hints and `replace`: the schedule ends.", sched_msg("ok-empty", [], replace=True),
+       ok([], True))
+    cv("accepted-empty", "No hints and no `replace`: nothing changes.", sched_msg("ok-nothing", []), ok([]))
+    cv("accepted-first-already-due", "The first hint is of a minute ago: due at once.",
+       sched_msg("ok-due", [sched_hint("due", t - 60), three[1]]), ok([entry(t - 60), three_entries[1]]))
+    cv("accepted-expired-hint", "A hint that expired before now still verifies at its own `issued_at`: it is accepted, "
+       "and never published (the trace drops it).", sched_msg("ok-old", [sched_hint("old", t - 7200), three[0]]),
+       ok([entry(t - 7200), three_entries[0]]))
+    cv("accepted-signed-by-sibling", "A hint signed by another device of the identity is the identity's hint.",
+       sched_msg("ok-sibling", [sched_hint("sib", t + 60, signer="alice-laptop")]), ok([entry(t + 60)]))
+    cv("accepted-signed-by-identity", "A hint signed by the identity key itself.",
+       sched_msg("ok-self", [sched_hint("self", t + 60, signer="alice")]), ok([entry(t + 60)]))
+    cv("accepted-seq-not-issued-at", "`seq` need not be `issued_at`: it must only rise.",
+       sched_msg("ok-seq", [sched_hint("s1", t + 60, seq=5), sched_hint("s2", t + 61, seq=6)]),
+       ok([entry(t + 60, seq=5), entry(t + 61, seq=6)]))
+    cv("accepted-horizon-bound", "A hint exactly W-Schedule (7 days) ahead.",
+       sched_msg("ok-horizon", [sched_hint("h", t + 604_800)]), ok([entry(t + 604_800)]))
+    cv("accepted-count-bound", "250 held and 6 more is 256.", sched_msg("ok-count", [sched_hint(f"n{k}", t + 60 + k) for k in range(6)]),
+       ok([entry(t + 60 + k) for k in range(6)]), held=250)
+    cv("accepted-replace-ignores-held", "With `replace`, what is held does not count.",
+       sched_msg("ok-count-replace", three, replace=True), ok(three_entries, True), held=256)
+
+    tampered = dict(three[0])
+    tampered["signature"] = three[1]["signature"]
+    cv("signature-invalid", "A hint whose signature is another hint's.", sched_msg("bad-sig", [tampered]), bad)
+    cv("signer-not-delegated", "Mallory signs a hint for Alice.",
+       sched_msg("bad-signer", [sched_hint("mal", t + 60, signer="mallory")]), bad)
+    cv("other-identity", "Bob's hint, valid as a hint, in the schedule of Alice's device.",
+       sched_msg("bad-identity", [sched_hint("bob", t + 60, signer="bob-phone", subject=F.did("bob"))]), bad)
+    cv("lifetime-over-an-hour", "A scheduled hint lives at most 3,600 s, as any hint.",
+       sched_msg("bad-life", [sched_hint("life", t + 60, ttl=3601)]), bad)
+    cv("not-a-hint", "A delegation is not a hint.", sched_msg("bad-type", [F.standard_delegations()[0]]), bad)
+    floated = E.sign_bytes(E.encode_payload({**__import__("json").loads(__import__("base64").urlsafe_b64decode(
+        three[0]["payload"] + "==")), }).replace(b'"issued_at":' + str(t + 60).encode(), b'"issued_at":' + str(t + 60).encode() + b".0"),
+        F.KEYS["alice-phone"], F.KEYS["alice-phone"].kid)
+    cv("issued-at-float", "A hint whose `issued_at` is written as a float has no clock to be verified at.",
+       sched_msg("bad-float", [floated]), bad)
+    cv("seq-not-rising", "Two hints with the same `seq`.",
+       sched_msg("bad-seq", [sched_hint("q1", t + 60, seq=9), sched_hint("q2", t + 61, seq=9)]), bad)
+    cv("seq-falling", "A later hint with a lower `seq`.",
+       sched_msg("bad-seq-down", [sched_hint("d1", t + 60, seq=9), sched_hint("d2", t + 61, seq=8)]), bad)
+    cv("issued-at-not-rising", "Two hints issued at the same second, their `seq` rising.",
+       sched_msg("bad-at", [sched_hint("e1", t + 60, seq=1), sched_hint("e2", t + 60, seq=2)]), bad)
+    cv("out-of-order", "The hints are in the order of their times, not sorted by the waker.",
+       sched_msg("bad-order", [three[1], three[0]]), bad)
+    short = [F.make_delegation(F.KEYS["alice"], ALICE, APH, expires_at=t + 3600)]
+    cv("delegation-ends-before-hint", "The device's delegation ends in an hour: a hint of two hours on does not verify at "
+       "its own time.", sched_msg("bad-deleg", [sched_hint("dg", t + 7200)]), bad, delegations=short)
+    cv("delegation-covers-hint", "The same delegation covers a hint of half an hour on.",
+       sched_msg("ok-deleg", [sched_hint("dg2", t + 1800)]), ok([entry(t + 1800)]), delegations=short)
+    cv("too-far", "One second past W-Schedule.", sched_msg("long-far", [sched_hint("far", t + 604_801)]), long)
+    cv("too-many-held", "250 held and 7 more is 257.", sched_msg("long-count", [sched_hint(f"m{k}", t + 60 + k) for k in range(7)]),
+       long, held=250)
+    cv("invalid-before-too-long", "A hint too far ahead and one that does not verify: every hint is verified before the "
+       "length is looked at.", sched_msg("order-1", [sched_hint("far2", t + 604_801), sched_hint("mal2", t + 604_900, signer="mallory")]), bad)
+    cv("order-before-too-long", "Too far ahead and out of order: out of order.",
+       sched_msg("order-2", [sched_hint("far3", t + 604_900), sched_hint("far4", t + 604_801)]), bad)
+    cv("schema-before-hints", "A payload with an unknown member is refused before any hint is read.",
+       {**sched_msg("order-3", [tampered]), "extra": 1}, rej("schema-invalid"))
+
+    def st(vid, desc, steps):
+        """steps: (at, event, emit, held)."""
+        evs = [{"event": {"at": at, **ev}} for at, ev, _, _ in steps]
+        exp = [{"emit": emit, "held": held} for _, _, emit, held in steps]
+        out.append(wv(f"schedule-trace-{vid}", desc, ref, {"check": "schedule-trace", "steps": evs}, exp))
+
+    def sch(device, entries, replace=None):
+        return {"schedule": {"device": device, "entries": entries, **({"replace": True} if replace else {})}}
+
+    def pub(device, seq):
+        return {"publish": {"device": device, "seq": seq}}
+
+    e1, e2, e3 = entry(t + 100), entry(t + 100 + STEP), entry(t + 100 + 2 * STEP)
+    st("publishes-at-its-time", "Each scheduled hint is published when its `issued_at` has come, and held no longer.", [
+        (t, sch(APH, [e1, e2, e3]), [], {APH: 3}),
+        (t + 99, {"tick": True}, [], {APH: 3}),
+        (t + 100, {"tick": True}, [pub(APH, e1["seq"])], {APH: 2}),
+        (t + 101, {"tick": True}, [], {APH: 2}),
+        (t + 100 + STEP, {"tick": True}, [pub(APH, e2["seq"])], {APH: 1}),
+        (t + 100 + 2 * STEP, {"tick": True}, [pub(APH, e3["seq"])], {}),
+        (t + 100 + 3 * STEP, {"tick": True}, [], {}),
+    ])
+    st("several-due-highest-only", "The waker was away: of the hints whose time has come only the latest is published.", [
+        (t, sch(APH, [e1, e2, e3]), [], {APH: 3}),
+        (t + 100 + STEP + 5, {"tick": True}, [pub(APH, e2["seq"])], {APH: 1}),
+    ])
+    st("due-and-expired", "Away for longer than the hints live: nothing is published, and they are dropped.", [
+        (t, sch(APH, [e1, e2]), [], {APH: 2}),
+        (t + 100 + STEP + 3600, {"tick": True}, [], {}),
+    ])
+    st("expires-at-the-instant", "A hint whose `expires_at` is now has expired (§12.9); one whose `issued_at` is now is due.", [
+        (t, sch(APH, [entry(t + 10, ttl=20)]), [], {APH: 1}),
+        (t + 30, {"tick": True}, [], {}),
+        (t + 30, sch(APH, [entry(t + 30, ttl=1)]), [pub(APH, t + 30)], {}),
+    ])
+    st("highest-due-expired", "Only the due hint with the highest `seq` is looked at: when it has expired nothing is "
+       "published, though one with a lower `seq` would still be live.", [
+           (t, sch(APH, [entry(t + 10, seq=1, ttl=3600), entry(t + 20, seq=2, ttl=10)]), [], {APH: 2}),
+           (t + 40, {"tick": True}, [], {}),
+       ])
+    st("due-on-arrival", "A hint already due when it arrives is published in the same step.", [
+        (t, sch(APH, [entry(t - 60), e2]), [pub(APH, t - 60)], {APH: 1}),
+    ])
+    st("replace-drops", "`replace` drops what the device holds before the new entries are kept; without it they are added.", [
+        (t, sch(APH, [e1, e2]), [], {APH: 2}),
+        (t + 1, sch(APH, [e3]), [], {APH: 3}),
+        (t + 2, sch(APH, [entry(t + 50)], replace=True), [], {APH: 1}),
+        (t + 50, {"tick": True}, [pub(APH, t + 50)], {}),
+        (t + 100, {"tick": True}, [], {}),
+    ])
+    st("replace-with-nothing-ends", "`replace` with no entries ends the schedule.", [
+        (t, sch(APH, [e1, e2]), [], {APH: 2}),
+        (t + 1, sch(APH, [], replace=True), [], {}),
+        (t + 100, {"tick": True}, [], {}),
+    ])
+    st("same-seq-replaced", "An entry with a `seq` the device holds replaces it: its times are the new one's.", [
+        (t, sch(APH, [entry(t + 100, seq=7)]), [], {APH: 1}),
+        (t + 1, sch(APH, [entry(t + 200, seq=7)]), [], {APH: 1}),
+        (t + 100, {"tick": True}, [], {APH: 1}),
+        (t + 200, {"tick": True}, [pub(APH, 7)], {}),
+    ])
+    st("revoked-drops", "A revoked device's schedule is dropped (§7.4); its sibling's stays.", [
+        (t, sch(APH, [e1]), [], {APH: 1}),
+        (t, sch(ALAP, [e1]), [], dict(sorted({APH: 1, ALAP: 1}.items()))),
+        (t + 1, {"revoke": APH}, [], {ALAP: 1}),
+        (t + 100, {"tick": True}, [pub(ALAP, e1["seq"])], {}),
+    ])
+    st("forgotten-drops", "A device the waker forgets loses its schedule; forgetting one with none changes nothing.", [
+        (t, sch(APH, [e1]), [], {APH: 1}),
+        (t + 1, {"forget": APH}, [], {}),
+        (t + 2, {"forget": APH}, [], {}),
+        (t + 100, {"tick": True}, [], {}),
+    ])
+    st("devices-in-did-order", "Two devices with a hint due at once publish in code point order of their DIDs.", [
+        (t, sch(APH, [e1]), [], {APH: 1}),
+        (t, sch(ALAP, [entry(t + 100, seq=3)]), [], dict(sorted({APH: 1, ALAP: 1}.items()))),
+        (t + 100, {"tick": True}, [pub(d, e1["seq"] if d == APH else 3) for d in sorted([APH, ALAP])], {}),
+    ])
+    st("event-then-due", "The event is applied before what is due is published: a revocation at a hint's time publishes "
+       "nothing.", [
+           (t, sch(APH, [e1]), [], {APH: 1}),
+           (t + 100, {"revoke": APH}, [], {}),
+       ])
+    return out
+
+
 def vectors() -> list[dict]:
-    return schema_vectors() + enrol_vectors() + register_vectors() + gateway_vectors() + hint_vectors() + trace_vectors()
+    return (schema_vectors() + enrol_vectors() + register_vectors() + gateway_vectors() + hint_vectors() + trace_vectors()
+            + schedule_vectors())
