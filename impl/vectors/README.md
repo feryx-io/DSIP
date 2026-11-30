@@ -2426,12 +2426,15 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
   - **A scheduled hint verifies** when its `payload` decodes and parses as stage 6 parses a payload (§10.3) to an
     object whose `issued_at` is an integer, and the envelope is then accepted exactly as a `dht` vector's
     `input.envelope` is, with no `existing` record, under this vector's `context` with `now` replaced by that
-    `issued_at` and no `seen_ids`. Anything else "does not verify".
+    `issued_at` and its `seen_ids`, if it has any, left out. Anything else, a `payload` that is not base64url
+    included, "does not verify". The hint's lifetime cap (3,600 s) is the `dht` kind's own.
   - `schedule-invalid` when a hint does not verify, or its `subject` is not `context.identity`, or its `seq` or its
-    `issued_at` is not greater than that of the hint before it. The hints are checked one after another, each
-    wholly before the next.
-  - `schedule-too-long` when a hint's `issued_at` > `context.now` + 604,800, or the number of hints, plus
-    `context.held` (default 0) unless the payload has `replace: true`, is more than 256.
+    `issued_at` is not greater than that of the hint before it. Nothing else about a hint is checked: not which
+    device of the identity signed it (`input.device` is only copied to the result), and not that its `seq` is its
+    `issued_at`.
+  - Only when every hint has passed those: `schedule-too-long` when a hint's `issued_at` > `context.now` + 604,800,
+    or the device would hold more than 256, which is the number of hints in the payload, plus `context.held`
+    (default 0) when the payload has no `replace: true`.
   - `schedule` is `{device, replace, entries}`: `input.device`, whether the payload has `replace: true`, and for each
     hint in order `{seq, issued_at, expires_at}`.
 
@@ -2447,6 +2450,9 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
 Then, for each device with entries, in code point order: its entries with `issued_at` ≤ `at` are *due*. If any is
 due, the due one with the highest `seq` is published when its `expires_at` > `at`: `publish {device, seq}`; and every
 due entry is dropped, published or not. `held` is an object: each device that still has entries, with how many.
+"Highest `seq`" is meant literally: the trace does not require `seq` and `issued_at` to rise together, and a due entry
+with a lower `seq` is never published in place of an expired one with a higher. An event that is none of those in
+the table is a malformed vector.
 
 **Wake traces** (W§4.3, W§5.1). A waker holds a registration per device (`{identity, expires_at, kinds?}`), the set of
 bound devices, and, at a relay, held invites; each event carries `at`. Before the event is applied, in this order:

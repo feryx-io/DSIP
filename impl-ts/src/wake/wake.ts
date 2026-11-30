@@ -1,16 +1,17 @@
 /**
  * Wake Profile (draft, `wake/0.1`): the push gateway's checks on an enrolment and on a wake, a
- * waker's checks on a registration, the sealed hint a woken device opens, and the wakes a relay or
- * mailbox sends.
+ * waker's checks on a registration and on a hint schedule, the sealed hint a woken device opens, the
+ * wakes a relay or mailbox sends, and the scheduled hints a waker publishes.
  *
- * Spec: W§3, W§4, W§5, W§6 (`v1.0/dsip-wake-profile-v1.0-draft.md`). Contract:
+ * Spec: W§3, W§4, W§4.5, W§5, W§6 (`v1.0/dsip-wake-profile-v1.0-draft.md`). Contract:
  * `impl/vectors/README.md`, "Kind: `wake`".
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { verifyHint } from "../dht.js";
 import type { Json, JsonObject } from "../did.js";
 import { b64urlDecode } from "../encoding.js";
-import { decodePayload, openCredential } from "../envelope.js";
+import { decodePayload, openCredential, type ReceiverContext } from "../envelope.js";
 import { hpkeOpen } from "../hpke.js";
 import { byCodePoint } from "../recording/recording.js";
 import { SchemaSet } from "../schema.js";
@@ -27,6 +28,10 @@ export const W_REGISTRATION_S = 2_592_000;
 export const W_COALESCE_S = 60;
 /** How long a call-ended wake is worth delivering. Spec: W§7 (W-Call-Ended). */
 export const W_CALL_ENDED_S = 60;
+/** How far ahead a scheduled hint's `issued_at` may be. Spec: W§7 (W-Schedule). */
+export const W_SCHEDULE_S = 604_800;
+/** The most scheduled hints a waker holds for one device. Spec: W§4.5 step 3 */
+export const SCHEDULE_MAX_HELD = 256;
 /** How far ahead a registration's `issued_at` may be. Spec: W§4.2 step 3 (the §12.9 window). */
 const FUTURE_S = 300;
 /** Spec: W§6 — the hint's suite (M§6.9), its info string and its padded length. */
@@ -142,6 +147,115 @@ export function openHint(input: JsonObject): Json {
   const decoded = decodePayload(pt.subarray(0, end));
   if (!decoded.ok || !wakeSchemas.valid("wake-hint", decoded.value)) return bad;
   return { verdict: "accept", hint: decoded.value };
+}
+
+/** What a waker keeps of a scheduled hint to decide when to publish it. Spec: W§4.5 */
+export type ScheduleEntry = { seq: number; issued_at: number; expires_at: number };
+
+/**
+ * Verify one scheduled hint as a receiver of the hints tier would at the hint's own `issued_at`; its
+ * payload, or null when it does not verify.
+ *
+ * Spec: W§4.5 step 1 (DHT Hints Profile §4 steps 1–2, the clock at the hint's `issued_at`), §10.3.
+ * The verification is `verifyHint`, the `dht` kind's, with no existing record and no seen ids
+ * (vectors README, kind `wake`, `schedule`).
+ */
+export function verifyScheduledHint(envelope: Json, ctx: JsonObject, coreSchemas: SchemaSet): JsonObject | null {
+  const bytes = b64urlDecode(str(envelope as JsonObject, "payload"));
+  if (!bytes) return null;
+  const decoded = decodePayload(bytes);
+  if (!decoded.ok) return null;
+  const hint = decoded.value as JsonObject;
+  const issued = hint["issued_at"];
+  if (typeof issued !== "number" || !Number.isInteger(issued)) return null;
+  const then: JsonObject = { ...ctx, now: issued };
+  delete then["seen_ids"];
+  if (verifyHint(envelope, then as unknown as ReceiverContext, coreSchemas).verdict !== "accept") return null;
+  return hint;
+}
+
+/**
+ * A waker's checks on a verified `hint-schedule`, in the order W§4.5 gives, and what it would keep.
+ *
+ * Spec: W§4.5 (steps 1–3), W§8.1 (`wake.schedule-invalid`, `wake.schedule-too-long`).
+ */
+export function schedule(input: JsonObject, ctx: JsonObject, coreSchemas: SchemaSet): Json {
+  const p = input["schedule"] as JsonObject;
+  if (!wakeSchemas.valid("hint-schedule", p)) return reject("schema-invalid");
+  const now = num(ctx, "now");
+  const replace = p["replace"] === true;
+  const hints = p["hints"] as Json[];
+  const entries: ScheduleEntry[] = [];
+  // Spec: W§4.5 steps 1 and 2 — each hint verifies, is the bound identity's, and follows the one before it.
+  for (const env of hints) {
+    const hint = verifyScheduledHint(env, ctx, coreSchemas);
+    if (!hint || hint["subject"] !== ctx["identity"]) return refuse("wake.schedule-invalid");
+    const e: ScheduleEntry = { seq: num(hint, "seq"), issued_at: num(hint, "issued_at"), expires_at: num(hint, "expires_at") };
+    const prev = entries[entries.length - 1];
+    if (prev && !(e.seq > prev.seq && e.issued_at > prev.issued_at)) return refuse("wake.schedule-invalid");
+    entries.push(e);
+  }
+  // Spec: W§4.5 step 3, W§7 (W-Schedule) — no hint too far ahead, and at most 256 held for the device.
+  const held = replace ? 0 : ((ctx["held"] as number | undefined) ?? 0);
+  if (entries.some((e) => e.issued_at > now + W_SCHEDULE_S) || entries.length + held > SCHEDULE_MAX_HELD) {
+    return refuse("wake.schedule-too-long");
+  }
+  return { verdict: "accept", schedule: { device: input["device"]!, replace, entries: entries as unknown as Json } };
+}
+
+/**
+ * The scheduled hints a waker holds, per device by `seq`, and the ones it publishes as time passes.
+ *
+ * Spec: W§4.5 ("Publishing", "When a schedule ends").
+ */
+export class HintScheduler {
+  private readonly byDevice = new Map<string, Map<number, ScheduleEntry>>();
+
+  /** How many scheduled hints each device still has, devices in code-point order. */
+  held(): JsonObject {
+    const out: JsonObject = {};
+    for (const d of [...this.byDevice.keys()].sort(byCodePoint)) out[d] = this.byDevice.get(d)!.size;
+    return out;
+  }
+
+  /** Apply one event, then publish what is due at its `at`; the emissions, in order. */
+  step(ev: JsonObject): Json[] {
+    const at = num(ev, "at");
+    if ("schedule" in ev) {
+      const s = ev["schedule"] as JsonObject;
+      const d = str(s, "device");
+      // Spec: W§4.5 — `replace: true` first drops every scheduled hint held for the device.
+      if (s["replace"] === true) this.byDevice.delete(d);
+      const entries = s["entries"] as unknown as ScheduleEntry[];
+      if (entries.length > 0) {
+        const mine = this.byDevice.get(d) ?? new Map<number, ScheduleEntry>();
+        // Spec: W§4.5 — kept by `seq`: one already held with the same `seq` is replaced.
+        for (const e of entries) mine.set(e.seq, { seq: e.seq, issued_at: e.issued_at, expires_at: e.expires_at });
+        this.byDevice.set(d, mine);
+      }
+    } else if ("revoke" in ev) {
+      // Spec: W§4.5, §7.4 — a revoked delegation ends the device's schedule.
+      this.byDevice.delete(str(ev, "revoke"));
+    } else if ("forget" in ev) {
+      // Spec: W§4.5, W§4.3 — a forgotten device's schedule ends.
+      this.byDevice.delete(str(ev, "forget"));
+    } else if (!("tick" in ev)) {
+      throw new Error(`unknown schedule event ${JSON.stringify(ev)}`);
+    }
+    const out: Json[] = [];
+    for (const d of [...this.byDevice.keys()].sort(byCodePoint)) {
+      const mine = this.byDevice.get(d)!;
+      const due = [...mine.values()].filter((e) => e.issued_at <= at);
+      if (due.length === 0) continue;
+      // Spec: W§4.5 — of several whose time has come, only the highest `seq` is published, and
+      // none that has expired (§12.9: `expires_at` is the first instant it is no longer valid).
+      const top = due.reduce((a, b) => (b.seq > a.seq ? b : a));
+      if (top.expires_at > at) out.push({ publish: { device: d, seq: top.seq } });
+      for (const e of due) mine.delete(e.seq);
+      if (mine.size === 0) this.byDevice.delete(d);
+    }
+    return out;
+  }
 }
 
 type Registration = { identity: string; expires_at: number; kinds?: string[] };
@@ -268,7 +382,7 @@ export class Waker {
 }
 
 /** The `wake` vector kind's runner. Spec: none (infrastructure). */
-export function runWake(ctx: JsonObject, input: JsonObject): Json | undefined {
+export function runWake(ctx: JsonObject, input: JsonObject, coreSchemas: SchemaSet): Json | undefined {
   switch (input["check"]) {
     case "schema":
       return wakeSchemas.valid(str(input, "schema"), input["value"]!) ? { verdict: "accept" } : reject("schema-invalid");
@@ -280,6 +394,12 @@ export function runWake(ctx: JsonObject, input: JsonObject): Json | undefined {
       return gatewayWake(input, ctx);
     case "open-hint":
       return openHint(input);
+    case "schedule":
+      return schedule(input, ctx, coreSchemas);
+    case "schedule-trace": {
+      const s = new HintScheduler();
+      return (input["steps"] as JsonObject[]).map((st) => ({ emit: s.step(st["event"] as JsonObject), held: s.held() }));
+    }
     case undefined: {
       const w = new Waker(str(ctx, "component"));
       return (input["steps"] as JsonObject[]).map((st) => ({
