@@ -1449,6 +1449,64 @@ def gen_wake_register(r: random.Random):
     return "wake", "register", ctx, {"register": p, "device": B1}
 
 
+def gen_schedule_trace(r: random.Random):
+    """A waker's hint schedules (W§4.5; README kind `wake`, check `schedule-trace`): entries whose `seq`, `issued_at`
+    and `expires_at` collide and fall out of step, replaced, revoked and forgotten at the instants they are due."""
+    devices = [B1, B2, A1]
+    t, ev = NOW, []
+    for _ in range(r.randint(3, 16)):
+        t += r.choice([0, 0, 1, 5, 30, 60, 2400, 3600, 3601])
+        x, d = r.random(), r.choice(devices)
+        if x < 0.55:
+            entries = []
+            for _ in range(r.randint(0, 4)):
+                at = t + r.choice([-3601, -60, 0, 1, 5, 30, 60, 2400, 4800])
+                entries.append({"seq": r.choice([at, at, r.randint(1, 6)]), "issued_at": at,
+                                "expires_at": at + r.choice([1, 30, 60, 3600])})
+            sch = {"device": d, "entries": entries}
+            if r.random() < 0.3:
+                sch["replace"] = True
+            e = {"schedule": sch}
+        elif x < 0.7:
+            e = {r.choice(["revoke", "forget"]): d}
+        else:
+            e = {"tick": True}
+        ev.append({"at": t, **e})
+    return "wake", "schedule-trace", {}, ev
+
+
+def gen_schedule(r: random.Random):
+    """A waker's checks on a `hint-schedule` (W§4.5; README kind `wake`, check `schedule`): hints whose signer, subject,
+    order, lifetime and distance collide with the count held, so that the checks' order decides."""
+    from dsipvec import envelope as E
+    from dsipvec import fixtures as F
+    from dsipvec import ulid as U
+    alice, phone = F.did("alice"), F.did("alice-phone")
+    hints, at, seq = [], NOW + r.choice([-7200, -60, 0, 60]), None
+    for k in range(r.randint(0, 5)):
+        at += r.choice([0, 1, 60, 2400, 2400, 302_400, 604_800])
+        seq = r.choice([at, at, (seq or 0) + r.choice([0, 1]), 3])
+        who = r.choice(["alice-phone"] * 6 + ["alice", "alice-laptop", "mallory", "bob-phone"])
+        subject = F.did("bob") if who == "bob-phone" and r.random() < 0.7 else alice
+        p = {"dsip": F.VERSION_TRANSPORT, "type": r.choice(["reachability-hint"] * 12 + ["presence"]), "id": U.deterministic(at * 1000, f"fuzz-sched-{k}"),
+             "from": subject, "subject": subject, "endpoints": [{"uri": "wss://relay.example.com/dsip", "bindings": ["ws/1.0"]}],
+             "seq": seq, "issued_at": at, "expires_at": at + r.choice([3600, 3600, 3600, 3601, 0, 60])}
+        if r.random() < 0.05:
+            del p["seq"]
+        hints.append(E.sign(p, F.KEYS[who], F.KEYS[who].kid))
+    msg = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+           "type": "hint-schedule", "id": ulid(70), "from": phone, "to": "did:web:mbx.example.com", "hints": hints, "issued_at": NOW, "expires_at": NOW + 30}
+    if r.random() < 0.3:
+        msg["replace"] = True
+    if r.random() < 0.05:
+        msg["extra"] = 1
+    ctx = {"now": NOW, "identity": alice, "did_documents": F.did_documents(), "delegations": F.standard_delegations(),
+           "seen_ids": [], "supported": F.SUPPORTED}
+    if r.random() < 0.5:
+        ctx["held"] = r.choice([0, 1, 250, 251, 254, 255, 256, 300])
+    return "wake", "schedule", ctx, {"schedule": msg, "device": phone}
+
+
 TARGETS = {
     "syslog": gen_syslog, "snmpv3": gen_snmpv3, "recording": gen_recording, "tn-binding": gen_tnbinding, "tn-store": gen_tn_store, "tn-select": gen_tn_select,
     "tn-passport": gen_tn_passport, "tn-route": gen_tn_route, "tn-assert": gen_tn_assert, "tn-authority": gen_tn_authority,
@@ -1463,6 +1521,7 @@ TARGETS = {
     "presence-aggregate": gen_presence_aggregate, "presence-authority": gen_presence_authority,
     "presence-admission": gen_presence_admission, "presence-sealed": gen_presence_sealed,
     "presence-keys": gen_presence_keys, "wake-trace": gen_wake_trace, "wake-register": gen_wake_register,
+    "schedule-trace": gen_schedule_trace, "hint-schedule": gen_schedule,
 }
 
 # Targets where the implementations are known to differ and the difference is a protocol decision, not a bug

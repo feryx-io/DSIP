@@ -43,7 +43,8 @@ vectors/
                their kinds
   wake/        Wake Profile draft (W§3–W§6; spec-gaps 169–175): the messages' shapes, enrolment at the push gateway, a
                waker's checks on a registration, the gateway's checks on a wake and what it forwards, the sealed hint,
-               and the relay's and mailbox's wake traces
+               the relay's and mailbox's wake traces, and the hint schedule (W§4.5, spec-gap 196): a waker's checks
+               on one and its publishing trace
 ```
 
 One vector per file. The vector id is its path relative to `vectors/` without
@@ -2384,6 +2385,8 @@ message payload has already passed the envelope pipeline; these vectors start af
 | `register` | `register` (a `wake-register` payload), `device` (its verified signer); `context.waker`, `context.now`, `context.gateways?` | `accept {registration}` or `accept {removed: true}`, or in order `schema-invalid` → `registration-invalid` → `waker-mismatch` → `registration-invalid` → `gateway-unknown` |
 | `gateway` | `wake` (a `wake` payload), `signer` (its verified `from`); `context.gateway`, `context.now`, `context.handles` | `accept {forward}`, or in order `schema-invalid` → `not-authorized` → `expired` |
 | `open-hint` | `sealed`, `session`, `secret_hex` | `accept {hint}`, or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` |
+| `schedule` | `schedule` (a `hint-schedule` payload), `device` (its verified signer); `context.identity`, `context.now`, `context.held?`, and what a `dht` vector's context has | `accept {schedule}`, or in order `schema-invalid` → `schedule-invalid` → `schedule-too-long` |
+| `schedule-trace` | `steps`, each `{event}` | per step `{emit, held}` |
 | (none) | `steps`, each `{event}`; `context.component` (`relay` or `mailbox`) | per step `{emit, registrations}` |
 
 A refusal with a W§8.1 token is `{"verdict": "reject", "code": C, "reason": "wake.C"}` (`unsupported-app` →
@@ -2418,6 +2421,38 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
   `sealed-plaintext-invalid` unless the plaintext is exactly 256 bytes and, with its trailing spaces (0x20) removed,
   is UTF-8 JSON under §10.3 (a number with a fraction or exponent is refused) valid against `wake-hint`. `hint` is that
   JSON object.
+
+- `schedule` (W§4.5): after `schema-invalid`, each of `schedule.hints` is read in order.
+  - **A scheduled hint verifies** when its `payload` decodes and parses as stage 6 parses a payload (§10.3) to an
+    object whose `issued_at` is an integer, and the envelope is then accepted exactly as a `dht` vector's
+    `input.envelope` is, with no `existing` record, under this vector's `context` with `now` replaced by that
+    `issued_at` and its `seen_ids`, if it has any, left out. Anything else, a `payload` that is not base64url
+    included, "does not verify". The hint's lifetime cap (3,600 s) is the `dht` kind's own.
+  - `schedule-invalid` when a hint does not verify, or its `subject` is not `context.identity`, or its `seq` or its
+    `issued_at` is not greater than that of the hint before it. Nothing else about a hint is checked: not which
+    device of the identity signed it (`input.device` is only copied to the result), and not that its `seq` is its
+    `issued_at`.
+  - Only when every hint has passed those: `schedule-too-long` when a hint's `issued_at` > `context.now` + 604,800,
+    or the device would hold more than 256, which is the number of hints in the payload, plus `context.held`
+    (default 0) when the payload has no `replace: true`.
+  - `schedule` is `{device, replace, entries}`: `input.device`, whether the payload has `replace: true`, and for each
+    hint in order `{seq, issued_at, expires_at}`.
+
+**Schedule traces** (W§4.5), `check: "schedule-trace"`. A waker holds, per device, scheduled hints by `seq`, each
+`{seq, issued_at, expires_at}`. Each event carries `at`. The event is applied, then what is due is published:
+
+| event | effect |
+|---|---|
+| `schedule: {device, replace?, entries}` | with `replace: true` the device's entries are dropped first; then each of `entries` is held, replacing one the device holds with the same `seq` |
+| `revoke`, `forget`: a device | its entries are dropped |
+| `tick: true` | nothing |
+
+Then, for each device with entries, in code point order: its entries with `issued_at` ≤ `at` are *due*. If any is
+due, the due one with the highest `seq` is published when its `expires_at` > `at`: `publish {device, seq}`; and every
+due entry is dropped, published or not. `held` is an object: each device that still has entries, with how many.
+"Highest `seq`" is meant literally: the trace does not require `seq` and `issued_at` to rise together, and a due entry
+with a lower `seq` is never published in place of an expired one with a higher. An event that is none of those in
+the table is a malformed vector.
 
 **Wake traces** (W§4.3, W§5.1). A waker holds a registration per device (`{identity, expires_at, kinds?}`), the set of
 bound devices, and, at a relay, held invites; each event carries `at`. Before the event is applied, in this order:

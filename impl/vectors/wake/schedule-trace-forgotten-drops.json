@@ -1,0 +1,68 @@
+{
+  "vector": "wake/schedule-trace-forgotten-drops",
+  "format": 1,
+  "kind": "wake",
+  "description": "A device the waker forgets loses its schedule; forgetting one with none changes nothing.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 1760000100,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000001,
+          "forget": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu"
+        }
+      },
+      {
+        "event": {
+          "at": 1760000002,
+          "forget": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu"
+        }
+      },
+      {
+        "event": {
+          "at": 1760000100,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {}
+    },
+    {
+      "emit": [],
+      "held": {}
+    },
+    {
+      "emit": [],
+      "held": {}
+    }
+  ]
+}

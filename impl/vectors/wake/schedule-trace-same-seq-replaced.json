@@ -1,0 +1,88 @@
+{
+  "vector": "wake/schedule-trace-same-seq-replaced",
+  "format": 1,
+  "kind": "wake",
+  "description": "An entry with a `seq` the device holds replaces it: its times are the new one's.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schedule-trace",
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 7,
+                "issued_at": 1760000100,
+                "expires_at": 1760003700
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000001,
+          "schedule": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "entries": [
+              {
+                "seq": 7,
+                "issued_at": 1760000200,
+                "expires_at": 1760003800
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000100,
+          "tick": true
+        }
+      },
+      {
+        "event": {
+          "at": 1760000200,
+          "tick": true
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [],
+      "held": {
+        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+      }
+    },
+    {
+      "emit": [
+        {
+          "publish": {
+            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "seq": 7
+          }
+        }
+      ],
+      "held": {}
+    }
+  ]
+}

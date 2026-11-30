@@ -2,8 +2,8 @@
 """
 DSIP Wake Profile (`wake/0.1`, draft) JSON Schema generator (draft 2020-12).
 
-Profile schema set for `v1.0/dsip-wake-profile-v1.0-draft.md` (cited W§n): the four profile message payloads
-(`wake-enrol`, `wake-accepted`, `wake-register`, `wake`; W§3–W§5), the `WakeRegistration` credential payload
+Profile schema set for `v1.0/dsip-wake-profile-v1.0-draft.md` (cited W§n): the five profile message payloads
+(`wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `hint-schedule`; W§3–W§5), the `WakeRegistration` credential payload
 (W§4.1) and the opened hint (W§6). Shared definitions are embedded into every file so each validates standalone.
 
 Registry-governed values (provider, kind) are shape-validated with a token pattern; membership and fallback are
@@ -111,6 +111,10 @@ SCHEMAS = {
                                                        {"required": ["kinds"]}]}},
         ],
     }),
+    "hint-schedule": envelope_payload("hint-schedule", {
+        "hints": {"type": "array", "items": {"$ref": "#/$defs/envelope"}, "maxItems": 64},
+        "replace": {"const": True},
+    }, ["hints"], "A device leaves pre-signed reachability hints with a waker, to be published at their times (W§4.5)."),
     "wake": envelope_payload("wake", {
         "registration": {"$ref": "#/$defs/envelope"},
         "kind": {"$ref": "#/$defs/token"},

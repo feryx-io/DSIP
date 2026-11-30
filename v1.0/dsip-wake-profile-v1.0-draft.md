@@ -4,7 +4,8 @@
 ("all (a)") on the outline (`impl/docs/wake-profile-outline.md`); erratum 2026-10-31 (W§5.2 `session`, W§6
 `on_behalf_of`: an invite carries neither field), found implementing the relay; spec-gap 176 (W§4.2, a mailbox's
 owner operation) decided 2026-11-01, found implementing the mailbox; spec-gap 178 (W§3, W§5.3: an iOS device's two
-APNs tokens) decided 2026-11-06, found implementing the iOS app. It adds message types, a credential
+APNs tokens) decided 2026-11-06, found implementing the iOS app; spec-gap 196 (W§4.5, the hint schedule) decided
+2026-11-30, found on the public mailboxes. It adds message types, a credential
 and a capability member, which §11.4 allows in 1.x (spec-gap 163 (a)). Schemas: `v1.0/dsip-wake-schemas-draft/`.
 Conformance: the `wake/` vectors.
 
@@ -195,6 +196,78 @@ A waker that implements this profile says so in its `hello` capabilities (§13.2
 `kinds` lists the W§5 kinds it sends. A device does not send `wake-register` to a waker that does not advertise the
 profile. The core's informative `push_wake` capability is not read by this profile.
 
+A waker that keeps hint schedules (W§4.5) adds `"hint_schedule": true` to the member. A device does not send
+`hint-schedule` to a waker that does not.
+
+### W§4.5 The hint schedule (spec-gap 196)
+
+An identity with no DID document is found through its reachability hint (§8.1; the DHT Hints Profile), for its relay
+and for its mailbox (M§4.2). A hint lives at most an hour and only a device of the identity signs one, so an hour
+after its devices sleep nothing finds the identity: nothing is then held for it, and W§5 never wakes it. A device
+therefore leaves the hints of the time it will be asleep with a waker, which publishes each when its time comes.
+
+A device signs **scheduled hints**: reachability hints exactly as the Hints Profile §2 defines them, each with an
+`issued_at` in the future, `seq` equal to its `issued_at`, and the endpoints the device has now. It sends them over
+its binding:
+
+```json
+{
+  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "type": "hint-schedule",
+  "id": "01K8S0E8M2000000000SCHEDL01",
+  "from": "did:key:z6MkBobPhone",
+  "to": "did:web:mbx.example.com",
+  "replace": true,
+  "hints": [{"protected": "…", "payload": "…", "signature": "…"}],
+  "issued_at": 1790000002,
+  "expires_at": 1790000032
+}
+```
+
+- `hints`: at most 64 scheduled hints, each an envelope object as the `delegations` header carries delegations. The
+  §13.2 frame cap bounds a message, so a schedule usually takes several.
+- `replace: true` (optional): the waker first drops every scheduled hint it holds for this device. With an empty
+  `hints` it ends the schedule.
+
+The waker verifies the envelope as any message on the binding, then, in this order, refusing with a core `error`:
+
+1. every hint verifies as the Hints Profile §4 steps 1–2 require, with the clock at that hint's own `issued_at`
+   (so its delegation is live then, and `expires_at` − `issued_at` ≤ 3,600 s), and its `subject` is the identity the
+   device is bound for; otherwise `wake.schedule-invalid`;
+2. the hints are in order: each `seq`, and each `issued_at`, is greater than that of the one before it; otherwise
+   `wake.schedule-invalid`;
+3. no hint's `issued_at` is more than W-Schedule after now, and the device would hold at most 256 scheduled hints;
+   otherwise `wake.schedule-too-long`.
+
+The checks of 1 and 2 are made of every hint before 3 is looked at. A waker checks nothing else of a hint: any device
+of the identity may have signed it, and its `seq` need not be its `issued_at`.
+
+It answers `wake-accepted` and keeps the hints for the device, by `seq`: one it already holds with the same `seq` is
+replaced. A mailbox treats `hint-schedule` as an owner operation (M§4.1), as it does `wake-register`.
+
+**Publishing.** When a scheduled hint's `issued_at` has come, the waker publishes it to the hints tier as its
+publisher would (Hints Profile §3, §10), and holds it no longer. Of several whose time has come at once (the waker
+was away), only the one with the highest `seq` is published, and none that has expired. The waker signs nothing and
+changes nothing: it can publish a scheduled hint, or withhold it, and that is all (Hints Profile §10).
+
+**When a schedule ends.** A waker drops a device's scheduled hints when the device sends `replace: true`, when the
+device's delegation is revoked (§7.4), and when the waker forgets the device (W§4.3).
+
+**The device.**
+
+- It spaces scheduled hints so that each is published before the one before it expires: `issued_at` values at most
+  ⅔ of the hint's lifetime apart (Hints Profile §2).
+- A scheduled hint outranks, when its time comes, any hint the device published before then (§8.3: a higher `seq`
+  wins). A device whose endpoints change (another relay, another mailbox) MUST replace its schedule before it
+  publishes a hint that names them, and a device that leaves a waker ends its schedule there.
+- It renews the schedule when less than half of it is left, and a schedule never reaches past the device's
+  delegation.
+- While awake it publishes its own hints as before. One with the same endpoints as the schedule's needs no change to
+  the schedule.
+
+One identity has one hint (§8.3). The devices of an identity that keep schedules at different wakers, or name
+different relays, take turns as the latest clock wins, as multi-device publishers already do (Hints Profile §2).
+
 ## W§5 Waking (spec-gaps 172, 173)
 
 ### W§5.1 When
@@ -302,6 +375,7 @@ identity, and MUST show a call from a DID it does not know as from an unknown ca
 | W-Registration | 2,592,000 s (30 days) | the longest registration, `expires_at` − `issued_at` |
 | W-Coalesce | 60 s | a mailbox's minimum gap between `message` wakes to one device |
 | W-Call-Ended | 60 s | how long a `call-ended` wake is worth delivering |
+| W-Schedule | 604,800 s (7 days) | how far ahead a scheduled hint's `issued_at` may be (W§4.5) |
 
 ## W§8 Registries
 
@@ -319,13 +393,15 @@ the device registers again on its next binding.
 | `wake.not-authorized` | the registration does not authorize this waker at this gateway | error |
 | `wake.expired` | `deliver_by` has passed | error |
 | `wake.registration-ended` | the provider no longer knows the platform token | error |
+| `wake.schedule-invalid` | a scheduled hint does not verify, is not the device's identity's, or is out of order (W§4.5) | error |
+| `wake.schedule-too-long` | a scheduled hint is more than W-Schedule ahead, or the device would hold more than 256 | error |
 
 ### W§8.2 Registries requested
 
 - `dsip-wake-provider`: shape `[a-z][a-z0-9-]*`; `apns`, `fcm`. A gateway refuses one it does not push through
   (`wake.unsupported-app`).
 - `dsip-wake-kind`: shape `[a-z][a-z0-9-]*`; `call`, `call-ended`, `message`; fallback `message`.
-- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`.
+- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `hint-schedule`.
 - `dsip-profile`: `wake/0.1`.
 - DID service type `DSIPWake`.
 
@@ -340,6 +416,11 @@ the device registers again on its next binding.
   ended by the device's `remove`.
 - **A false wake** (one with nothing held) costs battery and, on iOS, a call shown and ended. Rate limits bound it.
 - **No authority** (§8.1): a wake and its hint prove nothing; only verified DSIP traffic does.
+- **A hint schedule gives a waker no power it lacked** (W§4.5): every scheduled hint is signed by a device of the
+  identity and lives an hour, and a node refuses one published more than 300 s early. A waker the identity has left
+  can go on publishing the schedule it was given, for at most W-Schedule: a hint the identity's devices publish
+  later outranks each one as it appears, and a hint misdirects at worst (§8.1). The waker learns nothing new: it is
+  the relay or the mailbox the hints name.
 
 ## W§10 Spec-gaps
 
@@ -354,3 +435,4 @@ the device registers again on its next binding.
 | 175 | W§3 | a per-enrolment wake key, not the device DID |
 | 176 | W§4.2 | at a mailbox, `wake-register` is an owner operation (M§4.1) |
 | 178 | W§3, W§4.2, W§5.3 | one APNs token per enrolment: an iOS device enrols its VoIP and alert tokens apart, registering each with the waker whose kinds it suits |
+| 196 | W§4.5 | a device leaves pre-signed hints with a waker, which publishes each at its time: a sleeping identity stays findable |

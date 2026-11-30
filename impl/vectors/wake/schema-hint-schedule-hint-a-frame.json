@@ -1,0 +1,38 @@
+{
+  "vector": "wake/schema-hint-schedule-hint-a-frame",
+  "format": 1,
+  "kind": "wake",
+  "description": "A hint is an envelope object, not its compact text.",
+  "spec_ref": [
+    "W§4.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "schema",
+    "schema": "hint-schedule",
+    "value": {
+      "dsip": {
+        "core": "1.0",
+        "min_core": "1.0",
+        "profiles": [
+          "wake/0.1"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "hint-schedule",
+      "id": "01K742SG00WMW7EGA843S4VYMG",
+      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "to": "did:web:mbx.example.com",
+      "hints": [
+        "a.b.c"
+      ],
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

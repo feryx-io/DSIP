@@ -73,7 +73,7 @@ const RUNNERS: Record<string, (v: Vector) => Json | undefined> = {
   "device-events": (v) => runDeviceEvents(v.context ?? {}, v.input),
   recording: (v) => runRecording(v.context ?? {}, v.input),
   presence: (v) => runPresence(v.context ?? {}, v.input) ?? runSealedPresence(v.context ?? {}, v.input),
-  wake: (v) => runWake(v.context ?? {}, v.input),
+  wake: (v) => runWake(v.context ?? {}, v.input, schemas),
   "key-agreement": (v) => runKeyAgreement(v.context ?? {}, v.input, schemas),
   "alias-transparency": (v) => runAliasTransparency(v.input),
   pkarr: (v) => runPkarr(v.input),
