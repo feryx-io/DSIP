@@ -268,7 +268,7 @@ device's delegation is revoked (§7.4), and when the waker forgets the device (W
 One identity has one hint (§8.3). The devices of an identity that keep schedules at different wakers, or name
 different relays, take turns as the latest clock wins, as multi-device publishers already do (Hints Profile §2).
 
-## W§5 Waking (spec-gaps 172, 173)
+## W§5 Waking (spec-gaps 172, 173, 195)
 
 ### W§5.1 When
 
@@ -283,6 +283,12 @@ kind:
 - **`message`** (a mailbox): when it stores an item for the device's identity (M§5.2), other than an `ephemeral`
   deposit (M§11.2), which is never stored. At most one per W-Coalesce per device; the device's binding starts the
   count afresh.
+
+**Knowing a device is gone (spec-gap 195).** A device that sleeps or changes network seldom closes its connection,
+and while the connection stands the device is bound and is not woken. A waker therefore MUST do what §13.2 recommends
+of a relay: send a WebSocket Ping after W-Ping without a frame from the device, and close a connection from which no
+frame arrived for W-Silent, neither a Ping nor a Pong. The binding ends with the connection, and the device is woken
+from then on. A mailbox's connections are §13.2's, and the same holds for it.
 
 Nothing about a wake changes call signaling. A device that binds in time receives the held invite as §13.3 says; one
 that does not is unreachable like any other, and the initiator's T-Establish (§12.10) ends the attempt.
@@ -376,6 +382,8 @@ identity, and MUST show a call from a DID it does not know as from an unknown ca
 | W-Coalesce | 60 s | a mailbox's minimum gap between `message` wakes to one device |
 | W-Call-Ended | 60 s | how long a `call-ended` wake is worth delivering |
 | W-Schedule | 604,800 s (7 days) | how far ahead a scheduled hint's `issued_at` may be (W§4.5) |
+| W-Ping | 30 s | a waker's Ping to a device from which no frame came (W§5.1; §13.2's number) |
+| W-Silent | 90 s | a waker closes a connection from which no frame came, and the binding ends (W§5.1; §13.2's number) |
 
 ## W§8 Registries
 
@@ -435,4 +443,5 @@ the device registers again on its next binding.
 | 175 | W§3 | a per-enrolment wake key, not the device DID |
 | 176 | W§4.2 | at a mailbox, `wake-register` is an owner operation (M§4.1) |
 | 178 | W§3, W§4.2, W§5.3 | one APNs token per enrolment: an iOS device enrols its VoIP and alert tokens apart, registering each with the waker whose kinds it suits |
+| 195 | W§5.1 | a waker MUST ping a silent device and close a connection silent for 90 s: only then is the device unbound, and woken |
 | 196 | W§4.5 | a device leaves pre-signed hints with a waker, which publishes each at its time: a sleeping identity stays findable |

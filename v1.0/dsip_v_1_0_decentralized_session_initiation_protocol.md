@@ -1288,7 +1288,7 @@ Rules:
 
 #### Keepalive and reconnection
 
-- Idle connections are kept alive with WebSocket Ping/Pong frames, not DSIP envelopes. RECOMMENDED: client Ping after 30 s of inactivity; either side MAY close after 90 s with no traffic and no Pong. These numbers are connection liveness, not session liveness; session liveness is governed by §12.9 timers and media-layer consent freshness.
+- Idle connections are kept alive with WebSocket Ping/Pong frames, not DSIP envelopes. RECOMMENDED: client Ping after 30 s of inactivity; either side MAY close after 90 s with no traffic and no Pong. A relay SHOULD send a Ping of its own after 30 s without a frame from a client, and SHOULD close a connection from which no frame arrived for 90 s, neither a Ping nor a Pong; the connection's binding ends with it, as on any loss (§13.3). A client SHOULD treat a connection on which nothing arrived for 90 s as lost, and reconnects as below. A client that cannot send a Ping (a browser's WebSocket answers one and offers no way to send one) stays connected by answering the relay's (spec-gap 195). These numbers are connection liveness, not session liveness; session liveness is governed by §12.9 timers and media-layer consent freshness.
 - On unexpected connection loss, an endpoint SHOULD reconnect with exponential backoff plus jitter (RECOMMENDED: initial 1 s, factor 2, max 60 s, full jitter), and MUST send a fresh `hello` before anything else. A connection the relay closed after `transport.replaced` was not lost unexpectedly and is not reconnected (Connection model; spec-gap 158).
 - Sessions in ACTIVE state survive reconnection: media continues independently, and signaling resumes when the connection returns. Sessions mid-establishment during a prolonged outage resolve via the §12.9 timers; implementations MUST NOT assume the peer observed the outage. The replay window's deduplication protects against duplicates arising from relay retransmission across reconnects.
 
@@ -2882,6 +2882,10 @@ or rejects.
 - §12.8 rule 7, §12.9: an `update` is outstanding only while `now < expires_at`; unanswered then, it lapses for both
   sides, the sender treating it as rejected with `session.expired` (spec-gap 191). The text had no end for an update
   never answered but `bye`. No message or schema changes.
+- §13.2, Keepalive: a relay SHOULD ping a client silent for 30 s and SHOULD close a connection silent for 90 s,
+  ending its binding; a client SHOULD treat 90 s of silence as loss (spec-gap 195). The text named the client's Ping
+  alone, which a browser cannot send, and left the close a MAY that nothing depended on, so a device gone without
+  closing stayed bound for ever. Within the MAY the text had: no message, schema or vector changes.
 
 ---
 
