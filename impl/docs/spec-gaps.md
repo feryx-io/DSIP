@@ -5909,7 +5909,13 @@ Choices:
 - **(c) Leave the MAY.** A service that never closes is conformant, and the Wake Profile silently does not work for
   the devices that need it most.
 
-**Draft choice: (a).** Implemented as an Impl choice pending a decision (dsip-rs: `dsip_transport::liveness`, the
+**Decided (2026-11-30, user): (a), and a MUST for a waker.** In place: §13.2 "Keepalive and reconnection" carries
+the text below with the browser's case said, Appendix A lists it, and the Wake Profile's W§5.1 makes the Ping and the
+close a MUST for a relay or mailbox that wakes (W-Ping, W-Silent in W§7), since W§5.1 wakes only a device that is not
+bound. Core keeps SHOULD: a relay that wakes nobody loses little by a dead binding, and a MUST there would make a
+conformant 1.0 relay non-conformant (§11.4). The Wake Profile is a draft and may ask more.
+
+Draft choice was (a), implemented as an Impl choice before the decision (dsip-rs: `dsip_transport::liveness`, the
 relay's and the mailbox's connection loops, `Connection::recv`): the numbers are §13.2's, and a service that pings
 and closes is within today's text ("either side MAY close"), so no implementation that follows §13.2 as written is
 broken by it. The proposed text, for §13.2 "Keepalive and reconnection":
