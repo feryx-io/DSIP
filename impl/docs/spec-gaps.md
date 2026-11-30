@@ -5920,3 +5920,65 @@ broken by it. The proposed text, for §13.2 "Keepalive and reconnection":
 
 No vector: the suite has no connection clock (the `transport/` vectors are frame verdicts). dsip-rs tests it
 (`dsip-relay/tests/liveness.rs`, `dsip-mailbox/tests/wake.rs`).
+
+## 196. DHT Hints Profile §2, M§4.2, W§5.1 — a sleeping device's hint lapses within the hour, and then nothing finds it to wake it
+
+Found on the public mailboxes (2026-11-30). A message was sent to a phone that had been asleep for 16 hours. The
+mailbox holding the conversation's hub logged `no mailbox for did:key:…: no document held and no verified hint`,
+re-sent the fan-out every few seconds, stored nothing for the phone and so sent no wake.
+
+A `did:key` identity has no document: its mailbox (M§4.2) and its relay (§8.1) are found through its reachability
+hint. A hint lives at most 3,600 s (Hints Profile §2, spec-gap 96) and is signed by the subject or a device it
+delegated, so only a device that is awake keeps one alive. The Wake Profile wakes a device when something is held
+for it (W§5.1), but nothing can be held for a device nobody can find. The two profiles do not meet: an hour after a
+phone sleeps it is unreachable for messages from another mailbox's hub and for calls from another relay, until its
+user opens the app. A `did:web` identity is not affected (its document names both).
+
+Two parts.
+
+**(i) The mailbox the identity is enrolled at.** M§4.2 gives two sources for an identity's mailbox, its document and,
+without one, its hint. A mailbox that serves the identity (M§4.1) and finds neither had "no mailbox" for a member
+enrolled at itself.
+
+*Impl choice (dsip-rs `dsip-mailbox`, `resolve_mailbox`):* with no document and no verified hint, a mailbox takes an
+identity it serves as its own. A document or a live hint naming another mailbox is followed first, so an identity
+that moved is not held back; an enrolment is released when idle (M§4.1), which bounds how long a mailbox the identity
+left goes on answering. Proposed for M§4.2: "A mailbox that serves an identity (M§4.1) for which it finds neither a
+document entry nor a verified hint delivers to itself."
+
+**(ii) Everyone else.** A hub at another mailbox, and a caller's relay or device, still find nothing. Decided
+(2026-11-30, user): **the identity's mailbox keeps the hint alive while its devices sleep**, rather than services
+remembering an expired location (contradicts Hints Profile §4 rule 4, and mis-routes an identity that moved) or a
+longer hint life for wakeable devices (a stale hint points at the wrong place for as long as it lives). The
+mechanism is open:
+
+- **(a) A schedule of pre-signed hints.** Before it sleeps (in practice, whenever it publishes), a device signs the
+  hints of the coming days, one for each ⅔ hour, each with its own `issued_at`, `seq` and `expires_at`, and gives
+  them to its mailbox in an owner operation. The mailbox publishes each when its `issued_at` comes (a node refuses a
+  hint more than 300 s ahead). A device that wakes replaces the schedule; a mailbox that learns the device's
+  revocation (M§12.4) drops it.
+  - Nothing about a hint changes: every one is signed by the device under its delegation and lives an hour. The
+    mailbox signs nothing and can only publish or withhold, which is what any node can do already (Hints Profile
+    §10). Works from every device, with or without the identity key.
+  - Costs: about 1 kB a hint, 36 a day (a week is about 250 kB, sent once per wake and not per hint). The horizon is
+    bounded (proposed: at most 7 days, the pointer's bound in Hints Profile §9.1, and never past the device's
+    delegation or its wake registration). A schedule names the relay and mailbox the device had when it slept,
+    which is where it is woken from, so that is the right answer while it sleeps.
+  - The scheduled `seq` values are in the future. A device that wakes and publishes signs `max(clock, previous + 1)`
+    as today, which is below the schedule's later entries, so it MUST replace or cancel the schedule before it
+    publishes anything that differs; otherwise the mailbox's next scheduled hint overrides the device's own.
+- **(b) A delegation to the mailbox.** The identity delegates to its mailbox a new capability (`dsip.hints`), and the
+  mailbox signs the hourly hint itself.
+  - §7.4 has no chains: a delegation is signed directly by the identity key, so only a device that holds it can give
+    one. A device that joined without the key (the usual second device) cannot, and neither can an identity whose
+    key is offline.
+  - The mailbox gains a power: it can sign a hint naming any relay or mailbox for the identity. A hint is never
+    authority (§8.1) and sessions verify end to end, so the cost is misdirection and denial, not impersonation; but
+    today a mailbox can only withhold.
+  - Changes Hints Profile §2 ("a device delegated by the subject") and §4, and every verifier.
+
+**Recommended: (a).** It needs one new owner operation and no change to what a hint is or who may sign one, and it
+does not depend on which device holds the identity key. To be built on a decision: the operation (name, schema, the
+horizon and count bounds, replace and cancel), the vectors (the schedule's verification at the mailbox: each entry a
+valid hint of the bound device's identity, strictly increasing `seq`, within the horizon), the three
+implementations, the mailbox's publishing, and the app.
