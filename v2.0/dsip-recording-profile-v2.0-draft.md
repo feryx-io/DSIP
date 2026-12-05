@@ -1,6 +1,6 @@
 # Draft: DSIP Recording Profile (`recording/0.1`)
 
-**Status:** DRAFT, companion profile to DSIP 1.0. Cite as `C§n`. Decided 2026-10-05 from `impl/docs/v0.9-research.md`
+**Status:** DRAFT, companion profile to DSIP 2.0. Cite as `C§n`. Decided 2026-10-05 from `impl/docs/v0.9-research.md`
 track C (spec-gaps 107, 108).
 
 Compliance recording under end-to-end encryption happens **at endpoints the organisation controls, and it is
@@ -105,7 +105,7 @@ A conversation is **recorded** while any member leaf's delegation (M§6.2) carri
 other devices. It sends a `recording-acceptance` object to the identity's personal group (M§8.1):
 
 ```json
-{"object": "recording-acceptance", "conversation": "01J…", "recorders": ["did:key:…"], "accepted_at": 1790000000}
+{"object": "recording-acceptance", "conversation": "01J…", "recorders": ["did:dsip:…"], "accepted_at": 1790000000}
 ```
 
 - `conversation` names the recorded conversation, and `recorders` lists the recorder devices accepted (at least one).
@@ -209,7 +209,7 @@ endpoint-side record that covers every call, on any relay. It carries metadata, 
   record be matched against the signed messages they kept.
 
 ```json
-{"object": "call-record", "session": "01J…", "device": "did:key:z6Mk…", "direction": "outbound",
+{"object": "call-record", "session": "01J…", "device": "did:dsip:…", "direction": "outbound",
  "peer": "did:web:carol.example", "relay": "did:web:relay.acme.example",
  "invited_at": 1790000000, "answered_at": 1790000004, "ended_at": 1790000310,
  "outcome": "answered", "ended_by": "remote", "reason": "user.hangup", "media": ["audio"],

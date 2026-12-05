@@ -1,6 +1,6 @@
 # DSIP Device Events Profile 1.0 (`device-events/1.0`)
 
-**Status:** Companion profile to DSIP 1.0 — normative 1.0, final at `poc-v1.0.2` (spec-gaps 165–168; Appendix A.16 of
+**Status:** Companion profile to DSIP 2.0 — normative 1.0, final at `poc-v1.0.2` (spec-gaps 165–168; Appendix A.16 of
 the core). Cite as `E§n`. A `device-event` travels as Messaging Profile content, so the token names this document and
 appears on no message. Drafted 2026-10-04 from
 `impl/docs/v0.9-research.md` (track B): DSIP works **alongside** SNMP and syslog, not instead of them. SNMP keeps

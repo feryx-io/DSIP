@@ -1,6 +1,6 @@
 # DSIP WebRTC Media Binding — `transport:webrtc` 1.0
 
-**Status:** companion document to DSIP 1.0 — normative for `transport:webrtc` 1.0, unchanged from its v0.7
+**Status:** companion document to DSIP 2.0 — normative for `transport:webrtc` 1.0, unchanged from its v0.7
 text. Conformance: the `media-binding/` category of the vector suite (`impl/vectors/media-binding/`, 42 vectors, Rust/Python
 parity) pins B§2–B§6; resolves spec-gap 16 (`impl/docs/spec-gaps.md`).
 **Editor's note:** written from the behaviour of the v0.6 reference implementation

@@ -1,6 +1,6 @@
 # Draft: DSIP Number Attestation Profile (`tn-binding/0.1`)
 
-**Status:** DRAFT, companion profile to DSIP 1.0. Cite as `N§n`. Adopted 2026-10-08 from the design study
+**Status:** DRAFT, companion profile to DSIP 2.0. Cite as `N§n`. Adopted 2026-10-08 from the design study
 `impl/docs/number-attestation-design.md` (spec-gap 110). Vectored so far (`impl/vectors/tn-binding/`):
 - stage 1: N§3, the binding and its checks;
 - stage 2: N§4, the claim and its rendering, and N§5, the identity-change warning;
@@ -111,8 +111,9 @@ The DID document claims the number:
 - **`alsoKnownAs`** holds the string `tel:` followed by `tn`, exactly. This is the "DID → number" half.
 - **The `DSIPNumberBinding` service**, which is optional, serves the current bindings as a JSON array of compact
   JWS strings. Anyone holding the DID can fetch the proof of its numbers there.
-- **A `did:key` subject** has no document to edit. It claims a number with a `_tn` TXT record holding `tn` in its own
-  Pkarr packet (DHT Hints Profile §9), which its identity key signs. This route is not vectored yet.
+- **A `did:dsip` subject** has no document to edit. 1.0 let a `did:key` claim a number in its Pkarr packet; with
+  Pkarr withdrawn (DHT Hints Profile §9, spec-gap 201) a `did:dsip` has no back-reference yet, and a binding naming one
+  does not verify. A signed claim it could publish on hints nodes is open (spec-gap 204).
 
 ### N§3.4 Verification
 
@@ -264,7 +265,7 @@ There are three ways for a caller to find the DID behind a number, in order of p
      A forged or stale binding costs a failed lookup, never a misroute.
    - The node is a hints tier (§8.1): it can withhold a binding, but never forge one.
    - In this draft nodes do not replicate bindings to each other. A publisher puts its binding on several nodes,
-     as it would on several Pkarr relays, and renews it with each new binding.
+     as it would its hint on several nodes, and renews it with each new binding.
 2. **A binding the number's authority serves**, at `https://<authority>/.well-known/dsip/tn/<tn>`: `200` with
    `{"bindings": [...]}`, as a node answers, or `404` when it holds none for the number. An authority serves the
    bindings it issued. A client asks the authorities it is configured with (its own carriers, or a list a deployment
@@ -353,6 +354,10 @@ Being findable is not being reachable: an unsolicited call still faces first con
 - **A gateway signs within its certificate.** A gateway that signs PASSporTs (N§4.1) can assert only the numbers
   its STIR certificate covers, and only for a caller who proved the number with a binding. A compromised gateway
   key is a compromised delegate certificate, no more: the carrier that issued it revokes it.
+- **Quantum adversaries (2.0, spec-gap 204).** Bindings are signed under the STIR/SHAKEN PKI with ES256 (N§3.1,
+  N§3.2), the algorithm that ecosystem uses, and are as strong as it. DSIP 2.0's post-quantum suite does not reach
+  them; this profile follows STIR when STIR adopts a post-quantum algorithm. The DID document's back-reference (N§3.3)
+  is as strong as the document.
 - **Trust lists** are the relying party's choice. A deployment outside SHAKEN's reach (another country's STIR
   ecosystem, or an enterprise's own CA for internal numbers) configures its own list, and a binding means exactly
   what that list's certificates mean.

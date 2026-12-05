@@ -1,6 +1,6 @@
 # DSIP Presence Profile (`presence/0.1`, `presence/0.2`)
 
-**Status:** DRAFT, companion profile to DSIP 1.0. Cite as `P§n`. It collects spec-gaps 134–137, decided 2026-10-19,
+**Status:** DRAFT, companion profile to DSIP 2.0. Cite as `P§n`. It collects spec-gaps 134–137, decided 2026-10-19,
 and the choices made 2026-10-22 on the outline (`impl/docs/presence-profile-outline.md`): a device sends its signed
 `presence` record itself (no new message), under `dsip.signaling`, with the timers of P§8 and the reason category
 `presence` (P§9). Spec-gaps 142–148, decided 2026-10-22/23, add the record's profile token, how a subscriber reaches
@@ -50,13 +50,13 @@ supported, and one that does not refuses the record (§11.2).
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["presence/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["presence/0.1"], "extensions": [], "critical": []},
   "type": "presence",
   "id": "01K742SG0000000000PRES0001",
-  "from": "did:key:z6MkAlicePhone",
-  "to": "did:key:z6MkAliceRelay",
+  "from": "did:dsip:alicephone",
+  "to": "did:dsip:alicerelay",
   "subject": "did:web:alice.example",
-  "device": "did:key:z6MkAlicePhone",
+  "device": "did:dsip:alicephone",
   "state": "busy",
   "seq": 58,
   "issued_at": 1760000000,
@@ -262,11 +262,12 @@ routing (P§6) read only fields that stay in clear, so they do not change. Seali
 
 ### P§12.1 Keys
 
-Every device acting for the subject holds the identity's X25519 key agreement secret (§7.3, §10.4: the 32-byte private
-key of its `keyAgreement` method, else of its current key agreement delegation (spec-gap 179), else for `did:key` the
-secret derived from the identity's Ed25519 key, M§6.9). A new key agreement key changes `s`, and so every key below: it
-is a rotation (P§12.5). `s` is that
-secret with RFC 7748's clamping applied (`decodeScalar25519`), so every encoding of the key gives the same `s`. A
+Every device acting for the subject holds the identity's X-Wing key agreement secret (§7.3, §10.4: the private key of
+its `keyAgreement` method, else of its current key agreement delegation (spec-gap 179), else for a `did:dsip` the `#ka`
+key of its key record). A new key agreement key changes `s`, and so every key below: it is a rotation (P§12.5). (2.0,
+spec-gap 199) `s` is the 32-byte X-Wing decapsulation key, the seed `sk` from which X-Wing expands its ML-KEM-768 and
+X25519 keys (draft-connolly-cfrg-xwing-kem-11 §5.2), so every encoding of the key gives the same `s`; an implementation
+that keeps only the expanded key cannot derive these keys and MUST keep the seed. A
 grantee never holds it. Every key and tag below is derived from `s`, so no key is ever sent between the subject's devices.
 HKDF is HKDF-SHA256 (RFC 5869) with an empty salt; strings are UTF-8; `‖` is concatenation.
 
@@ -285,10 +286,10 @@ A sealed record carries `kid` and `sealed_state` in place of `state`, and names 
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["presence/0.2"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["presence/0.2"], "extensions": [], "critical": []},
   "type": "presence", "id": "01K742SG0000000000PRES0002",
-  "from": "did:key:z6MkAlicePhone", "to": "did:key:z6MkAliceRelay",
-  "subject": "did:web:alice.example", "device": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone", "to": "did:dsip:alicerelay",
+  "subject": "did:web:alice.example", "device": "did:dsip:alicephone",
   "audience": "k-mfrggzdfmztwq2lk", "kid": "k-mfrggzdfmztwq2lk.3",
   "seq": 59, "issued_at": 1760000000, "expires_at": 1760000300,
   "sealed_state": "<base64url, 208 characters>"
@@ -313,7 +314,7 @@ A sealed record carries `kid` and `sealed_state` in place of `state`, and names 
 ### P§12.3 Keys in a grant
 
 A grant (§19.4) that admits a presence subscriber to a sealed record MAY carry `presence_keys`: `{alg, enc, ct}`, HPKE
-as for a sealed purpose (§19.4, M§14.1), `alg` `hpke-base-x25519-sha256-aes128gcm`, to the key agreement key of the
+as for a sealed purpose (§19.4, M§14.1), `alg` `hpke-base-xwing-sha256-aes256gcm` (§10.4), to the key agreement key of the
 grant's `to` (the grantee identity, so every device of the grantee opens it), info `dsip presence keys v1`, AAD
 `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"keys": [{"kid": K, "key": B}, …]}`,
 `B` the unpadded base64url of the 32-byte key, followed by spaces to a positive multiple of 256 bytes. It holds the

@@ -3,11 +3,11 @@
 ## A Narrow Core for Trusted Real-Time Media Sessions
 
 **Version:** 2.0 (draft)
-**Status:** Draft — DSIP Core 2.0 (`dsip.core` `2.0`): the post-quantum revision of Core 1.0 (spec-gaps 197–202, Appendix A.17). Not negotiable with 1.0 (§11.4)
+**Status:** Draft — DSIP Core 2.0 (`dsip.core` `2.0`): the post-quantum revision of Core 1.0 (spec-gaps 197–204, Appendix A.17). Not negotiable with 1.0 (§11.4)
 **Editor:** James Ferris
 **Date:** December 2026
 **Supersedes:** 1.0
-**Companion documents:** WebRTC Media Binding 1.0 (`dsip-webrtc-media-binding-v1.0.md`); Gateway Profile 1.0 (`dsip-gateway-profile-v1.0.md`); Messaging Profile 1.0 (`dsip-messaging-profile-v1.0.md`, with its schema set `dsip-messaging-schemas-draft/`); RTP/SRTP Media Binding (draft, `dsip-rtp-srtp-media-binding-v1.0-draft.md`); DHT Hints Profile (draft, `dsip-dht-hints-profile-v1.0-draft.md`); Alias Transparency Profile (draft, `dsip-alias-transparency-profile-v1.0-draft.md`); Device Events Profile 1.0 (`dsip-device-events-profile-v1.0.md`); Recording Profile (draft, `dsip-recording-profile-v1.0-draft.md`); Number Attestation Profile (draft, `dsip-number-attestation-profile-v1.0-draft.md`); Presence Profile (draft, `dsip-presence-profile-v1.0-draft.md`); Wake Profile (draft, `dsip-wake-profile-v1.0-draft.md`, with its schema set `dsip-wake-schemas-draft/`); JSON Schema set v0.17 (`dsip-schemas-v1.0/`); conformance vectors (`impl/vectors/`, 2,475 vectors on which the Python harness, the Rust reference implementation and the independent TypeScript implementation agree)
+**Companion documents:** WebRTC Media Binding 1.0 (`dsip-webrtc-media-binding-v2.0.md`); Gateway Profile 1.0 (`dsip-gateway-profile-v2.0.md`); Messaging Profile 1.0 (`dsip-messaging-profile-v2.0.md`, with its schema set `dsip-messaging-schemas-draft/`); RTP/SRTP Media Binding (draft, `dsip-rtp-srtp-media-binding-v2.0-draft.md`); DHT Hints Profile (draft, `dsip-dht-hints-profile-v2.0-draft.md`); Alias Transparency Profile (draft, `dsip-alias-transparency-profile-v2.0-draft.md`); Device Events Profile 1.0 (`dsip-device-events-profile-v2.0.md`); Recording Profile (draft, `dsip-recording-profile-v2.0-draft.md`); Number Attestation Profile (draft, `dsip-number-attestation-profile-v2.0-draft.md`); Presence Profile (draft, `dsip-presence-profile-v2.0-draft.md`); Wake Profile (draft, `dsip-wake-profile-v2.0-draft.md`, with its schema set `dsip-wake-schemas-draft/`); JSON Schema set v0.17 (`dsip-schemas-v2.0/`); conformance vectors (`impl/vectors/`, 2,475 vectors on which the Python harness, the Rust reference implementation and the independent TypeScript implementation agree)
 
 ---
 
@@ -1231,7 +1231,7 @@ Rules:
 ```
 
 `digits` is one to 32 RFC 4733 events (`0`–`9`, `*`, `#`, `A`–`D`) in the order pressed; `duration_ms` (40–10,000) is the tone length of each digit in that message and MAY be omitted. Like any `info` it is ACTIVE-only, never critical, expects no reply, and changes nothing about the negotiated session: a receiver that does not act on DTMF ignores it. Ordering is the ordering of the messages themselves (§12.9 deduplicates by `id`); an endpoint MUST NOT reorder digits, and a gateway MUST NOT re-time them.
-- `data` (required) is an object whose structure is defined by the binding named in `about`. For `transport:webrtc`, the structure above is normative in the **WebRTC Media Binding 1.0** companion document (`dsip-webrtc-media-binding-v1.0.md`, Appendix A; schema `webrtc-info-data.schema.json`). A receiver validates `data` against the schema of each binding it implements and rejects a malformed `data` as it would any schema failure; for an `about` it does not implement, `data` is not inspected.
+- `data` (required) is an object whose structure is defined by the binding named in `about`. For `transport:webrtc`, the structure above is normative in the **WebRTC Media Binding 1.0** companion document (`dsip-webrtc-media-binding-v2.0.md`, Appendix A; schema `webrtc-info-data.schema.json`). A receiver validates `data` against the schema of each binding it implements and rejects a malformed `data` as it would any schema failure; for an `about` it does not implement, `data` is not inspected.
 - `info` MUST NOT alter negotiated session parameters, elicits no `answer` or `reject`, and causes no state transition. Anything that changes the negotiation is an `update`.
 - Because candidates ride in signed envelopes, candidate injection requires a key compromise, not just a network position — this is why unsigned side-channel candidate exchange is prohibited.
 - Bindings SHOULD define rate expectations; implementations SHOULD apply per-session `info` rate limits and respond to abuse with `error` (`policy.rate-limited`).
@@ -1376,7 +1376,7 @@ The WebSocket binding delivers envelopes between *connected* parties. Reaching a
 
 **Bounded store (v0.8, spec-gap 99).** A relay holds store-and-forward envelopes within bounds it chooses: per recipient, and in total across recipients. An envelope that would exceed a bound is refused with a signed `error` (`transport.routing-refused`), never dropped silently (§13.2) — except an `introduction`, which is dropped silently at either bound so that a full relay is indistinguishable from an ignoring recipient (§19.4). A `cancel` for an `invite` still held for its recipient only shrinks the store (§12.11) and is never refused for either bound.
 
-The honest statement, in the spirit of §8.4: mobile wake-up on today's platforms requires platform push services, which are centralized. A DSIP relay that uses push to wake a device reintroduces a platform dependency for *delivery latency*, not for *identity or trust* — the envelope that eventually flows is still signed end-to-end, and the push payload need carry nothing but a wake signal. That trade is stated, not hidden. The Wake Profile (draft, `dsip-wake-profile-v1.0-draft.md`, cited `W§n`) defines how a device asks its relay and its mailbox to wake it through a push gateway, who may, and what a wake carries.
+The honest statement, in the spirit of §8.4: mobile wake-up on today's platforms requires platform push services, which are centralized. A DSIP relay that uses push to wake a device reintroduces a platform dependency for *delivery latency*, not for *identity or trust* — the envelope that eventually flows is still signed end-to-end, and the push payload need carry nothing but a wake signal. That trade is stated, not hidden. The Wake Profile (draft, `dsip-wake-profile-v2.0-draft.md`, cited `W§n`) defines how a device asks its relay and its mailbox to wake it through a push gateway, who may, and what a wake carries.
 
 ### 13.4 QUIC Binding (Planned)
 
@@ -1785,8 +1785,8 @@ Relay conformance additionally requires: verified-`hello` gating of inbound deli
 
 The first implementation defines one recommended media transport binding for interoperability:
 
-- WebRTC binding for browsers and modern applications — `transport:webrtc` 1.0, the companion document `dsip-webrtc-media-binding-v1.0.md`
-- RTP/SRTP binding for SIP and telecom gateways — `transport:rtp`, the companion draft `dsip-rtp-srtp-media-binding-v1.0-draft.md`, used by the Gateway Profile
+- WebRTC binding for browsers and modern applications — `transport:webrtc` 1.0, the companion document `dsip-webrtc-media-binding-v2.0.md`
+- RTP/SRTP binding for SIP and telecom gateways — `transport:rtp`, the companion draft `dsip-rtp-srtp-media-binding-v2.0-draft.md`, used by the Gateway Profile
 
 The spec may define both, but v1.0 interoperability does not require every endpoint to support every binding. The v1.0 encryption floor: transport-encrypted media (DTLS-SRTP for the WebRTC binding) is REQUIRED; E2EE through SFUs via SFrame is a reserved future extension (§6.2).
 
@@ -2979,7 +2979,7 @@ or rejects.
 
 ### A.17 From 1.0 to 2.0 (draft): post-quantum
 
-2.0 replaces every public-key algorithm 1.0 used, while DSIP had no deployments (spec-gaps 197–202). The state
+2.0 replaces every public-key algorithm 1.0 used, while DSIP had no deployments (spec-gaps 197–204). The state
 machine, messages, reason registry and transport are 1.0's. It is not negotiable with 1.0 (§11.4).
 
 - Signatures: `ML-DSA-65-Ed25519` composite (draft-ietf-jose-pq-composite-sigs-06, RFC 10073) is the one `alg`;
@@ -2996,8 +2996,12 @@ machine, messages, reason registry and transport are 1.0's. It is not negotiable
 - Discovery: Pkarr hints on the Mainline DHT are withdrawn (§8.5; DHT Hints Profile §9, spec-gap 201).
 - Version: `dsip.core` and `dsip.min_core` are `2.0`; a 2.0 receiver rejects anything else (§11.4, spec-gap 202).
 - Threat model: §20.4 and the new §20.9.
-- The Messaging Profile becomes `messaging/2.0` (MLS suite, leaf keys, sealing, blobs); the drafts that sign or seal follow the
-  suite. Schemas and vectors are regenerated in a later step: the schemas' `$id` move to `…/schema/2.0/…`, and every
+- The Messaging Profile becomes `messaging/2.0`: the X-Wing + ML-DSA-44 MLS suite and a leaf key bound to the device
+  by its composite key (M§6.1, M§6.2, spec-gap 203), sealing and blobs. The drafts that sign or seal follow the
+  suite: Presence's sealed-record secret is the X-Wing seed (P§12.1), the Wake Profile's wake key is a `did:dsip` and
+  its `seal_key` an X-Wing key, and hints carry key records over `/dsip/hints/2.0`.
+- What stays classical, stated (spec-gap 204): the Alias Transparency KT suite, Number Attestation's STIR/SHAKEN
+  signatures, `did:webvh` log proofs, and the TLS and DTLS key exchanges, which belong to their stacks (§20.9). Schemas and vectors are regenerated in a later step: the schemas' `$id` move to `…/schema/2.0/…`, and every
   vector that holds a key, a signature, a DID or a sealed value changes.
 
 ---

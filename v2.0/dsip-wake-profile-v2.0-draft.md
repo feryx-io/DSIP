@@ -1,6 +1,6 @@
 # DSIP Wake Profile (`wake/0.1`)
 
-**Status:** DRAFT, companion profile to DSIP 1.0. Cite as `W§n`. It collects spec-gaps 169–175, decided 2026-10-31
+**Status:** DRAFT, companion profile to DSIP 2.0. Cite as `W§n`. It collects spec-gaps 169–175, decided 2026-10-31
 ("all (a)") on the outline (`impl/docs/wake-profile-outline.md`); erratum 2026-10-31 (W§5.2 `session`, W§6
 `on_behalf_of`: an invite carries neither field), found implementing the relay; spec-gap 176 (W§4.2, a mailbox's
 owner operation) decided 2026-11-01, found implementing the mailbox; spec-gap 178 (W§3, W§5.3: an iOS device's two
@@ -62,14 +62,14 @@ its own `seen_ids`); `to` is the gateway's DID.
 
 ## W§3 Enrolment at the gateway (spec-gaps 173, 175, 178)
 
-A device makes a **wake key**: an Ed25519 key pair for this enrolment, never used for anything else. It sends:
+A device makes a **wake key**: a `did:dsip` (§7.2) for this enrolment, never used for anything else (2.0, spec-gap 197). It sends, with the wake key's record in `dsip_keys`:
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
   "type": "wake-enrol",
   "id": "01K8S0E8M0000000000ENROL001",
-  "from": "did:key:z6MkWakeKey",
+  "from": "did:dsip:wakekey",
   "to": "did:web:push.dsip.example",
   "provider": "apns",
   "app": "org.dsip.app.voip",
@@ -80,7 +80,7 @@ A device makes a **wake key**: an Ed25519 key pair for this enrolment, never use
 }
 ```
 
-- `from` is the `did:key` of the wake key, which signs the envelope. It has no delegation and names no identity: the
+- `from` is the `did:dsip` of the wake key, which signs the envelope. It has no delegation and names no identity: the
   gateway never learns the device's DID (spec-gap 175).
 - `provider`: registry `dsip-wake-provider` (W§8.2), `apns` or `fcm`.
 - `app`: the APNs topic of the token, the bundle ID with `.voip` for a PushKit VoIP token or the bundle ID for an
@@ -97,11 +97,11 @@ handle for each (spec-gap 178).
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
   "type": "wake-accepted",
   "id": "01K8S0E8M1000000000ACCEPT01",
   "from": "did:web:push.dsip.example",
-  "to": "did:key:z6MkWakeKey",
+  "to": "did:dsip:wakekey",
   "in_reply_to": "01K8S0E8M0000000000ENROL001",
   "handle": "<opaque>",
   "issued_at": 1790000001,
@@ -118,7 +118,7 @@ A **registration** is a credential in the delegation's form (§7.4): a DSIP-JOSE
 ```json
 {
   "type": "WakeRegistration",
-  "key": "did:key:z6MkWakeKey",
+  "key": "did:dsip:wakekey",
   "waker": "did:web:relay.example.com",
   "gateway": "did:web:push.dsip.example",
   "handle": "<opaque>",
@@ -138,26 +138,26 @@ A device sends its registration to a waker over its binding (§13.2):
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
   "type": "wake-register",
   "id": "01K8S0E8M2000000000REGIST01",
-  "from": "did:key:z6MkBobPhone",
+  "from": "did:dsip:bobphone",
   "to": "did:web:relay.example.com",
   "registration": {"protected": "…", "payload": "…", "signature": "…"},
-  "seal_key": "<base64url X25519 public key>",
+  "seal_key": "<unpadded base64url of a 1,216-byte X-Wing encapsulation key>",
   "kinds": ["call", "call-ended"],
   "issued_at": 1790000002,
   "expires_at": 1790000032
 }
 ```
 
-- `seal_key` (optional): the X25519 public key a relay seals W§6's hint to. Without it no hint is sent.
+- `seal_key` (optional): the X-Wing encapsulation key a relay seals W§6's hint to (2.0, spec-gap 199). Without it no hint is sent.
 - `kinds` (optional): the W§5 kinds the device wants; absent, every kind the waker sends.
 - `remove: true` in place of `registration`, `seal_key` and `kinds` ends the device's registration at this waker.
 
 The waker verifies the envelope as any message on the binding, then, in this order, refusing with a core `error`:
 
-1. the registration verifies: its signature by a key of `key` (a `did:key`, resolved as §7.2), its payload of the
+1. the registration verifies: its signature by a key of `key` (a `did:dsip`, resolved as §7.2 from the key record the registration's protected header carries in `dsip_keys`), its payload of the
    `WakeRegistration` schema; otherwise `wake.registration-invalid`;
 2. `waker` is this waker's DID; otherwise `wake.waker-mismatch`;
 3. `issued_at` < `expires_at` ≤ `issued_at` + W-Registration, `expires_at` > now, `issued_at` ≤ now + 300 s;
@@ -212,10 +212,10 @@ its binding:
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
   "type": "hint-schedule",
   "id": "01K8S0E8M2000000000SCHEDL01",
-  "from": "did:key:z6MkBobPhone",
+  "from": "did:dsip:bobphone",
   "to": "did:web:mbx.example.com",
   "replace": true,
   "hints": [{"protected": "…", "payload": "…", "signature": "…"}],
@@ -297,7 +297,7 @@ that does not is unreachable like any other, and the initiator's T-Establish (§
 
 ```json
 {
-  "dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
   "type": "wake",
   "id": "01K8S0E8M3000000000WAKE0001",
   "from": "did:web:relay.example.com",
@@ -305,7 +305,7 @@ that does not is unreachable like any other, and the initiator's T-Establish (§
   "registration": {"protected": "…", "payload": "…", "signature": "…"},
   "kind": "call",
   "session": "01K8S0E8M3000000000INVITE01",
-  "sealed": {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "…", "ct": "…"},
+  "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "…", "ct": "…"},
   "deliver_by": 1790000060,
   "issued_at": 1790000030,
   "expires_at": 1790000060
@@ -363,12 +363,15 @@ app trusts only what arrives through DSIP and verifies (§8.1).
 ## W§6 What a wake shows (spec-gap 171)
 
 The gateway and the provider see every wake, so a `call`'s caller travels sealed. `sealed` is HPKE base mode with the
-suite of M§6.9 (`hpke-base-x25519-sha256-aes128gcm`) to the registration's `seal_key`, `info`
+suite of §10.4 (`hpke-base-xwing-sha256-aes256gcm`) to the registration's `seal_key`, `info`
 `"dsip wake hint v1"`, AAD the UTF-8 of the `session`. The plaintext is the compact JSON
 `{"from":"<the invite's from>","on_behalf_of":"<the identity its signer acts for>"}`, followed by spaces to exactly
 256 bytes; a hint that would be longer is not sent. An invite carries no `on_behalf_of`: the identity is the subject of
 the delegation binding its signer (§7.4), which the relay knows from the caller's binding (§13.2); it is left out
 when it is the `from` itself.
+
+(2.0, spec-gap 200) With X-Wing the `sealed` member is about 1.9 KB (a 1,120-byte `enc`), and the data the app
+receives about 2.2 KB, within the 4 KB of an APNs alert or FCM data message and the 5 KB of a VoIP push.
 
 The app opens it, shows the contact it already holds for the DID (or "unknown"), and replaces that with what the
 verified invite says once it arrives. The hint is the relay's claim: the app MUST NOT treat it as the caller's

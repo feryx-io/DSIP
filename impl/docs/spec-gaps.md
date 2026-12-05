@@ -6006,3 +6006,118 @@ depend on them).
 
 Vectors (hand-authored): `wake/schema-hint-schedule-*`, `wake/schedule-*` (the checks and their order),
 `wake/schedule-trace-*` (publishing, several due at once, expiry, replace, revocation, forgetting).
+
+## 197. §7.2, §10.2 — 1.0's signatures and self-certifying DIDs fall to a quantum adversary
+
+**Found** 2026-12-05, reviewing DSIP's algorithms for post-quantum readiness. **Decided (2026-12-05, user: "make
+updates now when nobody is using it"): a 2.0 with one hybrid algorithm and `did:dsip`.**
+
+Every envelope, delegation, revocation, rotation, hint and presence record is Ed25519 (ES256 MAY). `did:key` embeds the
+Ed25519 key, and its X25519 key agreement key is derived from it.
+
+Choices for the signature:
+
+- **(a) Pure ML-DSA-65.** Smallest post-quantum option with a final standard; no protection if ML-DSA or an
+  implementation of it breaks.
+- **(b) Composite `ML-DSA-65-Ed25519`** (draft-ietf-jose-pq-composite-sigs-06, RFC 10073 construction). 64 bytes more
+  than (a); forging needs both broken.
+- **(c) Negotiated agility** (a list of algorithms). Rejected: §10.2's own reason, and a list is a downgrade surface.
+
+**Chosen: (b), as the only `alg`.** EdDSA and ES256 are rejected. Dropping the Ed25519 half is a 2.x question once
+ML-DSA implementations have a record.
+
+Choices for the self-certifying method:
+
+- **(a) `did:key` with an ML-DSA multicodec.** Identifiers of ~2,700 characters in every `from`, `to` and `kid`, and
+  still no independent key agreement key.
+- **(b) `did:dsip`: SHA-256 of a key record** (`0x02 ‖ composite key ‖ X-Wing key`, 3,201 bytes), base32, 52
+  characters; the record is presented in the protected header `dsip_keys` and in hints.
+- **(c) `did:peer`.** Pairwise only (§19.4 note); no discovery.
+
+**Chosen: (b).** It binds the key agreement key without deriving it, which retires 1.x's warning that a `did:key`'s
+derived X25519 secret is its signing scalar (spec-gap 179). Open: whether `did:dsip` should be registered with the
+W3C DID method registry, and whether a key record should allow a second signing key for pre-rotation.
+
+Vectors: to be regenerated. Every vector that holds a key, signature or DID changes; `envelope/alg-*` pins
+`ML-DSA-65-Ed25519` alone; new `envelope/dsip-keys-*` (record present, absent, wrong hash, wrong length, more than 4).
+
+## 198. §7.2 — how a DID document carries a 2.0 key, and what `did:webvh` proofs are worth
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05): AKP JWKs; webvh proofs stated, not solved.**
+
+1.0 read Ed25519 multikeys and X25519 `keyAgreement` methods. 2.0 reads `JsonWebKey` methods with `kty` `AKP`
+(RFC 9964), `alg` `ML-DSA-65-Ed25519` or `X-Wing`, and ignores others. `alg` `X-Wing` for an AKP JWK is not registered;
+until JOSE/HPKE work registers one, DSIP uses that string. `did:webvh` log entries are signed with the method's own
+Data Integrity suite (Ed25519 today), so a `did:webvh` document is only as quantum-safe as that suite. DSIP states the
+dependency (§7.2, §20.9) and does not define a suite.
+
+## 199. §10.4, §19.4, M§6.9, P§12, W§6 — sealed values recorded today open when X25519 falls
+
+**Found** 2026-12-05. **Decided (2026-12-05): X-Wing everywhere DSIP seals.**
+
+Sealed bodies carry SDP with SDES `a=crypto` lines, so a recorded sealed `invite` would decrypt its recorded media.
+Choices: (a) ML-KEM-768 alone; (b) X-Wing (ML-KEM-768 + X25519); (c) a generic combiner over DHKEM(X25519) and
+ML-KEM. **Chosen: (b)**, `hpke-base-xwing-sha256-aes256gcm` (KEM `0x647a`, HKDF-SHA256, AES-256-GCM): the same KEM as
+the MLS suite (spec-gap 203), one code path, and the KEM the IETF HPKE and MLS drafts use. AES-256 because the
+symmetric half is free to strengthen. Presence's sealed-record secret `s` becomes the 32-byte X-Wing seed (P§12.1).
+
+Vectors: `sealed-alg-unsupported` now names the 2.0 `alg`; `messaging/hpke-*` regenerated from X-Wing test vectors.
+
+## 200. §19.4, M§5.1, M§5.5, M§6.4, DHT Hints §2–§3, W§6 — 1.0's size caps do not hold 2.0 keys
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
+
+- Introductions: 4,096 / 16,384 bytes cannot hold a 4.5 KB signature, a delegation and two key records. **Raised to
+  24,576 / 36,864**, the 1.0 caps plus 20,480 bytes for keys and signatures.
+- `MAX_MLS_BYTES`: the envelope cap (65,536) leaves room for 43,691 encoded bytes of value plus ~18 KB of keys and
+  signatures, so the constant **stays 24,576**. MLS values over it go by blob (`mls_blob`, `welcome_blob`,
+  `group_info_blob`, unencrypted `{uri, sha256, size}`, as `ratchet_tree_blob`). One KeyPackage (~19 KB) per
+  `key-packages`; a fetch is answered with one message per device and `remaining`.
+- Hints: a full 2.0 hint is ~34 KB; rust-libp2p's Kademlia default message is 16 KiB. **The overlay becomes
+  `/dsip/hints/2.0` and nodes accept 131,072-byte messages.**
+- Wake: the sealed caller hint grows to ~1.9 KB; the push data stays within APNs and FCM limits. No change.
+
+Not taken: raising `ws/1.0`'s 65,536-byte cap (a new binding version, and it only moves the problem).
+
+## 201. §8.5, DHT Hints §9–§10, N§3.3 — Pkarr cannot carry a 2.0 hint
+
+**Found** 2026-12-05. **Decided (2026-12-05): withdrawn.**
+
+BEP 44 fixes Ed25519 and 1,000-byte values. Keeping Pkarr would leave one classical-only, forgeable record type. A
+forged hint costs misdirection, never impersonation (§8.1), but there is no 2.0 way to sign one. §9, §9.1 and the
+`/<z32>` HTTP interface go; Number Attestation's `did:key` back-reference through Pkarr goes with them (spec-gap 204).
+
+Vectors: the `pkarr` kind is removed.
+
+## 202. §11.2, §11.4 — 2.0 and 1.0
+
+**Found** 2026-12-05. **Decided (2026-12-05): not negotiated.**
+
+No 1.0 envelope verifies under 2.0 or the reverse. Negotiating would hand an attacker a classical-only downgrade. A
+2.0 receiver rejects any `dsip.core` or `dsip.min_core` other than `2.0` (`session.unsupported-core-version`). DSIP 1.0
+had no deployments, which is what made the break affordable.
+
+## 203. M§6.1, M§6.2 — the MLS suite, and which key signs a leaf
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
+
+1.0's leaf `signature_key` was the device's Ed25519 DSIP key. No MLS suite signs with a composite, and a composite's
+component MUST NOT be used alone. Choices for the suite: X-Wing + ML-DSA-44 (TBD9 in draft-ietf-mls-pq-ciphersuites-05),
+ML-KEM-768 + ML-DSA-65 (TBD10), hybrid KEM with Ed25519 signatures. **Chosen: X-Wing + ML-DSA-44**, at private-use
+`0xF0D9` until assigned: the same hybrid KEM as the core, post-quantum signatures, smaller leaves than ML-DSA-65.
+The leaf key is a messaging-only ML-DSA-44 key bound by a new LeafNode extension `dsip_leaf_key` (`0xF0D3`), a compact
+envelope signed by the device's composite key. Stated cost: inside a group, member authentication rests on
+ML-DSA-44 alone.
+
+Open: putting the MLS key in the DeviceDelegation instead (saves ~5 KB per leaf, changes a core credential).
+
+## 204. §20.9, T§, N§10, §7.2 — what stays classical in 2.0
+
+**Found** 2026-12-05. **Open: stated, waiting on other bodies.**
+
+- Alias Transparency: KEYTRANS has no post-quantum suite; `KT_128_SHA256_Ed25519` stays.
+- Number Attestation: STIR/SHAKEN is ES256; DSIP follows STIR. A `did:dsip` has no number back-reference since Pkarr
+  went (spec-gap 201); a signed claim on hints nodes is a candidate.
+- `did:webvh` log proof suites (spec-gap 198).
+- TLS (`ws/1.0`, HTTPS) and DTLS-SRTP key exchange are their stacks'; §20.9 tells endpoints to negotiate hybrid key
+  exchange where offered, or use SDES inside a sealed body.

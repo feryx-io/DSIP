@@ -1,6 +1,6 @@
 # Draft: DSIP Alias Transparency Profile (`alias-transparency/0.1`)
 
-**Status:** DRAFT, companion profile to DSIP 1.0. Cite as `T§n`. Decided 2026-10-04 (`impl/docs/v0.9-research.md`
+**Status:** DRAFT, companion profile to DSIP 2.0. Cite as `T§n`. Decided 2026-10-04 (`impl/docs/v0.9-research.md`
 track A, item 3): a KEYTRANS-shaped log with VRF-blinded labels, written as a DSIP profile that tracks the IETF draft.
 **Staged:** KEYTRANS's lookup-proof format is changing between draft-ietf-keytrans-protocol-05 and its successor.
 This revision therefore makes normative the profile choices and the cryptographic building blocks, following the
@@ -29,7 +29,7 @@ presentation-language encoding (`[KT]` §2.1) is the encoding, and KEYTRANS mess
 They are never re-wrapped in a DSIP envelope, so any KEYTRANS implementation can verify them. DSIP adds only the
 choices below.
 
-- **Cipher suite:** `KT_128_SHA256_Ed25519` (`0x0002`) only. That means SHA-256, Ed25519 signatures, and
+- **Cipher suite:** `KT_128_SHA256_Ed25519` (`0x0002`) only, in 2.0 too: KEYTRANS defines no post-quantum suite yet (spec-gap 204). A quantum adversary could forge tree heads, so in 2.0 the log is an audit aid against classical attackers only, and DSIP moves to a post-quantum KT suite when one is defined. That means SHA-256, Ed25519 signatures, and
   ECVRF-EDWARDS25519-SHA512-TAI (RFC 9381) with its output truncated to 32 bytes. VRF verification uses
   `validate_key = TRUE` (RFC 9381 §5.3). Impl (spec-gap 104): KEYTRANS states no `validate_key` choice.
 - **Deployment mode:** `contactMonitoring` (`1`) only. A configuration with another mode is refused.
