@@ -2,11 +2,11 @@
 
 ## A Narrow Core for Trusted Real-Time Media Sessions
 
-**Version:** 1.0
-**Status:** Normative — DSIP Core 1.0 (`dsip.core` `1.0`); what a later 1.x revision may change is §11.4
+**Version:** 2.0 (draft)
+**Status:** Draft — DSIP Core 2.0 (`dsip.core` `2.0`): the post-quantum revision of Core 1.0 (spec-gaps 197–202, Appendix A.17). Not negotiable with 1.0 (§11.4)
 **Editor:** James Ferris
-**Date:** October 2026
-**Supersedes:** v0.17
+**Date:** December 2026
+**Supersedes:** 1.0
 **Companion documents:** WebRTC Media Binding 1.0 (`dsip-webrtc-media-binding-v1.0.md`); Gateway Profile 1.0 (`dsip-gateway-profile-v1.0.md`); Messaging Profile 1.0 (`dsip-messaging-profile-v1.0.md`, with its schema set `dsip-messaging-schemas-draft/`); RTP/SRTP Media Binding (draft, `dsip-rtp-srtp-media-binding-v1.0-draft.md`); DHT Hints Profile (draft, `dsip-dht-hints-profile-v1.0-draft.md`); Alias Transparency Profile (draft, `dsip-alias-transparency-profile-v1.0-draft.md`); Device Events Profile 1.0 (`dsip-device-events-profile-v1.0.md`); Recording Profile (draft, `dsip-recording-profile-v1.0-draft.md`); Number Attestation Profile (draft, `dsip-number-attestation-profile-v1.0-draft.md`); Presence Profile (draft, `dsip-presence-profile-v1.0-draft.md`); Wake Profile (draft, `dsip-wake-profile-v1.0-draft.md`, with its schema set `dsip-wake-schemas-draft/`); JSON Schema set v0.17 (`dsip-schemas-v1.0/`); conformance vectors (`impl/vectors/`, 2,475 vectors on which the Python harness, the Rust reference implementation and the independent TypeScript implementation agree)
 
 ---
@@ -27,7 +27,7 @@ DSIP is inspired by SIP, but it is not a wire-compatible replacement for SIP and
 
 The long-term vision for DSIP includes calls, video sessions, broadcasts, AI agents, device media, messaging, public safety, and future real-time media use cases. The v1.0 scope is intentionally smaller.
 
-**DSIP Core v1.0 focuses on two initial profiles:**
+**DSIP Core 2.0 focuses on two initial profiles:**
 
 1. **Interactive Media Profile** — one-to-one and small-group real-time audio/video/data sessions.
 2. **Verified Broadcast Profile** — signed publication and subscription metadata for live audio/video streams.
@@ -50,15 +50,15 @@ DSIP should not be described primarily as "Decentralized SIP."
 A better definition is:
 > DSIP is a decentralized, identity-first protocol for initiating, authenticating, and negotiating trusted real-time media sessions.
 
-An endpoint may eventually be a person, browser, phone, media server, AI agent, broadcaster, device, gateway, or service. But DSIP Core v1.0 only requires endpoint behavior needed for interactive media sessions and verified broadcast publication/subscription.
+An endpoint may eventually be a person, browser, phone, media server, AI agent, broadcaster, device, gateway, or service. But DSIP Core 2.0 only requires endpoint behavior needed for interactive media sessions and verified broadcast publication/subscription.
 
 ---
 
-## 3. Scope of DSIP Core v1.0
+## 3. Scope of DSIP Core 2.0
 
 ### 3.1 In Scope
 
-DSIP Core v1.0 defines:
+DSIP Core 2.0 defines:
 
 - Endpoint identity using DIDs or DID-compatible identifiers
 - Signed signaling envelopes
@@ -79,9 +79,9 @@ DSIP Core v1.0 defines:
   * Interactive Media
   * Verified Broadcast
 
-### 3.2 Out of Scope for Core v1.0
+### 3.2 Out of Scope for Core 2.0
 
-The following are not part of the DSIP Core v1.0 requirement set:
+The following are not part of the DSIP Core 2.0 requirement set:
 
 - Full messaging interoperability as a core requirement (messaging is the companion Messaging Profile, §6.1)
 - Device command/control
@@ -212,13 +212,13 @@ DSIP negotiates media sessions. It does not mandate one media transport.
 
 The first interoperable implementations should use WebRTC and/or RTP/SRTP because existing media stacks already solve NAT traversal, congestion control, jitter handling, and encryption.
 
-Signaling transport is treated differently: signaling requires reliable, ordered, encrypted delivery, and Core v1.0 mandates one implementable binding (§13). The division of labor is deliberate: media is loss-tolerant and latency-critical, so it runs over UDP-based media stacks; signaling is loss-intolerant — a dropped `cancel` or `bye` corrupts session state — so it runs over reliable transport.
+Signaling transport is treated differently: signaling requires reliable, ordered, encrypted delivery, and Core 2.0 mandates one implementable binding (§13). The division of labor is deliberate: media is loss-tolerant and latency-critical, so it runs over UDP-based media stacks; signaling is loss-intolerant — a dropped `cancel` or `bye` corrupts session state — so it runs over reliable transport.
 
 ### 5.6 Realistic Decentralization
 
 DSIP is honest about decentralization.
 
-- `did:key` is self-certifying but hard to recover and hard to make human-friendly.
+- `did:dsip` is self-certifying but hard to recover and hard to make human-friendly.
 - `did:web` is practical for organizations but depends on DNS and Web PKI.
 - `did:webvh` keeps `did:web`'s hosting but makes the document unforgeable by the host; availability still depends on it (v0.9).
 - DHTs may improve censorship resistance but introduce Sybil and eclipse attack risks.
@@ -304,12 +304,40 @@ The class helps clients apply the right UX and policy.
 Recommended DID methods for early DSIP profiles:
 
 ```
-did:key    Self-certifying identities, test endpoints, ephemeral users, devices
+did:dsip   Self-certifying identities, test endpoints, ephemeral users, devices (2.0; replaces did:key)
 did:webvh  Organizations and individuals who want a domain-hosted document the host cannot forge (v0.9)
 did:web    Organizations, broadcasters, domains, gateways, service providers
 ```
 
-Other DID methods may be supported by extension, but v1.0 keeps the required set small.
+Other DID methods may be supported by extension, but 2.0 keeps the required set small. `did:key` is not a 2.0
+method (spec-gap 197): a 2.0 verifier treats a `did:key` `kid` as unresolvable, and a `from`, `to`, `subject` or
+`device` that is a `did:key` as naming no identity.
+
+**`did:dsip` (2.0, spec-gap 197).** A self-certifying identifier for an identity or a device that has no document. It
+replaces `did:key`, which embeds the public key in the identifier: with the 2.0 signature suite (§10.2) every `from`,
+`to` and `kid` would be some 2,700 characters, and `did:key` ties the key agreement key to the signing key (the
+derivation 1.0 had to work around, §7.3). A `did:dsip` commits to a **key record** by hash instead:
+
+- The key record is the byte string `0x02 ‖ sig_pub ‖ ka_pub`: the version octet `0x02`, the 1,984-byte
+  `ML-DSA-65-Ed25519` public key (§10.2), and the 1,216-byte X-Wing encapsulation key (§10.4). It is exactly 3,201
+  bytes; any other length or first octet is not a key record.
+- The DID is `did:dsip:` followed by the unpadded lowercase base32 (RFC 4648 §6) of SHA-256 of the key record: 52
+  characters, case-insensitive and QR-friendly. A resolver compares it after lowercasing.
+- It has two verification methods: `#sig`, the signing key, which is what a `kid` names; and `#ka`, the key agreement
+  key. No other fragment resolves.
+- **Resolution is by presentation.** There is no document. A verifier takes the key record from the protected header
+  member `dsip_keys` (an array of unpadded base64url key records) of any envelope, from a reachability hint (DHT Hints
+  Profile §2), or from its own store. It accepts a record for a DID when SHA-256 of the record equals the hash the DID
+  encodes, whatever carried it, and MAY keep it for as long as it likes: it can never change. A `kid` whose key record
+  the verifier does not hold is unresolvable (§8.1), as a `kid` naming no method of a document is.
+- A sender MUST include in `dsip_keys` the key record of every `did:dsip` whose key an envelope's verification needs
+  (the DID of its `kid`, and the subject of each delegation in its `delegations`) on every `hello`, every
+  `introduction` and the first envelope it sends a counterparty in a session, and MAY omit those the receiver is known
+  to hold. A record adds 4,268 encoded bytes. A receiver ignores records in `dsip_keys` that no verification of that
+  envelope needs, and a `dsip_keys` of more than 4 entries is a schema failure.
+- A `did:dsip` cannot rotate its signing key: a new key is a new identity (§7.5). Its key agreement key can be
+  superseded by a key agreement delegation (§7.3), which is how an identity with no document replaces a lost key
+  agreement key or rotates one on a schedule.
 
 **`did:webvh` (v0.9, spec-gap 101).** `did:webvh` v1.0 (DIF Ratified Specification, `did:webvh:1.0`) is `did:web` plus a verifiable history: the DID document is published as a log of entries, each hash-chained to the one before and signed by the identity's update keys, and the DID itself embeds a self-certifying identifier (SCID) derived from the first entry. The host serving the log can withhold it or serve an older version, but it cannot forge one. Keys rotate within the log, optionally pre-committed (pre-rotation), and optional witnesses co-sign updates. A DSIP resolver of `did:webvh`:
 
@@ -321,7 +349,15 @@ Other DID methods may be supported by extension, but v1.0 keeps the required set
 
 The method's canonicalization applies inside its own hashes and proofs only. A DSIP envelope's signature still covers its bytes as sent (§10.2).
 
-**Document properties DSIP reads (v0.8).** Beyond verification methods: service entries (`DSIPSignaling`, §13.2; `DSIPMailbox`, Messaging Profile), embedded X25519 `keyAgreement` methods (the key sealed introductions are encrypted to, §19.4), and `dsipDelegationRevocations` (§7.4). All are authoritative in the order of §8.1.
+**Document properties DSIP reads (v0.8).** Beyond verification methods: service entries (`DSIPSignaling`, §13.2; `DSIPMailbox`, Messaging Profile), embedded X-Wing `keyAgreement` methods (the key sealed introductions are encrypted to, §19.4), and `dsipDelegationRevocations` (§7.4). All are authoritative in the order of §8.1.
+
+**Key representation in documents (2.0, spec-gap 198).** A verification method DSIP reads is a `JsonWebKey` whose
+`publicKeyJwk` has `kty` `AKP` (RFC 9964), `alg` `ML-DSA-65-Ed25519` and `pub`, the unpadded base64url of the 1,984-byte
+composite public key. A `keyAgreement` method DSIP reads is a `JsonWebKey` with `kty` `AKP`, `alg` `X-Wing` and `pub`,
+the unpadded base64url of the 1,216-byte encapsulation key. DSIP ignores methods of any other type or `alg`; a
+document whose methods are all ignored has no keys for DSIP. `did:webvh` log proofs are the method's own business
+(above), but an identity that wants its document unforgeable by a quantum adversary needs a log proof suite that is
+too; DSIP records that dependency and does not define one (spec-gap 198).
 
 ### 7.3 Identity Keys vs Device Keys
 
@@ -336,26 +372,27 @@ DSIP separates:
 
 A user should be able to use multiple devices without sharing one private key across all devices.
 
-**Key agreement delegation (1.x, spec-gap 179).** What is sealed to an identity (sealed introductions §19.4, sealed
-bodies §10.4, sealed presence P§12) is sealed to its X25519 key agreement key. For a `did:key` identity with no other,
-that key is the one the method derives from the Ed25519 key, and its private half (the first 32 bytes of SHA-512 of the
-Ed25519 seed) is Ed25519's own secret scalar: a holder of it can sign as the identity. A device that opens what is
-sealed to such an identity therefore holds the identity key in effect. To separate the two, an identity MAY sign a
-**key agreement delegation** naming an independent X25519 key:
+**Key agreement delegation (1.x, spec-gap 179; 2.0, spec-gap 197).** What is sealed to an identity (sealed
+introductions §19.4, sealed bodies §10.4, sealed presence P§12) is sealed to its X-Wing key agreement key (§10.4). In
+2.0 that key is never derived from a signing key: a DID document names it as a `keyAgreement` method (§7.2), and a
+`did:dsip` commits to it in its key record. Whoever holds its private half can open what is sealed to the identity and
+sign nothing as it. An identity MAY sign a **key agreement delegation** naming another X-Wing key, which is how a
+`did:dsip` identity, whose key record cannot change, replaces a key agreement key it lost or rotates one on a
+schedule:
 
 ```json
 {
   "type": "KeyAgreementDelegation",
-  "subject": "did:key:z6MkUser",
-  "key": "z6LSbysY2xFMRpGMhb7tFTLMpeuPRaqaWM1yECx2AtzE3KCc",
+  "subject": "did:dsip:user",
+  "key": "Uv3k…(1,216-byte X-Wing encapsulation key, unpadded base64url)",
   "issued_at": 1760000000,
   "expires_at": 1791536000
 }
 ```
 
 - It is carried as a DSIP-JOSE envelope (§10.2) whose payload is that object, signed **directly by a verification key
-  of the subject**, never by a device, as a delegation is (§7.4). `key` is the X25519 public key as `did:key`
-  encodes one: multibase base58btc (`z`) of the multicodec `x25519-pub` (0xec 0x01) followed by the 32 bytes.
+  of the subject**, never by a device, as a delegation is (§7.4). `key` is the X-Wing encapsulation key as unpadded
+  base64url: exactly 1,622 characters that decode to 1,216 bytes.
 - It verifies when the signature does, the payload is that object (schema `key-agreement-delegation`),
   `issued_at < expires_at ≤ issued_at + 31,536,000`, `issued_at ≤ now + 300` and `now < expires_at`. It is a
   credential: its source does not matter, only its signature and subject. A verifier holds the verified ones it is
@@ -369,8 +406,8 @@ sealed to such an identity therefore holds the identity key in effect. To separa
 - It is carried in the subject's reachability hint (DHT Hints Profile §2) and MAY be presented anywhere else a
   credential can be.
 - The **key agreement key** of a DID is, in this order (§8.1): its DID document's `keyAgreement` method; else its
-  current verified key agreement delegation; else, for `did:key`, the derived key. A key agreement delegation is
-  ignored for a DID whose document names a `keyAgreement` method.
+  current verified key agreement delegation; else, for `did:dsip`, the `#ka` key of its key record. A key agreement
+  delegation is ignored for a DID whose document names a `keyAgreement` method.
 
 ### 7.4 Device Delegation
 
@@ -379,8 +416,8 @@ A DID document or credential should be able to state:
 ```json
 {
   "type": "DeviceDelegation",
-  "subject": "did:key:z6MkUser",
-  "device": "did:key:z6MkPhoneDevice",
+  "subject": "did:dsip:user",
+  "device": "did:dsip:phonedevice",
   "capabilities": ["dsip.signaling", "dsip.media.interactive"],
   "issued_at": 1760000000,
   "expires_at": 1760600000
@@ -389,7 +426,7 @@ A DID document or credential should be able to state:
 
 This allows a phone, laptop, browser, or media appliance to participate without exposing the identity root key. Device delegation is load-bearing throughout this specification: session messages are signed by device keys (§12), forked invites create per-device legs (§12.7), and transport connections are bound to device DIDs (§13.2).
 
-**Conveyance (v0.7).** A delegation is carried as a DSIP-JOSE envelope (§10.2) whose payload is the `DeviceDelegation` object and whose signature is made **directly by a verification key of the subject** — delegation chains (a device delegating another device) are not valid in Core v1.0. A verifier obtains delegations from its own store, from the subject's DID document or credentials where the method supports it, and from an optional `delegations` array in the protected header of any envelope the device sends; this last path is what makes `did:key` identities, which have no document to host delegations, usable with devices. Presented delegations are verified like any envelope (signature, `issued_at ≤ now < expires_at`, `dsip.signaling` present) before they bind a `kid` to a `from`.
+**Conveyance (v0.7).** A delegation is carried as a DSIP-JOSE envelope (§10.2) whose payload is the `DeviceDelegation` object and whose signature is made **directly by a verification key of the subject** — delegation chains (a device delegating another device) are not valid in Core 2.0. A verifier obtains delegations from its own store, from the subject's DID document or credentials where the method supports it, and from an optional `delegations` array in the protected header of any envelope the device sends; this last path is what makes `did:dsip` identities, which have no document to host delegations, usable with devices. Presented delegations are verified like any envelope (signature, `issued_at ≤ now < expires_at`, `dsip.signaling` present) before they bind a `kid` to a `from`.
 
 **Capabilities (v0.8).** Delegation capabilities are registered values (registry `dsip-delegation-capability`: `dsip.signaling`, `dsip.media.interactive`, `dsip.messaging`). Binding any envelope — `hello` included — to its `from` requires `dsip.signaling`. A profile that needs authority of its own adds its capability beside `dsip.signaling`, not instead of it: a Messaging Profile device carries both `dsip.signaling` and `dsip.messaging`, and a device delegated for `dsip.messaging` alone cannot bind, introduce, or grant.
 
@@ -397,12 +434,12 @@ This allows a phone, laptop, browser, or media appliance to participate without 
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": [], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": [], "extensions": [], "critical": [] },
   "type": "delegation-revocation",
   "id": "01J5Y0QJR0T00AAAAAAAAAAAAH",
   "from": "did:web:example.com:users:bob",
   "subject": "did:web:example.com:users:bob",
-  "device": "did:key:z6MkBobLaptop",
+  "device": "did:dsip:boblaptop",
   "revoked_at": 1760000000,
   "reason": "lost",
   "issued_at": 1760000000,
@@ -417,7 +454,7 @@ Rules:
 - `reason` is a registered token (registry `dsip-revocation-reason`; initial values `lost`, `compromised`, `retired`, `policy`).
 - Verifiers find revocations in the subject's DID document property `dsipDelegationRevocations` (an array of compact envelopes; authoritative, §8.1) and in any store they hold, however obtained. A validly signed revocation can only remove authority, so its source does not matter. The record is a credential: it is verified by its signature and subject, not by a delivery window.
 - A delegation covered by a revocation fails with `delegation-revoked`, after the signature, capability and validity checks. A service that is handed a revocation for a device it has bound SHOULD end that binding at once; the device's next `hello` is refused (`transport.hello-rejected`).
-- `did:key` subjects have no document. Their revocations reach verifiers only by distribution — to the identity's own services, or presented alongside. (v0.12, spec-gap 113) Over `ws/1.0` any bound device of the subject MAY send the record itself as a frame (§13.2): the relay verifies that a key of the subject signed it, holds it for every later verification, ends the binding of the device it names, and answers only when it refuses the record (a signed `error`). The Messaging Profile carries revocations to a mailbox in `mailbox-config` (M§5.7).
+- `did:dsip` subjects have no document. Their revocations reach verifiers only by distribution — to the identity's own services, or presented alongside. (v0.12, spec-gap 113) Over `ws/1.0` any bound device of the subject MAY send the record itself as a frame (§13.2): the relay verifies that a key of the subject signed it, holds it for every later verification, ends the binding of the device it names, and answers only when it refuses the record (a signed `error`). The Messaging Profile carries revocations to a mailbox in `mailbox-config` (M§5.7).
 
 ### 7.5 Key Rotation
 
@@ -430,16 +467,16 @@ Two things carry rotation, and they have different authority:
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": [], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": [], "extensions": [], "critical": [] },
   "type": "key-rotation",
   "id": "01J5Y0QJR0T00AAAAAAAAAAAAF",
   "from": "did:web:example.com:users:bob",
   "subject": "did:web:example.com:users:bob",
   "previous": "did:web:example.com:users:bob#key-1",
   "next": "did:web:example.com:users:bob#key-2",
-  "next_public_key_multibase": "z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+  "next_public_key_multibase": "uXv1q…(1,984-byte ML-DSA-65-Ed25519 public key)",
   "reason": "scheduled",
-  "devices": ["did:key:z6MkBobLaptop"],
+  "devices": ["did:dsip:boblaptop"],
   "issued_at": 1760000000,
   "expires_at": 1760086400
 }
@@ -449,11 +486,11 @@ Rules:
 
 - `from` MUST equal `subject`: only the identity rotates its own keys.
 - The envelope MUST be signed by `previous` (the key being retired). When that key is lost, a recovery key of the subject (§7.6) signs instead and the record carries `recovery: true`; verifiers then require the signing `kid` to be a method the subject's document designates for recovery. A record signed by any other key of the subject without `recovery` is invalid.
-- `next` MUST differ from `previous`; `next_public_key_multibase` makes the record self-contained for logs and caches.
+- `next` MUST differ from `previous`; `next_public_key_multibase` makes the record self-contained for logs and caches. In 2.0 it is multibase base64url (`u` followed by the unpadded base64url of the 1,984-byte `ML-DSA-65-Ed25519` public key, spec-gap 197); base58btc is not used for keys this size.
 - `reason` is a registered token (registry `dsip-rotation-reason`; initial values `scheduled`, `compromised`, `lost`, `policy`). `compromised` and `lost` SHOULD cause receivers to drop cached delegations issued under `previous`.
 - `devices` lists the device DIDs whose delegations are re-issued under `next` — the device-list update. Delegations signed by `previous` are invalid once the document no longer lists it, whether or not they appear here.
 - Replay protection is the envelope's own (`id`, `issued_at`, the §12.9 window); a record is published once and logged, not re-sent.
-- `did:key` identities cannot rotate — the DID *is* the key. Rotation for them is a new identity plus a `reject`/`error` with `identity.moved` from the old one (or a signed redirection credential, a future extension), which is why organizations and long-lived personal identities SHOULD use a method with a mutable document.
+- `did:dsip` identities cannot rotate their signing key — the DID commits to it (§7.2). Rotation for them is a new identity plus a `reject`/`error` with `identity.moved` from the old one (or a signed redirection credential, a future extension), which is why organizations and long-lived personal identities SHOULD use a method with a mutable document.
 
 ### 7.6 Recovery Models
 
@@ -471,7 +508,7 @@ This helps detect:
 - Malicious gateway delegation
 - Broadcast publisher hijacking
 
-This is optional in Core v1.0 but recommended for organizational and broadcast identities.
+This is optional in Core 2.0 but recommended for organizational and broadcast identities.
 
 ---
 
@@ -543,7 +580,7 @@ The host of a `did:web` document can also rewrite it, replacing the identity's k
 
 ### 8.5 DHTs and Decentralized Discovery
 
-A DSIP identity needs no DHT, registrar or directory to exist or to be trusted: it is a key (`did:key`) or a document its controller publishes (`did:web`, §7.2), and every record about it is signed by it (§8.1). What a DHT can add is **discovery**: finding where an identity can currently be reached when nothing else says so (a `did:key` has no document). DSIP uses a DHT for that and nothing more. It is an optional **hints tier** (§8.1 rule 6), specified by the DHT Reachability Hints Profile (draft companion). Hints travel on DSIP's own overlay and, for `did:key` identities that publish with their identity key, on the BitTorrent Mainline DHT through Pkarr (v0.9; profile §9).
+A DSIP identity needs no DHT, registrar or directory to exist or to be trusted: it is a key (`did:dsip`) or a document its controller publishes (`did:web`, §7.2), and every record about it is signed by it (§8.1). What a DHT can add is **discovery**: finding where an identity can currently be reached when nothing else says so (a `did:dsip` has no document). DSIP uses a DHT for that and nothing more. It is an optional **hints tier** (§8.1 rule 6), specified by the DHT Reachability Hints Profile (draft companion). Hints travel on DSIP's own overlay. (2.0, spec-gap 201) They no longer travel on the BitTorrent Mainline DHT through Pkarr: BEP 44 fixes the signature to Ed25519 and the value to 1,000 bytes, so a hint there cannot be signed by the 2.0 suite or carry a 2.0 key record.
 
 **What the hints tier guarantees by construction.**
 
@@ -557,7 +594,7 @@ A DSIP identity needs no DHT, registrar or directory to exist or to be trusted: 
 - **Privacy.** Publishing a hint discloses the identity's current relay to anyone who knows its DID; looking one up discloses interest in that DID to the nodes near its key. Publishing is opt-in, and presence MUST NOT be published to the DHT (§9).
 - **A first contact with the overlay.** The bootstrap peers a node starts from are a point where a newcomer can be censored.
 
-DHT discovery is therefore optional, not the default. An identity whose DID document advertises a signaling endpoint needs none. A `did:key` identity may publish hints, or give its endpoint directly: in an introduction (§19.4), or in whatever contact exchange put the two parties in touch.
+DHT discovery is therefore optional, not the default. An identity whose DID document advertises a signaling endpoint needs none. A `did:dsip` identity may publish hints, or give its endpoint directly: in an introduction (§19.4), or in whatever contact exchange put the two parties in touch.
 
 ---
 
@@ -595,15 +632,15 @@ A presence record may be visible only to: existing contacts, same organization, 
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
   },
   "type": "subscribe",
   "id": "01J5Y0QGSXB00AAAAAAAAAAAAD",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:example.com",
   "target": "did:web:example.com:users:bob",
   "events": ["presence"],
@@ -613,7 +650,7 @@ A presence record may be visible only to: existing contacts, same organization, 
 }
 ```
 
-- `to` is the authority answering for the target (the target's relay or domain endpoint per its DID document); `target` is the subject. A subscriber reaches that authority as any device reaches a relay: it binds there (§13.2), at the relay or endpoint the target's DID document names or, when the target has none (a `did:key` identity), the one the target's reachability hint names (§8.3). A hint-located authority is hint-sourced (§8.1): its own assertion (below) is a claim from a relay the target says it uses, while the subject-signed records it carries are verified by the subscriber whatever relay carries them (§9.4). The binding has the effects of any other: while it lasts the subscriber is reachable through that relay, and an authority that counts bound devices counts it.
+- `to` is the authority answering for the target (the target's relay or domain endpoint per its DID document); `target` is the subject. A subscriber reaches that authority as any device reaches a relay: it binds there (§13.2), at the relay or endpoint the target's DID document names or, when the target has none (a `did:dsip` identity), the one the target's reachability hint names (§8.3). A hint-located authority is hint-sourced (§8.1): its own assertion (below) is a claim from a relay the target says it uses, while the subject-signed records it carries are verified by the subscriber whatever relay carries them (§9.4). The binding has the effects of any other: while it lasts the subscriber is reachable through that relay, and an authority that counts bound devices counts it.
 - `events` names registered event classes (registry `dsip-subscription-event`; initial values: `presence`, `publication`).
 - `expires_in` is the requested subscription lifetime in seconds. Hard caps: 3,600 for `presence`, 86,400 for `publication`; when several event classes are named, the tightest cap applies. A `subscribe` whose `expires_in` exceeds the cap MUST be refused with `error` (reason `policy.subscription-lifetime`); an authority MUST NOT silently clamp, because a clamped lifetime leaves the subscriber's view of its own subscription wrong. Subscriptions are soft state: they expire unless renewed by a fresh `subscribe` for the same `target`+`events` from the same device (which replaces the prior subscription). `expires_in: 0` terminates a matching subscription. A subscription is the subscribing device's (its `from`), so two devices of one identity hold one each for the same target, are notified on their own, and neither's renewal or termination touches the other's (spec-gap 177).
 - Optional fields `claims` (verifiable credential presentations) and `capability` (an opaque authorization token previously issued by the target's authority, e.g. via a contact grant or a broadcast follow token) carry authorization evidence.
@@ -638,8 +675,8 @@ Acceptance is signaled by the first `notify`, which MUST carry the current state
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
@@ -647,7 +684,7 @@ Acceptance is signaled by the first `notify`, which MUST carry the current state
   "type": "notify",
   "id": "01J5Y0QHNTF00AAAAAAAAAAAAE",
   "from": "did:web:example.com",
-  "to": "did:key:z6MkAlicePhone",
+  "to": "did:dsip:alicephone",
   "subscription": "01J5Y0QGSXB00AAAAAAAAAAAAD",
   "seq": 1,
   "state": "active",
@@ -670,18 +707,18 @@ A signed presence record, as a device publishes it to its authority (Presence Pr
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["presence/0.1"],
     "extensions": [],
     "critical": []
   },
   "type": "presence",
   "id": "01J5Y0QDPRES0AAAAAAAAAAAAA",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:example.com",
   "subject": "did:web:example.com:users:alice",
-  "device": "did:key:z6MkAlicePhone",
+  "device": "did:dsip:alicephone",
   "audience": "contacts-only",
   "state": "available",
   "profiles": ["interactive-media"],
@@ -726,7 +763,7 @@ emergency/public safety: future regulated profile with stricter requirements
 
 ### 10.1 One Mandatory Format
 
-DSIP v1.0 defines one mandatory-to-implement envelope format:
+DSIP 2.0 defines one mandatory-to-implement envelope format:
 
 > **DSIP-JOSE: UTF-8 JSON payloads secured using JWS.**
 
@@ -749,7 +786,31 @@ The signature must cover the exact payload bytes. Implementations must not rely 
 }
 ```
 
-Mandatory algorithm set for v1.0: **Ed25519 (EdDSA) MUST be implemented; ES256 MAY be implemented; all other algorithms MUST be rejected.** Algorithm agility beyond this set is a documented v2 concern, not a v1 feature — algorithm sprawl is where signature interop dies. The `kid` of the protected header MUST be a DID URL identifying the verification method (identity key or delegated device key) used to sign; verifiers resolve `kid` through the DID document and delegation credentials (§7.4).
+Mandatory algorithm set for 2.0 (spec-gap 197): **`ML-DSA-65-Ed25519` MUST be implemented, and every other `alg` —
+`EdDSA` and `ES256` included — MUST be rejected.** `ML-DSA-65-Ed25519` is the composite of ML-DSA-65 (FIPS 204) and
+Ed25519 (RFC 8032) as draft-ietf-jose-pq-composite-sigs-06 defines it for JOSE (the construction of RFC 10073):
+
+- The public key is the ML-DSA-65 public key followed by the Ed25519 public key: 1,952 + 32 = **1,984 bytes**.
+- The signature is the ML-DSA-65 signature followed by the Ed25519 signature: 3,309 + 64 = **3,373 bytes**, 4,498
+  characters of unpadded base64url. Both components sign the composite message representative that the draft derives
+  from the JWS signing input, with the draft's label as the ML-DSA context.
+- A signature verifies only when both components verify. A verifier MUST NOT accept either component alone, and MUST
+  reject a key or signature of any other length before verifying anything.
+- ML-DSA-65 signing MAY be hedged or deterministic; a verifier cannot tell and does not care. Private keys are kept as
+  the 32-byte ML-DSA seed and the 32-byte Ed25519 seed.
+
+Why one hybrid algorithm. 1.0 deferred algorithm agility to 2.0; 2.0 moves the whole suite at once instead and keeps
+one algorithm, because algorithm sprawl is where signature interop dies and one mandatory algorithm leaves nothing to
+negotiate and so nothing to downgrade (§20.4). The ML-DSA component makes an envelope unforgeable by a quantum
+adversary (§20.9); the Ed25519 component costs 64 bytes and keeps it as hard to forge as in 1.0 if ML-DSA, or an
+implementation of it, turns out to be broken. Pure ML-DSA-65 is not a 2.0 algorithm: dropping the Ed25519 half later
+is a 2.x question (spec-gap 197).
+
+**Sizes.** An envelope's own signature is about 4.5 KB encoded. A device's envelope that also presents its delegation
+(§7.4) and the key records of a `did:dsip` subject and device (§7.2) carries about 18 KB of keys and signatures
+besides its payload, within the 65,536-byte cap of `ws/1.0` (§13.2). Caps that 1.0 set close to 1.0's sizes are
+raised in 2.0 (the introduction, §19.4); the Messaging Profile keeps its MLS cap, which the envelope cap bounds,
+and moves more MLS values to blobs (M§5.1, M§6.4). The `kid` of the protected header MUST be a DID URL identifying the verification method (identity key or delegated device key) used to sign; verifiers resolve `kid` through the DID document, the key records of `did:dsip` identifiers (§7.2) and delegation credentials (§7.4). Besides `alg` and `kid`, the protected header MAY carry `delegations` (§7.4) and `dsip_keys` (§7.2), and nothing else a verifier reads.
 
 **`from` and the acting identity (v0.12, spec-gap 117).** `from` names the signer: a device acting for an identity under a delegation (§7.4), or the identity itself. The two forms verify the same, and a receiver that needs the identity takes it from the delegation that binds the signer — as it does for `hello`'s `on_behalf_of` (§13.2) and for every session message — whatever the message type. A `grant` or `introduction` whose `from` is a device is from the identity its delegation names, and is checked as that identity's where consent is checked (§19.4, M§14.2).
 
@@ -786,8 +847,8 @@ Message `id` values are **ULIDs** (26-character Crockford base32). ULIDs are tim
 **Construction.** A sender seals one or more sealable fields (it SHOULD seal all of a message's sealable fields) as `sealed: {alg, enc, ct}`, base64url-encoded:
 
 1. The plaintext is a UTF-8 JSON object holding only sealed fields of that type, obeying §10.3, followed by ASCII spaces (0x20) so that its length is a positive multiple of 256 bytes. JSON permits trailing whitespace, so the padded text parses unchanged; the padding hides how many candidates or codecs an SDP carries.
-2. `alg` is `hpke-base-x25519-sha256-aes128gcm`: HPKE (RFC 9180) base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM — the suite of sealed introductions (§19.4; M§14.1).
-3. The recipient key is the X25519 key agreement key of the DID in `to` (§7.3): its DID document's `keyAgreement` method (§7.2); else its current verified key agreement delegation (1.x, spec-gap 179); else, for `did:key`, the X25519 key the method derives from its Ed25519 key (M§6.9). `to` names an identity on an `invite` (every device acting for it holds the identity's key agreement key) and may name a device on a response (a device `did:key`, whose key only that device holds). It is resolved under the authority order of §8.1 and is never taken from a hint; a key agreement delegation a hint carries is the subject's own signed credential, verified against the subject whatever carried it, not hint data.
+2. `alg` is `hpke-base-xwing-sha256-aes256gcm` (2.0, spec-gap 199): HPKE (RFC 9180) base mode with the KEM X-Wing (KEM ID `0x647a`; draft-connolly-cfrg-xwing-kem-11, as draft-ietf-hpke-pq registers it), KDF HKDF-SHA256 and AEAD AES-256-GCM — the one suite of everything DSIP seals (sealed introductions and profile cards §19.4, sealed presence P§12, M§14.1). `enc` is the 1,120-byte X-Wing ciphertext. X-Wing is X25519 combined with ML-KEM-768: what is sealed stays sealed unless both are broken, so a ciphertext captured today does not open when a quantum computer arrives. 1.0's `hpke-base-x25519-sha256-aes128gcm` is not a 2.0 `alg`; a receiver rejects it as unknown.
+3. The recipient key is the X-Wing key agreement key of the DID in `to` (§7.3): its DID document's `keyAgreement` method (§7.2); else its current verified key agreement delegation (1.x, spec-gap 179); else, for `did:dsip`, the `#ka` key of its key record (§7.2). `to` names an identity on an `invite` (every device acting for it holds the identity's key agreement key) and may name a device on a response (a device `did:dsip`, whose key agreement key only that device holds). It is resolved under the authority order of §8.1 and is never taken from a hint; a key agreement delegation a hint carries is the subject's own signed credential, verified against the subject whatever carried it, not hint data.
 4. HPKE `info` is `dsip sealed body v1`; the AAD is `type ‖ 0x00 ‖ id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` (UTF-8), so a ciphertext cannot be moved into another message.
 5. The payload lists `sealed-body/1.0` in both `dsip.extensions` and `dsip.critical`. The envelope is then signed as usual (§10.2): the signature covers the ciphertext, so relays still verify every envelope and apply the replay window.
 
@@ -795,7 +856,7 @@ Message `id` values are **ULIDs** (26-character Crockford base32). ULIDs are tim
 
 **Receiving.** An addressee that implements the extension opens the seal after the version check (§11.2) and before schema validation, rejecting the message on the first failing condition (a payload whose `sealed` is not an object of three strings `alg`, `enc`, `ct`, or whose clear `type`, `id`, `from` or `to` is not a string, is not opened — schema validation rejects it): `sealed` present without `sealed-body/1.0` in `dsip.critical` (a `critical` that is not an array lists nothing); an unknown `alg`; a ciphertext that does not open; a plaintext that is not a §10.3 JSON object with at least one key, or whose length is not a positive multiple of 256; a key outside the type's sealable fields (a type with no sealable fields admits none); a key present both sealed and in clear. The opened fields then join the clear ones, `sealed` is removed, and schema and semantic validation run on the result. An addressee that does not implement the extension rejects the message with `session.unsupported-critical-extension` (§11.3); the sender MAY send a new message in clear if its policy allows.
 
-**Limits.** HPKE base mode to a static key gives no forward secrecy: whoever later obtains the addressee's key agreement key can open captured sealed bodies, so key agreement keys SHOULD be rotated (§7.5). Every device acting for an identity holds that identity's key agreement private key, as for sealed introductions; a message addressed to one device opens only on that device. Relays can no longer screen sealed content; rate limits still apply.
+**Limits.** HPKE base mode to a static key gives no forward secrecy, quantum-resistant KEM or not: whoever later obtains the addressee's key agreement key can open captured sealed bodies, so key agreement keys SHOULD be rotated (§7.5). Every device acting for an identity holds that identity's key agreement private key, as for sealed introductions; a message addressed to one device opens only on that device. Relays can no longer screen sealed content; rate limits still apply.
 
 ---
 
@@ -808,8 +869,8 @@ Every DSIP payload includes:
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": ["relay-basic/1.0"],
     "critical": []
@@ -838,7 +899,18 @@ session.version-downgrade-detected
 session.unsupported-wire-format
 ```
 
-### 11.4 Stability of Core 1.0
+### 11.4 Stability of Core 2.0
+
+**2.0 and 1.0 (spec-gap 202).** This document is DSIP Core 2.0, and every payload names `"2.0"` in `dsip.core` and
+`dsip.min_core`. 2.0 changes the signature algorithm, the sealing suite and the self-certifying DID method (§7.2,
+§10.2, §10.4), so no 1.0 envelope verifies under 2.0 and no 2.0 envelope under 1.0. 2.0 is therefore **not
+negotiated** with 1.0, despite §11.2: a 2.0 receiver MUST reject a payload whose `dsip.core` or `dsip.min_core` is not
+`2.0` with `session.unsupported-core-version`, and MUST NOT fall back to 1.0's algorithms for any peer. A 2.0
+implementation that also speaks 1.0 runs them as two protocols, with separate identities and connections, and never
+lets a 1.0 exchange stand in for a 2.0 one. Accepting 1.0 from a 2.0 peer would give an attacker a classical-only
+downgrade (§20.4). DSIP 1.0 had no deployments when 2.0 was drafted, which is why the break was made then.
+
+The rule that follows is 1.0's, carried to 2.x: read "1.0" as "2.0" and "1.x" as "2.x" in it.
 
 (v1.0, spec-gap 163) This document is DSIP Core 1.0, the version every payload names in `dsip.core`. A later 1.x
 revision keeps every conformant 1.0 implementation conformant: what 1.0 accepts 1.x accepts, what 1.0 rejects 1.x
@@ -866,7 +938,7 @@ vectors (`impl/vectors/`) — are corrected in place and listed in Appendix A, e
 
 ### 12.1 Message Set
 
-DSIP Core v1.0 keeps message types minimal.
+DSIP Core 2.0 keeps message types minimal.
 
 ```
 invite       Start an interactive session
@@ -916,7 +988,7 @@ When an invite is forked to multiple devices of the same identity (§7.4), each 
 
 ### 12.3 Transport Assumption
 
-DSIP Core v1.0 signaling bindings MUST provide **reliable, ordered delivery** of envelopes within a single signaling connection (§13). The state machine below assumes this property and defines no message retransmission or acknowledgment mechanism at the DSIP layer. From the state machine's perspective, a message "arrives" when the endpoint receives and successfully verifies it.
+DSIP Core 2.0 signaling bindings MUST provide **reliable, ordered delivery** of envelopes within a single signaling connection (§13). The state machine below assumes this property and defines no message retransmission or acknowledgment mechanism at the DSIP layer. From the state machine's perspective, a message "arrives" when the endpoint receives and successfully verifies it.
 
 ### 12.4 Session State Machine
 
@@ -1060,8 +1132,8 @@ Sent by a responder leg after a valid invite has passed local trust policy and b
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
@@ -1069,8 +1141,8 @@ Sent by a responder leg after a valid invite has passed local trust policy and b
   "type": "progress",
   "id": "01J5Y0Q7A1BCD2EF3GH4JK5MN6",
   "session": "01J5Y0Q6K8ZJ4M2N7P9R3S5T7V",
-  "from": "did:key:z6MkBobPhoneDevice",
-  "to": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:bobphonedevice",
+  "to": "did:dsip:alicephone",
   "status": "ringing",
   "ring_timeout": 120,
   "issued_at": 1760000002,
@@ -1094,8 +1166,8 @@ Sent by the initiator to withdraw an invite before accepting an answer. Also pro
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
@@ -1103,7 +1175,7 @@ Sent by the initiator to withdraw an invite before accepting an answer. Also pro
   "type": "cancel",
   "id": "01J5Y0Q9C6DE7FG8HJ9KM0NP1Q",
   "session": "01J5Y0Q6K8ZJ4M2N7P9R3S5T7V",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:example.com:users:bob",
   "reason": "user.cancelled",
   "issued_at": 1760000010,
@@ -1124,8 +1196,8 @@ Sent by the initiator to withdraw an invite before accepting an answer. Also pro
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
@@ -1133,8 +1205,8 @@ Sent by the initiator to withdraw an invite before accepting an answer. Also pro
   "type": "info",
   "id": "01J5Y0QF1CE00AAAAAAAAAAAAC",
   "session": "01J5Y0Q6K8ZJ4M2N7P9R3S5T7V",
-  "from": "did:key:z6MkBobPhoneDevice",
-  "to": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:bobphonedevice",
+  "to": "did:dsip:alicephone",
   "about": "transport:webrtc",
   "data": {
     "candidates": [
@@ -1149,7 +1221,7 @@ Sent by the initiator to withdraw an invite before accepting an answer. Also pro
 
 Rules:
 
-- `info` is valid **only in ACTIVE state** (including its RENEGOTIATING sub-state). Because Core v1.0 has no pre-answer media (§14.1), candidates are only ever needed after `answer`, so no earlier state requires it. `info` in any other state is answered with `error` (`session.invalid-state`).
+- `info` is valid **only in ACTIVE state** (including its RENEGOTIATING sub-state). Because Core 2.0 has no pre-answer media (§14.1), candidates are only ever needed after `answer`, so no earlier state requires it. `info` in any other state is answered with `error` (`session.invalid-state`).
 - `about` (required) names the registered transport or extension the data belongs to (registry `dsip-info-about`; initial values are the media transport identifiers, e.g. `transport:webrtc`, and `media:dtmf`). An endpoint receiving `info` with an unrecognized `about` MUST ignore it silently — `info` is never critical.
 
 (spec-gap 70) **`media:dtmf`** carries DTMF within an established session, the events a user presses during a call:
@@ -1179,7 +1251,7 @@ A DSIP signaling binding is a specification for moving DSIP envelopes between tw
 
 Transport encryption is not a substitute for envelope signatures, and envelope signatures are not a substitute for transport encryption. Signatures establish *who sent* a message regardless of path; transport encryption protects messages *in motion* and reduces metadata exposure to passive observers.
 
-The mandatory-to-implement binding for Core v1.0 is WebSocket Secure (§13.2). A QUIC binding is planned (§13.4). Additional bindings MAY be defined, but an implementation cannot claim Core v1.0 conformance without the WebSocket binding. Bindings over unreliable transports are out of scope for Core v1.0 and MUST define their own reliability layer before claiming conformance.
+The mandatory-to-implement binding for Core 2.0 is WebSocket Secure (§13.2). A QUIC binding is planned (§13.4). Additional bindings MAY be defined, but an implementation cannot claim Core 2.0 conformance without the WebSocket binding. Bindings over unreliable transports are out of scope for Core 2.0 and MUST define their own reliability layer before claiming conformance.
 
 ### 13.2 WebSocket Binding `ws/1.0`
 
@@ -1220,15 +1292,15 @@ Envelope signatures authenticate messages, but a relay must also know **which de
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": [],
     "extensions": [],
     "critical": []
   },
   "type": "hello",
   "id": "01J5Y0QBD8EF9GH0JK1MN2PQ3R",
-  "from": "did:key:z6MkBobPhoneDevice",
+  "from": "did:dsip:bobphonedevice",
   "on_behalf_of": "did:web:example.com:users:bob",
   "bindings": ["ws/1.0"],
   "issued_at": 1760000000,
@@ -1241,8 +1313,8 @@ The relay responds with a signed `hello` of its own:
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": [],
     "extensions": [],
     "critical": []
@@ -1312,11 +1384,11 @@ A QUIC-based binding (`quic/1.0`, likely via WebTransport or raw QUIC streams) i
 
 Expected benefits over WebSocket: faster connection establishment (0-RTT resumption), no TCP head-of-line blocking across multiplexed sessions, and **connection migration** — a device moving from Wi-Fi to cellular can retain its signaling connection without re-dialing and re-`hello`ing, directly valuable for a calling protocol.
 
-The QUIC binding is not required for Core v1.0 conformance and MUST NOT be the only binding an endpoint offers while `ws/1.0` remains the mandatory baseline.
+The QUIC binding is not required for Core 2.0 conformance and MUST NOT be the only binding an endpoint offers while `ws/1.0` remains the mandatory baseline.
 
 ### 13.5 Constrained Devices
 
-A future constrained-device profile (paired with DSIP-COSE, §10.1) MAY define a binding suited to CoAP/UDP-class environments, including its own reliability layer. Such a binding is a profile concern and does not alter the Core v1.0 requirement set.
+A future constrained-device profile (paired with DSIP-COSE, §10.1) MAY define a binding suited to CoAP/UDP-class environments, including its own reliability layer. Such a binding is a profile concern and does not alter the Core 2.0 requirement set.
 
 
 ### 13.6 Relay Service Scope (v0.8, spec-gap 100)
@@ -1340,13 +1412,13 @@ Serving is a relay's own policy: no relay is obliged to serve, forward for, or f
 
 The core security invariant:
 
-> **No media without a signed answer.** Media establishment begins only when the initiator transitions to ACTIVE, which requires a valid `answer` signed by a delegated device key of the invited identity. The PROCEEDING state carries no media path. There are no exceptions in Core v1.0, and profiles MUST NOT weaken this invariant.
+> **No media without a signed answer.** Media establishment begins only when the initiator transitions to ACTIVE, which requires a valid `answer` signed by a delegated device key of the invited identity. The PROCEEDING state carries no media path. There are no exceptions in Core 2.0, and profiles MUST NOT weaken this invariant.
 
 This makes the forked-media problem structurally impossible (only the accepted leg ever has a media path), makes key establishment unambiguous (media keys are negotiated in exactly one place), and gives security reviewers a one-sentence property to verify.
 
 ### 14.2 Offer/Answer Direction
 
-Core v1.0 defines exactly one negotiation pattern:
+Core 2.0 defines exactly one negotiation pattern:
 
 - An `invite` MUST contain a media offer (§16).
 - An `answer` MUST contain the selection from that offer, and exactly one selected transport binding — an answer is a selection, not a second offer. *Subset* is defined per field: each selected media descriptor matches an offered one on `type` and `purpose`; its `codecs[].id` are a subset of the offered codec ids; its `direction` is a valid answer to the offered direction (offered `sendrecv` → any; `sendonly` → `recvonly`/`inactive`; `recvonly` → `sendonly`/`inactive`; `inactive` → `inactive`); and the selected transport `id` was offered. A selection that is not a subset is rejected.
@@ -1697,7 +1769,7 @@ A conformant implementation MUST support:
 - The screening pattern (§14.4): screening answer, escalation update, and screening-mode indication to the caller
 - Registered reason tokens with category fallback (§15)
 - `info` receive for the implemented media transport binding, ignoring unrecognized `about` values silently; `info` send as required by that binding's candidate exchange (§12.12)
-- The `introduction`/`grant` first-contact exchange (§19.4): send and receive introductions, issue and honor grants, enforce the 4,096-byte introduction cap, and render introductions outside the call surface
+- The `introduction`/`grant` first-contact exchange (§19.4): send and receive introductions, issue and honor grants, enforce the 24,576-byte introduction cap, and render introductions outside the call surface
 - `subscribe`/`notify` per §9.3 is OPTIONAL for interactive endpoints (presence is not required for calling, §9.1) but REQUIRED for any implementation advertising presence and for Verified Broadcast subscription flows; the anti-enumeration response rule is REQUIRED wherever subscription is implemented
 - Version negotiation
 - At least one audio codec
@@ -1723,15 +1795,15 @@ The spec may define both, but v1.0 interoperability does not require every endpo
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
   },
   "type": "invite",
   "id": "01J5Y0Q6K8ZJ4M2N7P9R3S5T7V",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:example.com:users:bob",
   "issued_at": 1760000000,
   "expires_at": 1760000030,
@@ -1778,7 +1850,7 @@ Small-group sessions in v1.0 use a **star topology through a group focus**:
 
 - A group focus (an SFU or conference service) is itself a DSIP endpoint with a `service`-class identity (§7.1) and its own DID, delegations, and signaling endpoint.
 - Each participant establishes an **ordinary 1:1 DSIP session with the focus**, using the standard state machine, invite/answer negotiation, and policy declaration. Joining a group is inviting the focus (or being invited by it for dial-out); leaving is `bye`.
-- A group call is therefore **N sessions, not one N-party session**. No group-specific message types, states, or negotiation semantics exist in Core v1.0.
+- A group call is therefore **N sessions, not one N-party session**. No group-specific message types, states, or negotiation semantics exist in Core 2.0.
 
 Consequences stated honestly:
 
@@ -1846,7 +1918,7 @@ Protocol fields help honest actors interoperate. They do not force dishonest act
 
 ## 19. Abuse, Spam, and Sybil Resistance
 
-Spam and abuse are among the hardest DSIP problems. A system where anyone can mint unlimited `did:key` identities creates trivial Sybil attacks. At the same time, requiring strong credentials for everyone undermines open participation. DSIP acknowledges this tension directly.
+Spam and abuse are among the hardest DSIP problems. A system where anyone can mint unlimited `did:dsip` identities creates trivial Sybil attacks. At the same time, requiring strong credentials for everyone undermines open participation. DSIP acknowledges this tension directly.
 
 ### 19.1 Trust Tiers
 
@@ -1894,7 +1966,7 @@ Consent receipts help with accountability but are not anti-spam by themselves. A
 
 The first-contact problem is central. DSIP must define how an unknown identity requests permission to initiate future sessions without allowing that request mechanism itself to become spam.
 
-Core v1.0 defines one mandatory-to-implement mechanism — the `introduction`/`grant` exchange — plus out-of-band **contact tokens**. QR pairing flows, organization intake endpoints, and paid or credential-backed introduction schemes are extensions layered on these two.
+Core 2.0 defines one mandatory-to-implement mechanism — the `introduction`/`grant` exchange — plus out-of-band **contact tokens**. QR pairing flows, organization intake endpoints, and paid or credential-backed introduction schemes are extensions layered on these two.
 
 #### The `introduction` message
 
@@ -1903,15 +1975,15 @@ An `introduction` is a constrained, media-less, session-less request for permiss
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
   },
   "type": "introduction",
   "id": "01J5Y0QJ1NT00AAAAAAAAAAAAF",
-  "from": "did:key:z6MkCarolPhone",
+  "from": "did:dsip:carolphone",
   "to": "did:web:example.com:users:bob",
   "identity": {
     "display_name": "Carol Nguyen",
@@ -1925,14 +1997,14 @@ An `introduction` is a constrained, media-less, session-less request for permiss
 
 Constraints that keep the request channel spam-bounded:
 
-- **Size:** the encoded introduction envelope MUST NOT exceed 4,096 bytes (a core constant, deliberately far below the transport cap). An introduction that carries a profile card (below; extension `profile-card/1.0`, spec-gap 186) MAY be up to 16,384 bytes. `purpose` is limited to 280 characters and is a claim like any display field (§18.2) — clients render it attributed and unverified.
+- **Size:** the encoded introduction envelope MUST NOT exceed 24,576 bytes (a core constant, deliberately well below the transport cap). An introduction that carries a profile card (below; extension `profile-card/1.0`, spec-gap 186) MAY be up to 36,864 bytes. (2.0, spec-gap 200) 1.0's 4,096 and 16,384 bytes cannot hold a 2.0 introduction: its signature alone is 4.5 KB, a first contact presents the key records of a `did:dsip` introducer and its device (§7.2) and a delegation, and a sealed purpose carries a 1,120-byte X-Wing `enc`. The caps grow by the 20,480 bytes that keys and signatures need and leave the request itself as small as in 1.0. `purpose` is limited to 280 characters and is a claim like any display field (§18.2) — clients render it attributed and unverified.
 - **No media, no session:** an introduction cannot become a call. It carries no media offer and creates no session state beyond the pending request.
 - **Validity:** `expires_at − issued_at` MAY be up to 604,800 seconds (7 days), because introductions are store-and-forward friendly by design — the recipient may be offline for days.
 - **Rate limits are mandatory:** relays MUST rate-limit introductions per sender identity and per recipient inbox, with tier-aware defaults (§19.1) — e.g., self-issued identities a few per day, credential-backed identities more. Exceeded limits return `policy.rate-limited` with `retry_after`.
 - **Optional `contact_token`:** an opaque token the recipient's authority previously issued out of band (QR code, printed card, link, directory entry). An introduction bearing a valid token SHOULD bypass rate limits and MAY be auto-granted per recipient policy. Tokens are single-audience, **single-use** (the first introduction carrying a token is auto-granted and the token is consumed; multi-use tokens are a deployment extension), and expirable at the issuer's discretion.
 - **Relays and unknown recipients:** a relay MUST accept an introduction without a routing response whether or not it knows the recipient (§13.2), MAY hold it bounded per recipient inbox (RECOMMENDED: 16) until `expires_at`, and delivers it on the recipient's next binding. This is what makes a nonexistent recipient and an ignoring one indistinguishable. A held introduction is verified against its own `expires_at`, not the 300 s replay window (§12.9).
 - **Other holders (v0.8):** these rules bind any service that holds introductions for recipients, not only relays. The Messaging Profile's mailboxes hold introductions and the grants that answer them for their owners, under the same rate limits, anti-enumeration and bounds.
-- **Sealed purpose (v0.8):** an introduction MAY replace `purpose` with `sealed` — `{alg, enc, ct}`, the purpose encrypted with HPKE to the recipient's X25519 `keyAgreement` key and bound to the introduction's `id`, `from` and `to` (the construction is the Messaging Profile's, M§6.9 and M§14.1). `purpose` and `sealed` MUST NOT both be present. Sealing hides the request text from every service that holds it and so defeats content screening; rate limits still apply. With `profile-card/1.0` the sealed plaintext MAY also hold the introducer's profile card (below).
+- **Sealed purpose (v0.8):** an introduction MAY replace `purpose` with `sealed` — `{alg, enc, ct}`, the purpose encrypted with HPKE to the recipient's X-Wing key agreement key (§7.3, §10.4) and bound to the introduction's `id`, `from` and `to` (the construction is the Messaging Profile's, M§6.9 and M§14.1). `purpose` and `sealed` MUST NOT both be present. Sealing hides the request text from every service that holds it and so defeats content screening; rate limits still apply. With `profile-card/1.0` the sealed plaintext MAY also hold the introducer's profile card (below).
 
 #### Outcomes
 
@@ -1943,8 +2015,8 @@ Three outcomes, deliberately including silence:
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["interactive-media/1.0"],
     "extensions": [],
     "critical": []
@@ -1953,7 +2025,7 @@ Three outcomes, deliberately including silence:
   "id": "01J5Y0QKGRT00AAAAAAAAAAAAG",
   "session": "01J5Y0QJ1NT00AAAAAAAAAAAAF",
   "from": "did:web:example.com:users:bob",
-  "to": "did:key:z6MkCarol",
+  "to": "did:dsip:carol",
   "scope": ["dsip.invite"],
   "valid_until": 1791536000,
   "issued_at": 1760000600,
@@ -1996,9 +2068,9 @@ An `invite` from an identity holding no grant (and matching no other allow polic
 - `picture` (optional): an object of exactly `content_type`, which is `image/jpeg` or `image/png`, and `data`, the unpadded base64url of the image, which is at least 1 and at most **4,096 bytes** before encoding. The bound is what the introduction cap leaves: a card is encoded once in the sealed plaintext, again as ciphertext and again in the envelope, so 4,096 bytes of picture are about 9,700 bytes of envelope.
 - A receiver ignores card members it does not know.
 
-**On an introduction.** The card is the member `profile` of the `sealed` plaintext, beside `purpose`: `{"purpose": "…", "profile": {…}}`. An introduction that carries a card therefore seals its purpose (the empty string when it states none), and it lists `profile-card/1.0` in `dsip.extensions`. An introduction that carries `sealed` and lists the extension MAY be up to **16,384** encoded bytes; every other introduction stays at 4,096. A holder cannot see whether a sealed plaintext holds a card, so the larger cap is the extension's, not the card's.
+**On an introduction.** The card is the member `profile` of the `sealed` plaintext, beside `purpose`: `{"purpose": "…", "profile": {…}}`. An introduction that carries a card therefore seals its purpose (the empty string when it states none), and it lists `profile-card/1.0` in `dsip.extensions`. An introduction that carries `sealed` and lists the extension MAY be up to **16,384** encoded bytes; every other introduction stays at 24,576. A holder cannot see whether a sealed plaintext holds a card, so the larger cap is the extension's, not the card's.
 
-**On a grant.** The card is the member `profile`: `{alg, enc, ct}`, HPKE as for a sealed purpose (`alg` `hpke-base-x25519-sha256-aes128gcm`), to the key agreement key of the grant's `to` (the grantee identity, so each of its devices opens it), `info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"profile": {…}}`. A grant that carries `profile` lists `profile-card/1.0` in `dsip.extensions`.
+**On a grant.** The card is the member `profile`: `{alg, enc, ct}`, HPKE as for a sealed purpose (`alg` `hpke-base-xwing-sha256-aes256gcm`, §10.4), to the key agreement key of the grant's `to` (the grantee identity, so each of its devices opens it), `info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"profile": {…}}`. A grant that carries `profile` lists `profile-card/1.0` in `dsip.extensions`.
 
 **A changed card** *(spec-gap 192)*. A grantor sends a changed card to a grantee on a grant that follows the live grant it issued to that grantee (above), with the followed grant's `scope`, `valid_until` and `presence_audience` unchanged, and the presence keys those carry now (P§12.3). Such a grant permits exactly what the followed one did, so the grantor MUST NOT revoke the followed grant at its authority for it: a revocation would end the presence subscription that grant admitted (P§7), which the grantee takes as the share ending ("Keeping it", below) and so drops the card it was just sent. The followed grant is withdrawn at the granting side and heads the new grant's chain, exactly as when re-granting for a key rotation (P§12.5, spec-gap 159): each grant of the chain still admits at the authority until the chain's `valid_until`, and ending or changing the share later revokes them all. To the grantee it is a grant that follows a grant like any other. A client sends it only while its user's choice to share with a grant given stands ("Consent"), and only to a grantee known to support the extension.
 
@@ -2010,9 +2082,9 @@ Where the two share a direct conversation of the Messaging Profile, or can make 
 - its DID document lists `profile-card/1.0` in the top-level array `dsipExtensions`;
 - it said so itself, out of band, with the address it gave the sender. How a link, a QR code or the carrier of a contact token states it is the deployment's.
 
-A `did:key` identity has no document, so the first and the last apply to it; its hint is how one that the sender never met says so.
+A `did:dsip` identity has no document, so the first and the last apply to it; its hint is how one that the sender never met says so.
 
-An introduction over 4,096 bytes is also refused by a holder that does not implement the extension. A relay, mailbox or other service that accepts such introductions says so in its `hello` `capabilities` (§13.2) with `introduction_max_bytes` (an integer of at least 4,096; absent means 4,096), and a sender MUST NOT hand an introduction to a service whose advertised value is smaller than the encoded envelope. A holder that implements the extension reads the payload of an introduction it holds or carries for `sealed` and the extension, applies the cap above and every other rule of this section unchanged: the rate limits and the bound of 16 held per inbox count a larger introduction as one.
+An introduction over 24,576 bytes is also refused by a holder that does not implement the extension. A relay, mailbox or other service that accepts such introductions says so in its `hello` `capabilities` (§13.2) with `introduction_max_bytes` (an integer of at least 24,576; absent means 24,576), and a sender MUST NOT hand an introduction to a service whose advertised value is smaller than the encoded envelope. A holder that implements the extension reads the payload of an introduction it holds or carries for `sealed` and the extension, applies the cap above and every other rule of this section unchanged: the rate limits and the bound of 16 held per inbox count a larger introduction as one.
 
 A sender that may not send its card sends the introduction or the grant without it.
 
@@ -2040,14 +2112,14 @@ Introductions MUST NOT be rendered as calls, ring the device, or appear in call 
 
 This note is informative.
 
-Introductions and grants work by identity, so a party that wants its contacts unable to correlate it can already use a **pairwise identity**: a fresh `did:key` for each contact, introduced and granted like any other. Nothing in this section changes for that.
+Introductions and grants work by identity, so a party that wants its contacts unable to correlate it can already use a **pairwise identity**: a fresh `did:dsip` for each contact, introduced and granted like any other. Nothing in this section changes for that.
 
 `did:peer` (DIF Peer DID Method, v1.0 Draft) is designed for exactly this case: identifiers exchanged between two parties, with no third party and no public resolution. Its variants 2 and 4 carry keys and services inline (4 in a short form resolvable only by a peer that has seen the long form). It is not among the §7.2 methods, for two reasons:
 
 - **Rotation.** Peer DIDs cannot be updated: rotating a key means moving to a new DID. DSIP's `key-rotation` record (§7.5) assumes an identifier that persists across keys. Supporting `did:peer` therefore needs a pairwise rotation message, signed by the old key, that tells the one counterparty the new DID.
 - **Contacts, not discovery.** A pairwise DID helps the parties that already share it, never a stranger looking someone up (§8).
 
-Full support is deferred: registration in §7.2, delegation from a `did:peer` subject, and that pairwise rotation message. Until then, a pairwise `did:key` gives the same unlinkability, at the cost of no rotation.
+Full support is deferred: registration in §7.2, delegation from a `did:peer` subject, and that pairwise rotation message. Until then, a pairwise `did:dsip` gives the same unlinkability, at the cost of no rotation.
 
 ---
 
@@ -2079,7 +2151,7 @@ Potential attackers:
 
 ### 20.3 Required Protections
 
-DSIP Core v1.0 requires:
+DSIP Core 2.0 requires:
 
 - Signed signaling envelopes
 - Expiration timestamps
@@ -2096,7 +2168,7 @@ DSIP Core v1.0 requires:
 
 Attackers may try to remove encryption, remove critical extensions, force older protocol versions, remove AI disclosure, or strip policy fields.
 
-Mitigation: version and extension lists are signed; required policies are marked critical; responders echo selected versions and extensions; clients fail closed when required extensions are missing.
+Mitigation: version and extension lists are signed; required policies are marked critical; responders echo selected versions and extensions; clients fail closed when required extensions are missing. Cryptographic downgrade has nothing to work with: 2.0 has one signature algorithm and one sealing suite, both post-quantum hybrids, and does not negotiate with 1.0 (§10.2, §10.4, §11.4).
 
 ### 20.5 Connection Binding
 
@@ -2104,17 +2176,35 @@ The `hello` exchange is cryptographically bound: the relay's `hello` echoes the 
 
 ### 20.6 Glare Backdating
 
-Glare resolution compares ULIDs, whose leading component is a timestamp under the sender's control; a malicious party can backdate its invite `id` to deterministically win glare. The direct impact is limited to role selection — who proceeds as initiator versus responder — and neither role carries billing, priority, or disclosure asymmetry in Core v1.0. Two guardrails keep it that way: (1) receivers MUST verify that an envelope's `id` timestamp component is within the replay window (300 s) of its signed `issued_at` and MUST reject it otherwise; (2) any future profile that attaches an asymmetric privilege or cost to the initiator role MUST re-evaluate glare resolution before relying on it, and MUST NOT assume role assignment is adversarially neutral.
+Glare resolution compares ULIDs, whose leading component is a timestamp under the sender's control; a malicious party can backdate its invite `id` to deterministically win glare. The direct impact is limited to role selection — who proceeds as initiator versus responder — and neither role carries billing, priority, or disclosure asymmetry in Core 2.0. Two guardrails keep it that way: (1) receivers MUST verify that an envelope's `id` timestamp component is within the replay window (300 s) of its signed `issued_at` and MUST reject it otherwise; (2) any future profile that attaches an asymmetric privilege or cost to the initiator role MUST re-evaluate glare resolution before relying on it, and MUST NOT assume role assignment is adversarially neutral.
 
 ### 20.7 Traffic Analysis
 
 Even if signaling payloads are encrypted in transit, metadata can leak: who contacted whom, when, session duration, which relay, which profile, presence patterns. DSIP supports relay privacy and encrypted transport, but is honest that metadata privacy is difficult.
 
-Envelope payloads are signed but not end-to-end encrypted in Core v1.0: a relay that routes an invite can read it, including display names and the calling relationship. This is a stated v1.0 limitation, not an oversight. Payload encryption to the recipient's key-agreement key is the extension `sealed-body/1.0` (§10.4, spec-gap 97): it seals SDP, identity claims, DTMF and policy, and leaves routing metadata in clear; it does not hide the sender from the relay it binds to. Deployments that need metadata confidentiality from relays should run their own relays. Three things are encrypted end to end as of v0.8: the Messaging Profile's conversation content (MLS), a sealed introduction's purpose (§19.4), and a sealed body (§10.4). The envelopes that carry them remain readable to the services that route them.
+Envelope payloads are signed but not end-to-end encrypted in Core 2.0: a relay that routes an invite can read it, including display names and the calling relationship. This is a stated v1.0 limitation, not an oversight. Payload encryption to the recipient's key-agreement key is the extension `sealed-body/1.0` (§10.4, spec-gap 97): it seals SDP, identity claims, DTMF and policy, and leaves routing metadata in clear; it does not hide the sender from the relay it binds to. Deployments that need metadata confidentiality from relays should run their own relays. Three things are encrypted end to end as of v0.8: the Messaging Profile's conversation content (MLS), a sealed introduction's purpose (§19.4), and a sealed body (§10.4). The envelopes that carry them remain readable to the services that route them.
 
 ### 20.8 Resolver DoS
 
 Resolvers and DID document hosts can be attacked. Mitigations: caching with signed records, multiple service endpoints, domain-level redundancy, optional transparency logs, rate limiting, relay fallback, graceful degradation using recently verified records.
+
+### 20.9 Quantum Adversaries (2.0)
+
+DSIP 2.0 assumes an adversary that records traffic today and will one day run a cryptographically relevant quantum
+computer, and one that may hold such a computer while a 2.0 identity is still in use.
+
+- **Recorded traffic.** Everything DSIP seals uses X-Wing (§10.4), and the Messaging Profile's MLS uses a suite with
+  an X-Wing KEM (M§6.1), so a ciphertext recorded today does not open later unless ML-KEM-768 is broken too. This
+  covers what 1.0 left most exposed: sealed bodies carry SDES `a=crypto` lines (R§3), which are SRTP master keys, so
+  under 1.0 a recorded sealed `invite` would decrypt its recorded media once X25519 fell.
+- **Forgery.** Envelopes, delegations, revocations, rotations, hints and presence records are signed with
+  `ML-DSA-65-Ed25519` (§10.2), and self-certifying identities commit to that key by SHA-256 (§7.2).
+- **What 2.0 does not cover.** HPKE base mode has no forward secrecy (§10.4). DTLS-SRTP's key exchange is the DTLS
+  stack's (B§3.3, R§3): an endpoint that wants its media safe against recorded traffic MUST negotiate a hybrid
+  post-quantum key exchange there when its stack offers one, or use SDES inside a sealed body. TLS under `ws/1.0`
+  and HTTPS is likewise the TLS stack's. A `did:web` document is as strong as the Web PKI serving it, and a
+  `did:webvh` log as strong as its proof suite (§7.2, spec-gap 198). Records and identities outside DSIP that 2.0
+  still reads (Number Attestation's STIR/SHAKEN certificates and PASSporTs, N§3.2) keep their own algorithms.
 
 ---
 
@@ -2169,8 +2259,8 @@ The Verified Broadcast Profile supports signed publication and subscription meta
 ```json
 {
   "dsip": {
-    "core": "1.0",
-    "min_core": "1.0",
+    "core": "2.0",
+    "min_core": "2.0",
     "profiles": ["verified-broadcast/1.0"],
     "extensions": [],
     "critical": []
@@ -2221,7 +2311,7 @@ Rules (v0.7):
 
 Broadcast signatures are tricky because CDNs often transcode media into adaptive bitrate variants. Signing the original raw media bytes will usually break after transcoding. DSIP defines integrity modes.
 
-**Core v1.0 defines two:**
+**Core 2.0 defines two:**
 
 ```
 metadata-only       Publisher signs stream identity, title, policy, and variant metadata.
@@ -2246,7 +2336,7 @@ A relay or transcoder does not overwrite the original publisher identity. It add
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["verified-broadcast/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["verified-broadcast/1.0"], "extensions": [], "critical": [] },
   "type": "provenance",
   "id": "01J5Y0QFPRV00AAAAAAAAAAAAC",
   "from": "did:web:cdn.example",
@@ -2362,7 +2452,7 @@ Early registries may be maintained by the project; a mature DSIP standard moves 
 A DSIP implementation claims conformance to specific pieces:
 
 ```
-DSIP Core 1.0
+DSIP Core 2.0 (draft)
 DSIP Interactive Media Profile 1.0
 DSIP Verified Broadcast Profile 1.0
 DSIP WebSocket Signaling Binding 1.0
@@ -2390,8 +2480,8 @@ A credible prototype should be small. (As of v0.8, Phases 1–4 exist in the `im
 
 ### 25.1 Phase 1: Core
 
-- DID generation for `did:key`; `did:web` resolver
-- Signed DSIP-JOSE envelopes (Ed25519), `kid`-to-DID verification
+- DID generation for `did:dsip`; `did:web` resolver
+- Signed DSIP-JOSE envelopes (`ML-DSA-65-Ed25519`, §10.2), `kid`-to-DID verification, `did:dsip` key records (§7.2)
 - Payload validation against the published JSON Schemas
 - Version negotiation
 - Full session message set: invite/progress/answer/reject/cancel/update/bye/error
@@ -2886,6 +2976,29 @@ or rejects.
   ending its binding; a client SHOULD treat 90 s of silence as loss (spec-gap 195). The text named the client's Ping
   alone, which a browser cannot send, and left the close a MAY that nothing depended on, so a device gone without
   closing stayed bound for ever. Within the MAY the text had: no message, schema or vector changes.
+
+### A.17 From 1.0 to 2.0 (draft): post-quantum
+
+2.0 replaces every public-key algorithm 1.0 used, while DSIP had no deployments (spec-gaps 197–202). The state
+machine, messages, reason registry and transport are 1.0's. It is not negotiable with 1.0 (§11.4).
+
+- Signatures: `ML-DSA-65-Ed25519` composite (draft-ietf-jose-pq-composite-sigs-06, RFC 10073) is the one `alg`;
+  `EdDSA` and `ES256` are rejected (§10.2, spec-gap 197).
+- Sealing: HPKE with X-Wing, HKDF-SHA256 and AES-256-GCM, `hpke-base-xwing-sha256-aes256gcm`, for sealed bodies,
+  sealed purposes, profile cards and sealed presence (§10.4, §19.4, P§12, spec-gap 199).
+- Identity: `did:dsip`, a SHA-256 commitment to a key record holding the signing and key agreement keys, replaces
+  `did:key`; key records travel in the protected header member `dsip_keys` (§7.2, spec-gap 197). Key agreement keys
+  are never derived from signing keys, so 1.0's derived X25519 key and its warning go (§7.3). DID documents carry
+  AKP JWKs (§7.2, spec-gap 198). `next_public_key_multibase` is base64url multibase (§7.5).
+- Sizes: the introduction caps become 24,576 and 36,864 bytes (§19.4, spec-gap 200). `MAX_MLS_BYTES` stays
+  24,576, the most the envelope cap leaves room for, and every MLS value over it goes by blob (M§5.1, M§6.4,
+  spec-gap 200).
+- Discovery: Pkarr hints on the Mainline DHT are withdrawn (§8.5; DHT Hints Profile §9, spec-gap 201).
+- Version: `dsip.core` and `dsip.min_core` are `2.0`; a 2.0 receiver rejects anything else (§11.4, spec-gap 202).
+- Threat model: §20.4 and the new §20.9.
+- The Messaging Profile becomes `messaging/2.0` (MLS suite, leaf keys, sealing, blobs); the drafts that sign or seal follow the
+  suite. Schemas and vectors are regenerated in a later step: the schemas' `$id` move to `…/schema/2.0/…`, and every
+  vector that holds a key, a signature, a DID or a sealed value changes.
 
 ---
 
