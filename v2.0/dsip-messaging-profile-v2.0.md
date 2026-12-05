@@ -1,6 +1,6 @@
-# DSIP Messaging Profile 1.0 — Unified Messaging, Mailboxes, and Voicemail
+# DSIP Messaging Profile 2.0 — Unified Messaging, Mailboxes, and Voicemail
 
-**Status:** Companion profile to DSIP 1.0 — normative 1.0. This document was written *before* the
+**Status:** Companion profile to DSIP 2.0 — draft 2.0, the post-quantum revision of Messaging Profile 1.0 (spec-gaps 199, 200, 203; Appendix M-B). What follows was normative 1.0. This document was written *before* the
 reference implementation and then corrected by it: the `messaging/` vector category (558 vectors)
 pins it, and the Python harness, the Rust reference implementation and an independent TypeScript
 implementation agree on every one; the reference implementation runs it over the wire on real MLS and HPKE
@@ -8,8 +8,8 @@ implementation agree on every one; the reference implementation runs it over the
 was resolved explicitly as a spec-gap (31–57, `impl/docs/spec-gaps.md`) whose disposition this text
 now states. Later findings revised it in place (Appendix M-B). Where the profile relies on the core, it relies on core v0.11 (delegation capabilities
 and revocation, §7.4; sealed introductions, §19.4; the `mailbox` reason category, §15).
-**Profile identifier:** `messaging/1.0`. **Conformance pieces:** `DSIP Messaging Profile 1.0`
-(clients) and `DSIP Mailbox 1.0` (mailbox and hub services) — M§18.
+**Profile identifier:** `messaging/2.0`. **Conformance pieces:** `DSIP Messaging Profile 2.0`
+(clients) and `DSIP Mailbox 2.0` (mailbox and hub services) — M§18.
 
 The key words MUST, MUST NOT, REQUIRED, SHOULD, SHOULD NOT, MAY are RFC 2119 / RFC 8174.
 Core sections are cited `§n`; this profile's own sections are cited `M§n`; the WebRTC Media
@@ -46,7 +46,7 @@ Principles:
 
 **Out of scope for 1.0** (M§19): SMS/MMS/RCS gateways, sealed-sender metadata protection, group
 administration roles, message edits and retractions, disappearing messages, multi-hub groups,
-chunked/streamed blobs, and any post-quantum ciphersuite beyond a reservation.
+and chunked/streamed blobs.
 
 ## M§2 Architecture
 
@@ -96,7 +96,7 @@ The profile is additive except for the following core items, each filed as a spe
 | # | core section | hook |
 |---|---|---|
 | 31 | §12.9, §13.3, §19.4 | The 300 s replay window rejects any held envelope delivered more than 300 s after signing — including v0.7 introductions (7-day validity). Independent of messaging; this profile avoids it by construction (M§5.1). |
-| 32 | §3.2, §6.1, §12.1, §24.4 | Name `messaging/1.0` and its message types; add the two conformance pieces. |
+| 32 | §3.2, §6.1, §12.1, §24.4 | Name `messaging/2.0` and its message types; add the two conformance pieces. |
 | 33 | §6.2, §20.7 | End-to-end encryption for asynchronous traffic: MLS for conversations, HPKE for sealed introductions; state non-repudiation. |
 | 34 | (new) | MLS requires an ordering authority for commits; this profile's choice is the per-group hub. |
 | 35 | (new) | New-device history versus forward secrecy: the archive key (SYNC mode, default). |
@@ -214,7 +214,7 @@ authoritative source:
     "bindings": ["ws/1.0"],
     "mailbox": "did:web:mbx.example.net",
     "priority": 0,
-    "profiles": ["messaging/1.0"],
+    "profiles": ["messaging/2.0"],
     "accepts": ["text", "audio", "video", "image", "file", "contact", "location"],
     "voicemail": { "max_duration_s": 180 }
   }
@@ -227,7 +227,7 @@ authoritative source:
   mailbox-enforced rule (the mailbox cannot see kinds).
 - `voicemail` present means the owner accepts voicemail (M§13); absent means it does not.
 - **Usable entries.** An entry is usable when it satisfies the service shape (`mailbox-service`
-  schema: `wss` URI, `bindings`, and the `mailbox` DID) **and** advertises `messaging/1.0` in
+  schema: `wss` URI, `bindings`, and the `mailbox` DID) **and** advertises `messaging/2.0` in
   `profiles`. Anything else is skipped: a mailbox that does not say it speaks the profile, or whose
   DID is missing, cannot be used.
 - **Multiple mailboxes.** An identity MAY list several `DSIPMailbox` entries with integer `priority`
@@ -238,7 +238,7 @@ authoritative source:
   MUST deposit archive items (M§12) to every listed mailbox, so each is a complete replica of
   history. Migrating providers is: add the new entry, let devices replicate archive into it,
   remove the old entry.
-- **`did:key` identities** have no document. They MAY advertise a mailbox in a DHT reachability
+- **`did:dsip` identities** have no document. They MAY advertise a mailbox in a DHT reachability
   hint (DHT Hints Profile) whose `endpoints[]` item carries `"service": "DSIPMailbox"` plus the
   fields above. Hint-sourced mailboxes are hints (§8.1 rule 6): a client MUST present them as
   such and MUST NOT replace the mailbox of an established conversation on a hint alone.
@@ -271,7 +271,7 @@ The mailbox's `hello` `capabilities` object carries a `mailbox` member:
 
 ```json
 "mailbox": {
-  "profiles": ["messaging/1.0"],
+  "profiles": ["messaging/2.0"],
   "modes": ["sync", "queue"],
   "hub": true,
   "ciphersuites": [1, 3],
@@ -324,7 +324,7 @@ nothing about its owner to a stranger.
 
 All messages below are DSIP-JOSE envelopes (§10.2) obeying §10.3 and the full envelope pipeline,
 including the 300 s replay window and ULID/`issued_at` consistency (§12.9, §20.6). Their `dsip`
-block lists `messaging/1.0` in `profiles`. `expires_at − issued_at` MUST NOT exceed 60 s for every
+block lists `messaging/2.0` in `profiles`. `expires_at − issued_at` MUST NOT exceed 60 s for every
 type in this section (they are delivery envelopes, not records).
 
 The profile separates **carriage** from **content**:
@@ -346,8 +346,21 @@ rides in the protected header `delegations` array (§7.4) whenever the receiver 
 ⌊length × 3 / 4⌋, so decoders that differ on non-canonical trailing bits cannot disagree about the
 limit (the alphabet itself is a schema check).
 Double base64url expansion (value inside payload) keeps every envelope carrying one such value,
-plus a header delegation, under the 65,536-byte `ws/1.0` cap (§13.2). Anything larger is a blob
-(M§8.4).
+plus a header delegation and the key records of a `did:dsip` subject and device (§7.2), under the
+65,536-byte `ws/1.0` cap (§13.2): 43,691 bytes of value and about 18,000 of keys and signatures. 2.0
+keeps the constant for that reason (spec-gap 200); it cannot grow without the transport cap. Anything
+larger is a blob (M§8.4).
+
+**MLS values by blob (2.0, spec-gap 200).** Post-quantum keys make MLS values large: a LeafNode is
+about 15 KB, a KeyPackage about 19 KB, and a commit with an UpdatePath grows by about 1.2 KB for each
+member it encrypts a path secret to. A `deposit` whose `mls`, `welcome` or `group_info` value would
+exceed `MAX_MLS_BYTES` carries in its place `mls_blob`, `welcome_blob` or `group_info_blob`:
+`{uri, sha256, size}`, unencrypted, as `ratchet_tree_blob` (M§6.4), uploaded by `blob-put` (M§5.6).
+The bytes are the MLS message itself, which MLS has already encrypted where it encrypts (a
+PrivateMessage, a Welcome); a PublicMessage commit is public to the hub either way. A receiver fetches
+the blob, refuses it unless its SHA-256 and size match (`mailbox.object-too-large` when `size`
+exceeds the blob limit), and then handles it exactly as the inline value. Exactly one of a value and
+its blob form is present; a value small enough to go inline MUST go inline.
 
 **Refusals** of profile messages that break these rules, in the order a receiver checks them:
 schema, then lifetime (over 60 s; over 10 s for `ephemeral`), then for a deposit the class
@@ -360,10 +373,10 @@ Places one item into a mailbox or submits it to a hub.
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "deposit",
   "id": "01M3250V00JYBWAX8APKJPP0PK",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:mbx.alice.example",
   "group": "MDFNMzI1MFRSM1dROFpLNU4yRDlYSEc2QkE",
   "class": "application",
@@ -443,11 +456,11 @@ It is the **accepted receipt** of M§10.1 and is the service's claim, not the re
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "accepted",
   "id": "01M3250VZ83Q0ERDRMH2PK6QCT",
   "from": "did:web:mbx.alice.example",
-  "to": "did:key:z6MkAlicePhone",
+  "to": "did:dsip:alicephone",
   "in_reply_to": "01M3250V00JYBWAX8APKJPP0PK",
   "group": "MDFNMzI1MFRSM1dROFpLNU4yRDlYSEc2QkE",
   "seq": 42,
@@ -469,10 +482,10 @@ An owner's device reads its mailbox with `sync`:
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "sync",
   "id": "01M34TVDM0MKWKEVZPQZ2VVQDX",
-  "from": "did:key:z6MkBobDesktop",
+  "from": "did:dsip:bobdesktop",
   "to": "did:web:mbx.bob.example",
   "since": "c:000000000000a41f",
   "ack_through": "c:000000000000a41f",
@@ -501,11 +514,11 @@ The mailbox answers with one or more `items`:
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "items",
   "id": "01M34TVEK8MP8DMJ3E4BTQDGCN",
   "from": "did:web:mbx.bob.example",
-  "to": "did:key:z6MkBobDesktop",
+  "to": "did:dsip:bobdesktop",
   "in_reply_to": "01M34TVDM0MKWKEVZPQZ2VVQDX",
   "items": [
     {
@@ -551,10 +564,10 @@ The mailbox is its owners' MLS KeyPackage directory.
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "key-packages",
   "id": "01M3250WYGNJK7F3T0CHH49HY0",
-  "from": "did:key:z6MkBobPhone",
+  "from": "did:dsip:bobphone",
   "to": "did:web:mbx.bob.example",
   "subject": "did:web:example.com:users:bob",
   "key_packages": ["<base64url KeyPackage>", "<base64url KeyPackage>"],
@@ -565,7 +578,9 @@ The mailbox is its owners' MLS KeyPackage directory.
 ```
 
 The mailbox MUST verify that each KeyPackage's leaf credential names the uploading device and
-satisfies M§6.2, and answers `accepted`. It keeps at most a bounded number per device
+satisfies M§6.2, and answers `accepted`. (2.0, spec-gap 200) A KeyPackage is about 19 KB, so a
+`key-packages` message carries **exactly one** KeyPackage, in `key_packages` or as `last_resort`, never
+both; a device uploads several by sending several messages. It keeps at most a bounded number per device
 (RECOMMENDED 100) and exactly one `last_resort` per device (the newest replaces the older). A
 `key-packages` message MUST carry at least one KeyPackage, and an upload from a device that is not a
 registered device of the owner is refused `policy.blocked`.
@@ -574,10 +589,10 @@ registered device of the owner is refused `policy.blocked`.
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "key-package-fetch",
   "id": "01M3250XXRDZ2NRTN8X0861MHF",
-  "from": "did:key:z6MkCarolPhone",
+  "from": "did:dsip:carolphone",
   "to": "did:web:mbx.bob.example",
   "target": "did:web:example.com:users:bob",
   "grant": "<compact grant envelope from Bob to Carol>",
@@ -589,7 +604,9 @@ registered device of the owner is refused `policy.blocked`.
 - Authorization is M§14.2. Unauthorized requests are refused `policy.first-contact-required`; a
   target the mailbox does not serve is refused `transport.unknown-recipient` (the §13.2 relay
   rule, deliberately the same as session traffic — M§15.5).
-- The response is `key-packages` with `in_reply_to` set, `subject` = target, and **one** KeyPackage
+- The response is one `key-packages` per served device (2.0, spec-gap 200), each with `in_reply_to`
+  set, `subject` = target, `remaining` (the number of responses still to come for this fetch, `0` on
+  the last) and that device's KeyPackage. The mailbox serves one KeyPackage
   per currently delegated messaging device of the target, each removed from the directory as it is
   served (single use). A device with none left contributes its `last_resort`, which is not removed.
   A device with neither is omitted; if no device can be served, the mailbox refuses
@@ -605,10 +622,10 @@ The only message type carried over HTTPS instead of `ws/1.0`. It authorizes one 
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "blob-put",
   "id": "01M3250ZW8M3FKBFNTBB326WY9",
-  "from": "did:key:z6MkAlicePhone",
+  "from": "did:dsip:alicephone",
   "to": "did:web:mbx.alice.example",
   "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
   "size": 482220,
@@ -645,10 +662,10 @@ An owner device configures its own mailbox:
 
 ```json
 {
-  "dsip": { "core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": [] },
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
   "type": "mailbox-config",
   "id": "01M32514RGC6EF1RE73ZBM8ZWB",
-  "from": "did:key:z6MkBobPhone",
+  "from": "did:dsip:bobphone",
   "to": "did:web:mbx.bob.example",
   "subject": "did:web:example.com:users:bob",
   "mode": "sync",
@@ -695,17 +712,24 @@ An owner device configures its own mailbox:
 
 ### M§6.1 Ciphersuites
 
-- `MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519` (0x0001, RFC 9420's mandatory-to-implement suite)
-  MUST be implemented.
-- `MLS_128_DHKEMX25519_CHACHA20POLY1305_SHA256_Ed25519` (0x0003) SHOULD be implemented.
-- All suites use Ed25519 signatures, matching the core crypto floor (§10.2). A device whose only
-  DSIP key is ES256 cannot hold a messaging leaf in 1.0 (M§6.2).
-- A hybrid post-quantum suite (an IETF-assigned X25519 + ML-KEM suite) is **reserved**. Groups
-  SHOULD move to it by commit once it is assigned and implemented; this is registry work, not a
-  protocol change.
+(2.0, spec-gap 203)
 
-A group's suite is fixed at creation. Creators pick the most preferred suite supported by every
-initial KeyPackage.
+- `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` MUST be implemented, and is the only
+  suite: X-Wing (ML-KEM-768 with X25519) as the HPKE KEM, ChaCha20-Poly1305, SHA-384 and ML-DSA-44
+  signatures, as draft-ietf-mls-pq-ciphersuites defines it (listed as TBD9 in -05). Until IANA
+  assigns its value, DSIP uses the private-use codepoint `0xF0D9`. A group's suite is fixed at
+  creation, so a group created under `0xF0D9` keeps it; groups created after the assignment use the
+  assigned value, and a client implements both.
+- RFC 9420's `0x0001` and `0x0003` are not 2.0 suites: their X25519 KEM leaves recorded group
+  traffic open to a quantum adversary, which is what a messaging archive is most exposed to.
+- Why this suite. Its KEM is the same hybrid the core seals with (§10.4), so confidentiality holds
+  unless X25519 and ML-KEM-768 both fall. Its signatures are ML-DSA-44 alone: the MLS drafts define
+  no composite signature, so inside a group the Ed25519 half of the core's composite (§10.2) is not
+  there. The leaf key is bound to the device by a composite signature (M§6.2), so what that costs is
+  this: an attacker who breaks ML-DSA-44 itself could forge a member's messages within a group it is
+  in. It could not join a group, impersonate a device to DSIP, or read anything.
+
+A group's suite is fixed at creation.
 
 ### M§6.2 Credentials: the DSIP authentication service
 
@@ -715,15 +739,30 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
 - The leaf credential is a `basic` credential whose `identity` is the UTF-8 **device DID**.
 - The LeafNode carries exactly one extension `dsip_delegation` (type `0xF0D1`, private use until
   registered; M§17) whose data is the compact DeviceDelegation envelope (§7.4) for that device: the
-  ASCII bytes `protected.payload.signature`. Its `capabilities` MUST include `dsip.messaging`
-  (spec-gap 39). Leaf capabilities list both DSIP extension types and the basic credential, and every
+  ASCII bytes `protected.payload.signature`. Its protected header carries the key record of a
+  `did:dsip` subject in `dsip_keys` (§7.2).
+- (2.0, spec-gap 203) The LeafNode carries exactly one extension `dsip_leaf_key` (type `0xF0D3`,
+  private use until registered) whose data is a compact envelope signed by the device key (§10.2),
+  with the device's key record in `dsip_keys` when the device is a `did:dsip`. Its payload binds the
+  leaf's signature key to the device:
+
+  ```json
+  { "type": "LeafKeyBinding", "device": "did:dsip:bobphone",
+    "key": "<unpadded base64url of the 1,312-byte ML-DSA-44 public key>",
+    "issued_at": 1790000000, "expires_at": 1790604800 }
+  ``` Its `capabilities` MUST include `dsip.messaging`
+  (spec-gap 39). Leaf capabilities list the three DSIP extension types and the basic credential, and every
   group's `RequiredCapabilities` requires them, so a client that cannot carry them cannot join.
 - Authentication checks, in order: credential type `basic`; identity is a UTF-8 DID; exactly one
   `dsip_delegation`; the delegation is a valid compact envelope naming this device and signed by its
-  subject; it carries `dsip.messaging`; it is live; the leaf signature key is the device's key.
-- The leaf `signature_key` MUST be the device's Ed25519 public key — the key the device DID
-  resolves to, or the key the delegation names. One device key thus signs both DSIP envelopes and
-  MLS leaf operations; MLS's labelled signatures (`SignWithLabel`) provide the domain separation.
+  subject; it carries `dsip.messaging`; it is live; exactly one `dsip_leaf_key`; it is a valid
+  compact envelope signed by a key of this device, its `device` is this device, it is live and
+  expires no later than the delegation; its `key` is the leaf's `signature_key`.
+- The leaf `signature_key` is the device's **MLS signature key**: an ML-DSA-44 key the device makes
+  for messaging and uses for nothing else (2.0, spec-gap 203). It is not the device's DSIP key: that
+  key is the `ML-DSA-65-Ed25519` composite (§10.2), which no MLS suite signs with, and a component of
+  a composite key MUST NOT be used on its own. The `dsip_leaf_key` binding is what makes the leaf key
+  the device's. A device that renews its delegation renews its binding in the same Update.
 - **Validation.** Every member, and the hub, MUST validate a credential when it enters the group
   (Add, external commit, Update with a new LeafNode) and MUST treat content from a leaf whose
   delegation no longer verifies (expired, subject key rotated with reason `compromised` or `lost`,
@@ -760,7 +799,9 @@ registered), UTF-8 JSON:
 - Application messages MUST be sent as **PrivateMessage**.
 - Welcomes MUST NOT inline the `ratchet_tree` extension when that would exceed `MAX_MLS_BYTES`; the
   committer then uploads the serialized tree as a blob and names it in `ratchet_tree_blob`
-  (`{uri, sha256, size}`, unencrypted: the tree is public group state).
+  (`{uri, sha256, size}`, unencrypted: the tree is public group state). In 2.0 a tree of two leaves
+  already exceeds it, so a Welcome's tree is a blob in practice; a Welcome or GroupInfo that itself
+  exceeds it is a blob too (M§5.1).
 
 ### M§6.5 Ordering: the hub (spec-gap 34)
 
@@ -971,18 +1012,16 @@ commits; the later one loses its conflict and is not re-proposed, since it is no
 
 ### M§6.9 HPKE: sealed introductions
 
-HPKE is used for exactly one thing in 1.0: sealing the free-text part of a first-contact
-`introduction` to the recipient (M§14.1). Suite: DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 /
-AES-128-GCM, mode `base` — the same primitives as MLS suite 0x0001, so no new code path. The
-recipient key is the X25519 `keyAgreement` key in the recipient identity's DID document; for
-`did:key` it is the X25519 key derived from the Ed25519 key as the `did:key` method defines.
-(spec-gap 55) A `did:web` identity's messaging devices must hold the private half to open sealed
-introductions; how they receive it is deployment-defined, like the controller key itself. Deriving
-it from the identity's Ed25519 key the way `did:key` does is one arrangement (the reference
-implementation's); an identity MAY instead publish an independent X25519 key and provision it to
-its devices. A `did:key` identity, which has no document to publish one in, signs a key agreement
-delegation naming it (core §7.3, spec-gap 179), and the recipient key is then that key; the derived key's
-private half is the identity's signing scalar, so a device holding it holds the identity key in effect.
+This profile uses HPKE outside MLS for sealing the free-text part of a first-contact
+`introduction` to the recipient (M§14.1). Suite: the core's one sealing suite,
+`hpke-base-xwing-sha256-aes256gcm` (§10.4; 2.0, spec-gap 199): X-Wing / HKDF-SHA256 / AES-256-GCM,
+mode `base`. Its KEM is the X-Wing of the MLS suite (M§6.1). The recipient key is the recipient
+identity's X-Wing key agreement key (§7.3): its DID document's `keyAgreement` method; else its
+current key agreement delegation (spec-gap 179); else, for a `did:dsip`, the `#ka` key of its key
+record. (spec-gap 55) The identity's messaging devices must hold the private half to open sealed
+introductions; how they receive it is deployment-defined, like the controller key itself. In 2.0 no
+key agreement key is derived from a signing key, so holding it never amounts to holding the identity
+key.
 
 ### M§6.10 Non-repudiation (stated)
 
@@ -1542,7 +1581,7 @@ changes rendering, it builds an **archive record**:
 
 ```json
 { "object": "archive-record", "conversation": "…", "group": "MDFNMzI1MFRSM1dROFpLNU4yRDlYSEc2QkE", "seq": 42,
-  "sender": "did:web:example.com:users:alice", "sender_device": "did:key:z6MkAlicePhone",
+  "sender": "did:web:example.com:users:alice", "sender_device": "did:dsip:alicephone",
   "received_at": 1790000002, "payload": { "object": "content", "…": "…" } }
 ```
 
@@ -1697,8 +1736,8 @@ and content into one conversation timeline by peer identity.
 
 A stranger who wants to message reuses §19.4 unchanged in structure:
 
-- The stranger sends an `introduction`. It remains ≤ 4,096 bytes (16,384 when it carries a profile card,
-  §19.4 `profile-card/1.0`, spec-gap 186), rate-limited, never ringing, and shown on the requests surface.
+- The stranger sends an `introduction`. It remains ≤ 24,576 bytes (36,864 when it carries a profile card,
+  §19.4 `profile-card/1.0`, spec-gaps 186, 200), rate-limited, never ringing, and shown on the requests surface.
 - The recipient answers with a `grant` whose `scope` includes **`dsip.message`** (new
   `dsip-grant-scope` value), or rejects, or stays silent.
 
@@ -1706,7 +1745,7 @@ A stranger who wants to message reuses §19.4 unchanged in structure:
 `sealed`:
 
 ```json
-"sealed": { "alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "<base64url>", "ct": "<base64url>" }
+"sealed": { "alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "<base64url, 1,120 bytes>", "ct": "<base64url>" }
 ```
 
 - The plaintext is `{"purpose": "…"}`. `purpose` is still ≤ 280 characters. To a recipient that supports
@@ -1723,7 +1762,7 @@ A stranger who wants to message reuses §19.4 unchanged in structure:
 introduction to it is deposited at the recipient's mailbox as `class: introduction` with the signed
 envelope in `envelope` and the recipient in `recipient`, and the answering `grant` is deposited the
 same way at the requester's mailbox. The mailbox applies §19.4's relay rules: it verifies the envelope
-when deposited (signature, delegation, the 4,096-byte cap, or 16,384 bytes for an introduction that carries `sealed`
+when deposited (signature, delegation, the 24,576-byte cap, or 36,864 bytes for an introduction that carries `sealed`
 and lists `profile-card/1.0` when the mailbox's `hello` advertises `introduction_max_bytes`, §19.4; validity), rate-limits per sender identity
 and per recipient inbox (`policy.rate-limited` with `retry_after`), accepts an introduction for an
 identity it does not serve — or beyond its bounded inbox — exactly as it accepts a held one and then
@@ -1844,7 +1883,7 @@ whether a target exists sends an introduction first.
 
 ### M§15.6 Downgrade
 
-`messaging/1.0` appears in the signed `dsip` block, and the group's ciphersuite is fixed in the
+`messaging/2.0` appears in the signed `dsip` block, and the group's ciphersuite is fixed in the
 GroupContext. A hub or mailbox cannot strip encryption, because there is no plaintext carriage to
 downgrade to. A client MUST NOT render any content that did not arrive as an authenticated MLS
 application message or an archive record under a known `akid`.
@@ -1877,7 +1916,7 @@ Existing tokens used unchanged: `policy.first-contact-required`, `policy.blocked
 
 ## M§17 Registry entries requested
 
-- `dsip-profile`: `messaging/1.0`.
+- `dsip-profile`: `messaging/2.0`.
 - Message types (profile, not the §12.1 session set): `deposit`, `accepted`, `sync`, `items`,
   `key-packages`, `key-package-fetch`, `blob-put`, `mailbox-config`.
 - `dsip-grant-scope`: `dsip.message`.
@@ -1896,22 +1935,25 @@ Existing tokens used unchanged: `policy.first-contact-required`, `policy.blocked
   - `dsip-mailbox-mode`: `sync`, `queue`
   - `dsip-conversation-kind`: `personal`, `direct`, `group`
 - MLS (IANA "MLS Extension Types"): `dsip_delegation` (LeafNode), `dsip_conversation`
-  (GroupContext). Until registered they use the private-use codepoints `0xF0D1` and `0xF0D2`.
+  (GroupContext), `dsip_leaf_key` (LeafNode). Until registered they use the private-use codepoints
+  `0xF0D1`, `0xF0D2` and `0xF0D3`.
+- MLS ciphersuite: none requested; DSIP uses the suite draft-ietf-mls-pq-ciphersuites registers,
+  at `0xF0D9` until it is assigned (M§6.1).
 
 Registry-governed values are shape-validated in schemas and membership-checked with the fallbacks
 stated above; none is a closed enum (CLAUDE.md engineering rule).
 
 ## M§18 Conformance
 
-**DSIP Messaging Profile 1.0 (client).** A conformant client MUST:
+**DSIP Messaging Profile 2.0 (client).** A conformant client MUST:
 
-- implement M§5 client messages, M§6 (suite 0x0001, credentials, wire forms, commit discipline,
+- implement M§5 client messages, M§6 (the M§6.1 suite, credentials and leaf key bindings, wire forms, blob carriage, commit discipline,
   external-join rules), and M§7
 - implement M§8 content with the MUST-supported kinds and media types, M§9, and M§10 including the
   privacy rules
 - implement M§11 and M§12 (both modes), and M§14 with sealed-introduction receipt
 
-**DSIP Mailbox 1.0 (service).** A conformant mailbox MUST:
+**DSIP Mailbox 2.0 (service).** A conformant mailbox MUST:
 
 - implement M§4, M§5 service messages, and the hub rules of M§6.5–M§6.8
 - implement M§7.4, the M§8.4 blob endpoint, M§9.3 idempotence, the M§11.2 non-storage rule, the
@@ -1978,7 +2020,6 @@ MLS itself is tested with the IETF MLS interoperability test vectors, not re-spe
 - **`edit` and `retract`** purposes (reserved), and disappearing messages.
 - **Multi-hub or leaderless ordering.** Rejected for 1.0: MLS forks cannot be merged (spec-gap 34).
 - **Chunked and streamed blobs** for large video.
-- **Hybrid post-quantum ciphersuite** (reserved, M§6.1).
 - **Carriage over `quic/1.0`** (§13.4) when that binding lands. Nothing here is WebSocket-specific
   except the size arithmetic of `MAX_MLS_BYTES`.
 
@@ -2123,3 +2164,11 @@ Within 1.0:
 | 184 | M§13.2 | a voicemail is `video` only when the attempt offered video and the callee's entry `accepts` `video`; else `audio`; `voicemail-offer` `kind` |
 | 193 | M§8.1, M§8.6 | the object `profile-card`: a changed card goes in the direct conversation, taken only from an identity whose live grant the receiver holds, kept as that grant's card; state, never a timeline entry |
 | 185 | M§4.1, M§4.3, M§5.7, M§14.3, M§16 | a mailbox MAY enrol only by an operator's admission code, in `mailbox-config` `admission`, sent only where `hello` says `enrolment: "admission"`; refusals `mailbox.admission-required`, `mailbox.admission-refused`; `enrolment-trace` `admission` |
+
+From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
+
+| spec-gap | where | what |
+|---|---|---|
+| 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0xF0D9` until assigned); the leaf signature key is a messaging-only ML-DSA-44 key bound to the device by `dsip_leaf_key` (`0xF0D3`), signed with the device's composite key |
+| 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 200 | M§5.1, M§5.5, M§6.4, M§14.1 | `MAX_MLS_BYTES` stays 24,576; larger MLS values go as `mls_blob`, `welcome_blob`, `group_info_blob`; one KeyPackage per `key-packages`, a fetch answered per device with `remaining`; introduction caps 24,576 / 36,864 |
