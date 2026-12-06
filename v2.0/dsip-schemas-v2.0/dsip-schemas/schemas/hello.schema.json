@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/hello.schema.json",
+  "$id": "https://dsip.org/schema/2.0/hello.schema.json",
   "title": "DSIP hello payload",
   "description": "Transport connection binding (spec 13B.2.4). Client form: bindings required. Relay form: in_reply_to + capabilities required (mutually entailed).",
   "type": "object",
@@ -41,8 +41,8 @@
       "type": "object",
       "properties": {
         "max_envelope_bytes": {
-          "const": 65536,
-          "description": "Fixed binding constant of ws/1.0."
+          "const": 262144,
+          "description": "Fixed binding constant of ws/2.0 (spec 13.2; 2.0, spec-gap 200)."
         },
         "store_and_forward": {
           "type": "boolean"
@@ -73,8 +73,8 @@
         },
         "introduction_max_bytes": {
           "type": "integer",
-          "minimum": 4096,
-          "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; 1.x, spec-gap 186). Absent means 4,096."
+          "minimum": 24576,
+          "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 24,576."
         }
       },
       "required": [

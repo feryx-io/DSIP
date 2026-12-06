@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/binding/webrtc/info-data.schema.json",
+  "$id": "https://dsip.org/schema/2.0/binding/webrtc/info-data.schema.json",
   "title": "transport:webrtc info.data",
   "description": "WebRTC Media Binding 1.0, Appendix A: trickle ICE candidates carried in signed info envelopes. sdp_mid is required (BUNDLE still needs the mid to disambiguate); end_of_candidates is sent true exactly once per local description.",
   "type": "object",

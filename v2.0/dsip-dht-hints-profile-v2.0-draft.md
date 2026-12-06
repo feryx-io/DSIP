@@ -83,6 +83,7 @@ most 32,768 bytes:
 ```
 
 - `subject`: the DID whose hints name this bundle.
+- `subject` and `keys` are always present; `keys` is empty when no `did:dsip` is involved.
 - `keys`: at most 2 key records (core §7.2), unpadded base64url: the subject's when it is a `did:dsip`, and the
   signing device's when a `did:dsip` device signs the hints. A record that is neither is not allowed.
 - `delegation` (when a device signs the hints): the DeviceDelegation from the subject to that device (core §7.4),
@@ -91,6 +92,8 @@ most 32,768 bytes:
   Publishers whose identity has one SHOULD carry it, so that senders find the key they seal to where they find
   the subject's devices.
 - A receiver ignores members it does not know.
+
+Schema: `credential-bundle.schema.json` in the spec schema set.
 
 **A bundle is its bytes.** It is named by SHA-256 of the bytes its publisher made, and it is stored, forwarded and
 returned as those bytes, never parsed and written again. It is not signed as a whole and needs no signature: a key

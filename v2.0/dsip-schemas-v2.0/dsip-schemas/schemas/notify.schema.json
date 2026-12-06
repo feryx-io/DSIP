@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/notify.schema.json",
+  "$id": "https://dsip.org/schema/2.0/notify.schema.json",
   "title": "DSIP notify payload",
   "description": "Subscription update (spec 9.3). First notify carries current state; state=terminated is final and SHOULD carry reason. seq orders notifies within a subscription.",
   "type": "object",

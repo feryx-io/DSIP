@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/binding/dtmf/info-data.schema.json",
+  "$id": "https://dsip.org/schema/2.0/binding/dtmf/info-data.schema.json",
   "title": "media:dtmf info.data",
   "description": "DTMF digits within an established session (spec 12.12, spec-gap 70). digits are RFC 4733 events 0-9, *, #, A-D, in the order pressed; duration_ms applies to each digit in this message. Like any info it changes nothing about the negotiated session.",
   "type": "object",

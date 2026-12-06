@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/grant-revocation.schema.json",
+  "$id": "https://dsip.org/schema/2.0/grant-revocation.schema.json",
   "title": "DSIP grant-revocation payload",
   "description": "Withdraws a grant before its valid_until (spec 19.4; v0.17, spec-gap 147). Signed by a device of the granting identity and sent to its authority, which keeps it until valid_until; it ends the presence subscriptions the grant admitted (P7) and admits nothing further. Not answered.",
   "type": "object",

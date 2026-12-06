@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/progress.schema.json",
+  "$id": "https://dsip.org/schema/2.0/progress.schema.json",
   "title": "DSIP progress payload",
   "description": "Pre-answer handling status. queued REQUIRES queue_timeout (spec 13A.6.1). Commits no media.",
   "type": "object",

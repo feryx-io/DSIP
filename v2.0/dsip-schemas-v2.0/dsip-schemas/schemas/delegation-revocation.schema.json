@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/delegation-revocation.schema.json",
+  "$id": "https://dsip.org/schema/2.0/delegation-revocation.schema.json",
   "title": "DSIP delegation-revocation payload",
   "description": "Delegation revocation record (spec 7.4, v0.8): revokes every delegation of one device for the subject issued at or before revoked_at. Signed directly by a verification key of the subject; from equals subject (semantic check). Verifiers find it in the subject's DID document (dsipDelegationRevocations) or in any store they hold; it can only remove authority.",
   "type": "object",

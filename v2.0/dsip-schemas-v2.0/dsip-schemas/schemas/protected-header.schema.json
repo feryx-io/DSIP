@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsip.org/schema/2.0/protected-header.schema.json",
+  "title": "DSIP-JOSE protected header",
+  "description": "The decoded protected header of an envelope (spec 10.2): alg and kid, and optionally delegations (7.4) and dsip_keys (7.2; 2.0, spec-gap 197). Whether alg is the 2.0 algorithm and whether kid resolves are semantic checks. Other members are not read.",
+  "type": "object",
+  "properties": {
+    "alg": {
+      "type": "string",
+      "minLength": 1,
+      "description": "ML-DSA-65-Ed25519 in 2.0."
+    },
+    "kid": {
+      "type": "string",
+      "minLength": 1,
+      "description": "DID URL of the verification method that signed."
+    },
+    "delegations": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "protected": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "payload": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "signature": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "protected",
+          "payload",
+          "signature"
+        ],
+        "additionalProperties": false
+      },
+      "description": "Delegations presented with the envelope, as envelope objects (7.4)."
+    },
+    "dsip_keys": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9_-]+$",
+        "description": "A did:dsip key record (spec 7.2), unpadded base64url; 4,311 characters for a 2.0 record. It is accepted for a DID when SHA-256 of its bytes is the hash that DID encodes, which is a semantic check."
+      },
+      "description": "Key records of the did:dsip identifiers this envelope's verification needs (7.2). More than 4 is a schema failure; a record no verification needs is ignored."
+    }
+  },
+  "required": [
+    "alg",
+    "kid"
+  ],
+  "additionalProperties": true
+}

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/key-rotation.schema.json",
+  "$id": "https://dsip.org/schema/2.0/key-rotation.schema.json",
   "title": "DSIP key-rotation payload",
   "description": "Key rotation record (spec 7.5): the artifact an identity publishes when a verification key changes. Signed by the key being retired, or by a recovery key of the subject when that key is lost (recovery: true). The DID document stays authoritative for verification (spec 8.1); this record is what transparency logs (7.7) keep and clients show as trust metadata.",
   "type": "object",
@@ -38,8 +38,8 @@
     },
     "next_public_key_multibase": {
       "type": "string",
-      "pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
-      "description": "Public key of next, so the record is self-contained for logs and caches."
+      "pattern": "^u[A-Za-z0-9_-]{2645}[AQgw]$",
+      "description": "Public key of next, so the record is self-contained for logs and caches: multibase base64url, u and the unpadded base64url of the 1,984-byte ML-DSA-65-Ed25519 public key (2.0, spec-gap 197)."
     },
     "reason": {
       "type": "string",

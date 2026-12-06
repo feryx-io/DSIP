@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """
-DSIP Messaging Profile 1.0 JSON Schema generator (draft 2020-12).
+DSIP Messaging Profile 2.0 JSON Schema generator (draft 2020-12).
 
-Profile schema set for `v1.0/dsip-messaging-profile-v1.0.md` (cited M§n):
+Profile schema set for `v2.0/dsip-messaging-profile-v2.0.md` (cited M§n). 2.0 (spec-gap 200): the `$id` base and
+the titles name `messaging/2.0`, and a `key-packages` fetch response may carry `remaining` (M§5.5). Otherwise as 1.0:
 the eight profile message payloads (M§5) and the content objects carried inside MLS
 application messages (M§8, M§10, M§11, M§12, M§13), plus the `dsip_conversation`
 GroupContext extension (M§6.3).
@@ -23,7 +24,7 @@ import sys
 from pathlib import Path
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
-NS = "https://dsip.org/schema/messaging/1.0/"  # placeholder; final $id base pends registry governance (core §24)
+NS = "https://dsip.org/schema/messaging/2.0/"  # placeholder; final $id base pends registry governance (core §24)
 
 DEFS = {
     "ulid": {"type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
@@ -86,7 +87,7 @@ def envelope_payload(msg_type, props, required, description):
     }
     base_props.update(props)
     return {
-        "title": f"DSIP messaging/1.0 {msg_type} payload",
+        "title": f"DSIP messaging/2.0 {msg_type} payload",
         "description": description,
         "type": "object",
         "properties": base_props,
@@ -99,7 +100,7 @@ def content_object(obj, props, required, description, additional=False):
     base_props = {"object": {"const": obj}}
     base_props.update(props)
     return {
-        "title": f"DSIP messaging/1.0 {obj} object",
+        "title": f"DSIP messaging/2.0 {obj} object",
         "description": description,
         "type": "object",
         "properties": base_props,
@@ -206,6 +207,9 @@ MESSAGES = {
         "subject": {"$ref": "#/$defs/did"},
         "key_packages": {"type": "array", "items": {"$ref": "#/$defs/b64url"}},
         "last_resort": {"$ref": "#/$defs/b64url"},
+        "remaining": {"type": "integer", "minimum": 0,
+                      "description": "On a fetch response answered in parts: the number of responses still to come for "
+                                     "this fetch, 0 on the last (M§5.5; 2.0, spec-gap 200). Never on an upload."},
     }, ["subject"], "KeyPackage upload by an owner device, or fetch response from a mailbox (M§5.5)."),
     "key-package-fetch": envelope_payload("key-package-fetch", {
         "target": {"$ref": "#/$defs/did"},
@@ -375,7 +379,7 @@ OBJECTS = {
     }, ["conversation", "group", "seq", "sender", "sender_device", "received_at", "payload"],
         "Plaintext of an archive item before archive-key encryption (M§12.2)."),
     "mailbox-service": {
-        "title": "DSIP messaging/1.0 DSIPMailbox serviceEndpoint",
+        "title": "DSIP messaging/2.0 DSIPMailbox serviceEndpoint",
         "description": "The serviceEndpoint object of a DSIPMailbox DID service entry, or the equivalent DHT hint endpoint (M§4.2).",
         "type": "object",
         "properties": {
@@ -400,7 +404,7 @@ OBJECTS = {
         "additionalProperties": False,
     },
     "dsip-conversation": {
-        "title": "DSIP messaging/1.0 dsip_conversation GroupContext extension",
+        "title": "DSIP messaging/2.0 dsip_conversation GroupContext extension",
         "description": "UTF-8 JSON extension data naming the conversation and its hub (M§6.3).",
         "type": "object",
         "properties": {

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/messaging/1.0/call-event.schema.json",
-  "title": "DSIP messaging/1.0 call-event object",
+  "$id": "https://dsip.org/schema/messaging/2.0/call-event.schema.json",
+  "title": "DSIP messaging/2.0 call-event object",
   "description": "Call history synchronized across own devices (M\u00a713.3).",
   "type": "object",
   "properties": {

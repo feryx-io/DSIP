@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/alias-monitor.schema.json",
+  "$id": "https://dsip.org/schema/2.0/alias-monitor.schema.json",
   "title": "DSIP alias-monitor payload",
   "description": "Authorizes an alias owner's KEYTRANS monitor request at the alias provider's log endpoint (Alias Transparency Profile T\u00a78, v0.14); carried over HTTPS as Authorization: DSIP beside the raw request. `to` is the provider; `from` must be an identity that is or was the alias's value.",
   "type": "object",

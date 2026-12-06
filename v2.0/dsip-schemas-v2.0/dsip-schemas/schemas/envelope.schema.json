@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/envelope.schema.json",
+  "$id": "https://dsip.org/schema/2.0/envelope.schema.json",
   "title": "DSIP-JOSE signed envelope",
   "description": "JWS envelope (spec 11.2). The payload member is the base64url-encoded DSIP JSON payload validated by the per-message schemas.",
   "type": "object",

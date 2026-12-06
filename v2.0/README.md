@@ -20,13 +20,13 @@ what 2.0 changes, with spec-gaps 197–205. `../v1.0/` stays as it is: 1.0 is fi
 | document | what | status |
 |---|---|---|
 | `dsip_v_2_0_decentralized_session_initiation_protocol.md` | DSIP Core 2.0 | draft (1.0 text + A.17) |
-| `dsip-schemas-v2.0/` | Core JSON Schema set | **not yet regenerated**: still 1.0's (see below) |
+| `dsip-schemas-v2.0/` | Core JSON Schema set | regenerated for 2.0 (see below) |
 | `dsip-messaging-profile-v2.0.md` | Messaging Profile 2.0 and Mailbox 2.0 (`messaging/2.0`) | draft 2.0 (Appendix M-B) |
-| `dsip-messaging-schemas-draft/` | Messaging Profile schema set | **not yet regenerated** |
+| `dsip-messaging-schemas-draft/` | Messaging Profile schema set | regenerated for 2.0 |
 | `dsip-dht-hints-profile-v2.0-draft.md` | DHT Reachability Hints Profile | draft; thin hints and the credential bundle (§2.1, spec-gap 205), `/dsip/hints/2.0`, Pkarr withdrawn (§9) |
 | `dsip-presence-profile-v2.0-draft.md` | Presence Profile, cited `P§n` | draft; sealed-record secret is the X-Wing seed (P§12.1) |
 | `dsip-wake-profile-v2.0-draft.md` | Wake Profile, cited `W§n` | draft; wake key is a `did:dsip`, `seal_key` is X-Wing |
-| `dsip-wake-schemas-draft/` | Wake Profile schema set | **not yet regenerated** |
+| `dsip-wake-schemas-draft/` | Wake Profile schema set | regenerated for 2.0 |
 | `dsip-number-attestation-profile-v2.0-draft.md` | Number Attestation Profile, cited `N§n` | draft; STIR/SHAKEN stays ES256, `did:dsip` back-reference open (spec-gap 204) |
 | `dsip-alias-transparency-profile-v2.0-draft.md` | Alias Transparency Profile, cited `T§n` | draft; KT suite stays Ed25519 until KEYTRANS has a PQ suite (spec-gap 204) |
 | `dsip-recording-profile-v2.0-draft.md` | Recording Profile, cited `C§n` | draft; examples only |
@@ -35,13 +35,17 @@ what 2.0 changes, with spec-gaps 197–205. `../v1.0/` stays as it is: 1.0 is fi
 | `dsip-gateway-profile-v2.0.md` | Gateway Profile 1.0 | normative, unchanged |
 | `dsip-device-events-profile-v2.0.md` | Device Events Profile 1.0 | normative, unchanged |
 
-**Not done yet.** This snapshot is spec text only. Per the engineering rules, the next steps are, in order:
+**Schemas: done.** The three generators in `v2.0/` are at 2.0 and their schemas are regenerated: `$id`
+`…/schema/2.0/…` and `…/schema/messaging/2.0/…`; `max_envelope_bytes` 262144; the hint's `credentials` in place of
+`key_agreement`, and `credential-bundle`; `KeyAgreementDelegation.key` and `next_public_key_multibase` as base64url;
+the new `device-delegation` (with `mls_key`) and `protected-header` (with `dsip_keys`); `hint-schedule` `credentials`,
+an X-Wing `seal_key` and a `did:dsip` wake key; `key-packages` `remaining`. `dsip.core` `2.0` is a semantic check,
+not a schema one (§11.4). Nothing reads the two new schemas yet: where they sit in the verdict pipeline is settled
+with the vectors.
 
-1. The schema generators in `v2.0/` (`$id` `…/schema/2.0/…`; `dsip.core` `2.0`; `dsip_keys` in the protected header;
-   `KeyAgreementDelegation.key` as base64url; `DeviceDelegation.mls_key`; `ws/2.0` and `max_envelope_bytes`;
-   the hint's `credentials` in place of `key_agreement`, and a schema for the credential bundle; `hint-schedule`
-   `credentials`; `key-packages` `remaining`), then regenerate.
-2. The vectors: every vector that holds a key, a signature, a DID or a sealed value changes, and `alg-unsupported`,
+**Not done yet.** Per the engineering rules, the next steps are, in order:
+
+1. The vectors: every vector that holds a key, a signature, a DID or a sealed value changes, and `alg-unsupported`,
    `kid-unresolvable`, `sealed-alg-unsupported` and the `pkarr` kind change meaning or go
    (`impl/vectors/README.md`).
-3. `impl-ts`, then dsip-rs, until all three agree; then tag `poc-v2.0`.
+2. `impl-ts`, then dsip-rs, until all three agree; then tag `poc-v2.0`.

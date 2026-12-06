@@ -39,6 +39,14 @@ jobs:
           python3 v1.0/dsip-wake-schemas-draft/generate_schemas.py v1.0/dsip-wake-schemas-draft/schemas
           git diff --exit-code -- v1.0/dsip-wake-schemas-draft/schemas
           test -z "$(git status --porcelain -- v1.0/dsip-wake-schemas-draft/schemas)"
+      - name: regenerate the 2.0 draft's schemas and diff
+        run: |
+          python3 v2.0/dsip-schemas-v2.0/dsip-schemas/generate_schemas.py v2.0/dsip-schemas-v2.0/dsip-schemas/schemas
+          python3 v2.0/dsip-messaging-schemas-draft/generate_schemas.py v2.0/dsip-messaging-schemas-draft/schemas
+          python3 v2.0/dsip-wake-schemas-draft/generate_schemas.py v2.0/dsip-wake-schemas-draft/schemas
+          git diff --exit-code -- v2.0
+          test -z "$(git status --porcelain -- v2.0)"
+      - run: python3 v2.0/dsip-schemas-v2.0/dsip-schemas/validate_samples.py
 
   vectors:
     name: vectors regenerate cleanly + Python harness

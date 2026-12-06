@@ -10,7 +10,7 @@ SCHEMA_DIR = Path(__file__).parent / "schemas"
 def load(name):
     return json.loads((SCHEMA_DIR / f"{name}.schema.json").read_text())
 
-V = "1.0"
+V = "2.0"
 DSIP = {"core": V, "min_core": V, "profiles": ["interactive-media/1.0"], "extensions": [], "critical": []}
 U = {  # real ULIDs (26-char Crockford base32)
     "inv":  "01J5Y0Q6K8ZJ4M2N7P9R3S5T7V",
@@ -21,8 +21,10 @@ U = {  # real ULIDs (26-char Crockford base32)
     "hel":  "01J5Y0QBD8EF9GH0JK1MN2PQ3R",
     "rhel": "01J5Y0QCS4TV5WX6YZ7A8B9C0D",
 }
-ALICE, ALICE_DEV = "did:key:z6MkAliceController", "did:key:z6MkAlicePhone"
-BOB, BOB_DEV = "did:web:example.com:users:bob", "did:key:z6MkBobLaptop"
+# did:dsip (spec 7.2): did:dsip: and 52 lowercase base32 characters. These name no key record.
+ALICE, ALICE_DEV = "did:dsip:" + "a" * 52, "did:dsip:" + "b" * 52
+BOB, BOB_DEV = "did:web:example.com:users:bob", "did:dsip:" + "c" * 52
+CAROL_DEV = "did:dsip:" + "d" * 52
 NOW = 1760000000
 
 MEDIA_OFFER = [{"type": "audio", "direction": "sendrecv",
@@ -109,14 +111,14 @@ cases.append(("update", {
 
 cases.append(("hello", {
     "dsip": {**DSIP, "profiles": []}, "type": "hello", "id": U["hel"],
-    "from": BOB_DEV, "on_behalf_of": BOB, "bindings": ["ws/1.0"],
+    "from": BOB_DEV, "on_behalf_of": BOB, "bindings": ["ws/2.0"],
     "issued_at": NOW, "expires_at": NOW + 30,
 }, True, "valid client hello"))
 
 cases.append(("hello", {
     "dsip": {**DSIP, "profiles": []}, "type": "hello", "id": U["rhel"],
     "from": "did:web:relay.example.com", "in_reply_to": U["hel"],
-    "capabilities": {"max_envelope_bytes": 65536, "store_and_forward": True,
+    "capabilities": {"max_envelope_bytes": 262144, "store_and_forward": True,
                      "rate_limit": {"envelopes_per_minute": 120, "invites_per_minute": 10},
                      "push_wake": ["apns", "fcm"]},
     "issued_at": NOW + 1, "expires_at": NOW + 31,
@@ -131,9 +133,9 @@ cases.append(("hello", {
 cases.append(("hello", {
     "dsip": {**DSIP, "profiles": []}, "type": "hello", "id": U["rhel"],
     "from": "did:web:relay.example.com", "in_reply_to": U["hel"],
-    "capabilities": {"max_envelope_bytes": 32768},
+    "capabilities": {"max_envelope_bytes": 65536},
     "issued_at": NOW + 1, "expires_at": NOW + 31,
-}, False, "capabilities with wrong max_envelope_bytes (binding constant is 65536)"))
+}, False, "capabilities with 1.0's max_envelope_bytes (the ws/2.0 constant is 262144)"))
 
 cases.append(("bye", {
     "dsip": DSIP, "type": "bye", "id": U["upd"], "session": U["inv"],
@@ -179,7 +181,7 @@ cases.append(("info", {
 
 cases.append(("introduction", {
     "dsip": DSIP, "type": "introduction", "id": U["hel"],
-    "from": "did:key:z6MkCarolPhone", "to": BOB,
+    "from": CAROL_DEV, "to": BOB,
     "identity": {"display_name": "Carol Nguyen", "claims": []},
     "purpose": "We met at the mesh-networking meetup; following up about the antenna group buy.",
     "issued_at": NOW, "expires_at": NOW + 604800,
@@ -187,7 +189,7 @@ cases.append(("introduction", {
 
 cases.append(("introduction", {
     "dsip": DSIP, "type": "introduction", "id": U["hel"],
-    "from": "did:key:z6MkCarolPhone", "to": BOB,
+    "from": CAROL_DEV, "to": BOB,
     "identity": {"display_name": "Carol Nguyen", "claims": []},
     "purpose": "x" * 300,
     "issued_at": NOW, "expires_at": NOW + 604800,
@@ -195,14 +197,14 @@ cases.append(("introduction", {
 
 cases.append(("grant", {
     "dsip": DSIP, "type": "grant", "id": U["rhel"], "session": U["hel"],
-    "from": BOB, "to": "did:key:z6MkCarolPhone",
+    "from": BOB, "to": CAROL_DEV,
     "scope": ["dsip.invite"], "valid_until": NOW + 31536000,
     "issued_at": NOW + 600, "expires_at": NOW + 630,
 }, True, "valid contact grant referencing the introduction"))
 
 cases.append(("grant", {
     "dsip": DSIP, "type": "grant", "id": U["rhel"], "session": U["hel"],
-    "from": BOB, "to": "did:key:z6MkCarolPhone",
+    "from": BOB, "to": CAROL_DEV,
     "scope": ["invite"], "valid_until": NOW + 31536000,
     "issued_at": NOW + 600, "expires_at": NOW + 630,
 }, False, "grant scope missing dsip. prefix"))
@@ -265,14 +267,16 @@ cases.append(("publish", {
     "issued_at": NOW, "expires_at": NOW + 300,
 }, False, "publish integrity must be a token"))
 ROT = {"dsip": DSIP, "type": "key-rotation", "id": "01J5Y0QJR0T00AAAAAAAAAAAAF", "from": BOB, "subject": BOB,
-       "previous": BOB + "#key-1", "next": BOB + "#key-2", "next_public_key_multibase": "z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+       "previous": BOB + "#key-1", "next": BOB + "#key-2", "next_public_key_multibase": "u" + "A" * 2646,
        "reason": "scheduled", "devices": [BOB_DEV], "issued_at": NOW, "expires_at": NOW + 86400}
 cases.append(("key-rotation", ROT, True, "valid key rotation record"))
 cases.append(("key-rotation", {k: v for k, v in ROT.items() if k != "next_public_key_multibase"}, False, "rotation without the next public key"))
 cases.append(("key-rotation", {**ROT, "reason": "Scheduled!"}, False, "rotation reason must be a token"))
+cases.append(("key-rotation", {**ROT, "next_public_key_multibase": "z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"}, False,
+              "rotation with a base58btc Ed25519 key (2.0 keys are base64url multibase, 7.5)"))
 cases.append(("reachability-hint", {
     "dsip": DSIP, "type": "reachability-hint", "id": "01J5Y0QKHNT00AAAAAAAAAAAAG", "from": ALICE_DEV, "subject": ALICE,
-    "endpoints": [{"uri": "wss://relay.example.com/dsip", "bindings": ["ws/1.0"]}], "seq": 3,
+    "endpoints": [{"uri": "wss://relay.example.com/dsip", "bindings": ["ws/2.0"]}], "seq": 3,
     "issued_at": NOW, "expires_at": NOW + 3600,
 }, True, "valid reachability hint"))
 cases.append(("webrtc-info-data", {"candidates": [{"candidate": "candidate:1 1 udp 2130706431 192.0.2.1 5000 typ host", "sdp_mid": "0", "sdp_m_line_index": 0}],
@@ -284,10 +288,10 @@ cases.append(("webrtc-info-data", {"candidates": [{"candidate": "candidate:1 1 u
 # ---- v0.8 additions: introduction.sealed, delegation-revocation
 INTRO = {"dsip": DSIP, "type": "introduction", "id": "01J5Y0QJ1NT00AAAAAAAAAAAAF", "from": ALICE, "to": BOB,
          "identity": {"display_name": "Alice"}, "issued_at": NOW, "expires_at": NOW + 604800}
-SEALED = {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE", "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}
+SEALED = {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494, "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}
 cases.append(("introduction", {**INTRO, "sealed": SEALED}, True, "introduction with a sealed purpose"))
 HINT = {"dsip": DSIP, "type": "reachability-hint", "id": "01J5Y0QKHNT00AAAAAAAAAAAAG", "from": ALICE_DEV, "subject": ALICE,
-        "endpoints": [{"uri": "wss://mbx.example.net/dsip", "bindings": ["ws/1.0"], "service": "DSIPMailbox"}], "seq": 4,
+        "endpoints": [{"uri": "wss://mbx.example.net/dsip", "bindings": ["ws/2.0"], "service": "DSIPMailbox"}], "seq": 4,
         "issued_at": NOW, "expires_at": NOW + 3600}
 cases.append(("reachability-hint", HINT, True, "hint naming a mailbox service"))
 cases.append(("reachability-hint", {**HINT, "endpoints": [{**HINT["endpoints"][0], "service": "dsip mailbox"}]}, False, "service must be a type name"))
@@ -309,6 +313,38 @@ cases.append(("invite", {**INV, "recording_session": {"of": U["inv"], "participa
               "recording session metadata (C§6)"))
 cases.append(("invite", {**INV, "recording_session": {"of": U["inv"], "participants": [], "streams": []}}, False,
               "recording session with no participants (C§6)"))
+
+# ---- 2.0 (spec-gaps 197-205): hint credentials, the credential bundle, delegations, the protected header
+B64 = lambda nbytes: "A" * ((nbytes * 4 + 2) // 3)   # the unpadded base64url of nbytes zero octets
+ENV = {"protected": "eyJ9", "payload": "eyJ9", "signature": "AAAA"}
+KEY_RECORD = B64(3233)
+cases.append(("reachability-hint", {**HINT, "credentials": B64(32)}, True, "hint naming its credential bundle (Hints 2)"))
+cases.append(("reachability-hint", {**HINT, "credentials": B64(32) + "A"}, False, "credentials is not a SHA-256"))
+cases.append(("reachability-hint", {**HINT, "key_agreement": ENV}, False, "1.x key_agreement is not a 2.0 hint member"))
+BUNDLE = {"subject": ALICE, "keys": [KEY_RECORD, KEY_RECORD], "delegation": ENV, "key_agreement": ENV}
+cases.append(("credential-bundle", BUNDLE, True, "credential bundle (Hints 2.1)"))
+cases.append(("credential-bundle", {"subject": BOB, "keys": []}, True, "bundle of a document subject signing with a document key"))
+cases.append(("credential-bundle", {**BUNDLE, "note": 1}, True, "unknown bundle members are ignored"))
+cases.append(("credential-bundle", {**BUNDLE, "keys": [KEY_RECORD] * 3}, False, "bundle with more than 2 key records"))
+cases.append(("credential-bundle", {**BUNDLE, "delegation": "eyJ9.eyJ9.AAAA"}, False, "bundle delegation must be an envelope object"))
+cases.append(("credential-bundle", {"keys": []}, False, "bundle without its subject"))
+KAD = {"type": "KeyAgreementDelegation", "subject": ALICE, "key": B64(1216), "issued_at": NOW, "expires_at": NOW + 31536000}
+cases.append(("key-agreement-delegation", KAD, True, "key agreement delegation naming an X-Wing key (7.3)"))
+cases.append(("key-agreement-delegation", {**KAD, "key": "z6LS" + "1" * 44}, False, "1.x X25519 multibase key"))
+cases.append(("key-agreement-delegation", {**KAD, "key": B64(1216)[:-1] + "B"}, False, "key whose last character holds stray bits"))
+DEL = {"type": "DeviceDelegation", "subject": ALICE, "device": ALICE_DEV,
+       "capabilities": ["dsip.signaling", "dsip.media.interactive"], "issued_at": NOW, "expires_at": NOW + 600000}
+MSG_DEL = {**DEL, "capabilities": ["dsip.signaling", "dsip.messaging"], "mls_key": B64(1312)}
+cases.append(("device-delegation", DEL, True, "device delegation without messaging (7.4)"))
+cases.append(("device-delegation", MSG_DEL, True, "messaging delegation naming the device's MLS key (7.4)"))
+cases.append(("device-delegation", {k: v for k, v in MSG_DEL.items() if k != "mls_key"}, False, "dsip.messaging without mls_key"))
+cases.append(("device-delegation", {**DEL, "mls_key": B64(1312)}, False, "mls_key without dsip.messaging"))
+cases.append(("device-delegation", {**MSG_DEL, "mls_key": B64(32)}, False, "mls_key that is not an ML-DSA-44 key"))
+HDR = {"alg": "ML-DSA-65-Ed25519", "kid": ALICE_DEV + "#sig", "delegations": [ENV], "dsip_keys": [KEY_RECORD, KEY_RECORD]}
+cases.append(("protected-header", HDR, True, "protected header presenting a delegation and key records (10.2)"))
+cases.append(("protected-header", {"alg": "ML-DSA-65-Ed25519", "kid": BOB + "#key-1"}, True, "protected header of a document identity"))
+cases.append(("protected-header", {**HDR, "dsip_keys": [KEY_RECORD] * 5}, False, "more than 4 key records (7.2)"))
+cases.append(("protected-header", {k: v for k, v in HDR.items() if k != "kid"}, False, "protected header without kid"))
 
 def run():
     validators, failures = {}, 0

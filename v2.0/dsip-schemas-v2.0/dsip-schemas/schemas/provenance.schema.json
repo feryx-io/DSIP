@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/provenance.schema.json",
+  "$id": "https://dsip.org/schema/2.0/provenance.schema.json",
   "title": "DSIP provenance payload",
   "description": "Provenance statement by a relay or transcoder referencing the original publication it processed (spec 22.3). Signed by the processor; it never replaces the publisher's record. Receivers verify it against the publication it names.",
   "type": "object",

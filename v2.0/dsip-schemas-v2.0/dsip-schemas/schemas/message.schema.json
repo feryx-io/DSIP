@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/message.schema.json",
+  "$id": "https://dsip.org/schema/2.0/message.schema.json",
   "title": "DSIP payload dispatcher",
   "description": "Validates any DSIP payload by dispatching on type. Relative $refs require a resolver configured with this directory as base; individual schemas are standalone.",
   "oneOf": [

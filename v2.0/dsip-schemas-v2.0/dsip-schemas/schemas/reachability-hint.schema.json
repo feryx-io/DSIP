@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/reachability-hint.schema.json",
+  "$id": "https://dsip.org/schema/2.0/reachability-hint.schema.json",
   "title": "DSIP reachability-hint payload",
   "description": "Signed, expiring reachability hint distributed through the DHT hints tier (DHT Hints Profile; spec 8.3, 8.5). Never authoritative: verified against the subject DID or a delegation before use; higher seq wins; expired records are invalid.",
   "type": "object",
@@ -61,26 +61,10 @@
       "type": "integer",
       "minimum": 0
     },
-    "key_agreement": {
-      "type": "object",
-      "properties": {
-        "protected": {
-          "type": "string"
-        },
-        "payload": {
-          "type": "string"
-        },
-        "signature": {
-          "type": "string"
-        }
-      },
-      "required": [
-        "protected",
-        "payload",
-        "signature"
-      ],
-      "additionalProperties": false,
-      "description": "1.x, spec-gap 179: the subject's current key agreement delegation (spec 7.3), an envelope object as the delegations header carries them; verified against the subject, and a hint whose member does not verify is refused."
+    "credentials": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+      "description": "2.0, spec-gap 205: the unpadded base64url of SHA-256 of the credential bundle that holds what verifies this hint (DHT Hints Profile 2.1). Absent only when the hint needs nothing: the subject has a DID document and a key of that document signs. 1.x's key_agreement member is not a 2.0 member; the delegation travels in the bundle."
     }
   },
   "required": [

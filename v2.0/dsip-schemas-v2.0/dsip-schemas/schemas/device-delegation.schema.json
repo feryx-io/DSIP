@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://dsip.org/schema/2.0/device-delegation.schema.json",
+  "title": "DSIP DeviceDelegation credential payload",
+  "description": "Spec 7.4: an identity lets a device act for it, signed directly by a verification key of the subject. capabilities are registered values (dsip-delegation-capability), shape-checked here; membership, the signer and the times are semantic checks. 2.0, spec-gap 203: a delegation whose capabilities include dsip.messaging carries mls_key, the unpadded base64url of the device's 1,312-byte ML-DSA-44 public key, exactly 1,750 characters; any other delegation does not carry it. Members this schema does not name are ignored (spec 10.3).",
+  "type": "object",
+  "properties": {
+    "type": {
+      "const": "DeviceDelegation"
+    },
+    "subject": {
+      "$ref": "#/$defs/did"
+    },
+    "device": {
+      "$ref": "#/$defs/did"
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "mls_key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1749}[AQgw]$"
+    },
+    "issued_at": {
+      "$ref": "#/$defs/timestamp"
+    },
+    "expires_at": {
+      "$ref": "#/$defs/timestamp"
+    }
+  },
+  "required": [
+    "type",
+    "subject",
+    "device",
+    "capabilities",
+    "issued_at",
+    "expires_at"
+  ],
+  "additionalProperties": true,
+  "if": {
+    "properties": {
+      "capabilities": {
+        "contains": {
+          "const": "dsip.messaging"
+        }
+      }
+    },
+    "required": [
+      "capabilities"
+    ]
+  },
+  "then": {
+    "required": [
+      "mls_key"
+    ]
+  },
+  "else": {
+    "not": {
+      "required": [
+        "mls_key"
+      ]
+    }
+  },
+  "$defs": {
+    "did": {
+      "type": "string",
+      "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
+      "description": "Decentralized Identifier (DID Core syntax, method-specific validation out of scope here)."
+    },
+    "timestamp": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Integer Unix timestamp, seconds (payload rules, spec 11.3: no floating point)."
+    }
+  }
+}

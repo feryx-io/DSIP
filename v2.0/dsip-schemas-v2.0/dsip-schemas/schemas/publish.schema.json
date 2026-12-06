@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/publish.schema.json",
+  "$id": "https://dsip.org/schema/2.0/publish.schema.json",
   "title": "DSIP publish payload",
   "description": "Signed broadcast publication record (spec 16.1).",
   "type": "object",

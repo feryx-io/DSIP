@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/key-agreement-delegation.schema.json",
+  "$id": "https://dsip.org/schema/2.0/key-agreement-delegation.schema.json",
   "title": "DSIP KeyAgreementDelegation credential payload",
-  "description": "1.x, spec-gap 179 (spec 7.3): an independent X25519 key agreement key named by the identity, signed directly by a verification key of the subject. key is multibase base58btc of multicodec x25519-pub (0xec 0x01) and the 32-byte key, as did:key encodes it. The lifetime cap (issued_at < expires_at <= issued_at + 31,536,000) and the signer are semantic checks.",
+  "description": "Spec 7.3 (spec-gaps 179, 199): an X-Wing key agreement key named by the identity, signed directly by a verification key of the subject. key is the unpadded base64url of the 1,216-byte X-Wing encapsulation key, exactly 1,622 characters. The lifetime cap (issued_at < expires_at <= issued_at + 31,536,000) and the signer are semantic checks.",
   "type": "object",
   "properties": {
     "type": {
@@ -13,7 +13,7 @@
     },
     "key": {
       "type": "string",
-      "pattern": "^z6LS[1-9A-HJ-NP-Za-km-z]{44}$"
+      "pattern": "^[A-Za-z0-9_-]{1621}[AQgw]$"
     },
     "issued_at": {
       "$ref": "#/$defs/timestamp"

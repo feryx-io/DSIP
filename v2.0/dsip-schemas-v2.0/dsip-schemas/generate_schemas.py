@@ -2,8 +2,14 @@
 """
 DSIP JSON Schema generator.
 
-Generates the DSIP Core v1.0 message schema set (draft 2020-12) from one
-source of truth. Errata since the v0.8 snapshot: the `sealed-body/1.0` extension (10.4, spec-gap 97) adds an optional
+Generates the DSIP Core 2.0 message schema set (draft 2020-12) from one
+source of truth. 2.0 (spec-gaps 197-205): the `$id` base is `.../schema/2.0/`; `hello`'s `max_envelope_bytes` is
+262144 (`ws/2.0`, 13.2); a `reachability-hint` names a credential bundle in `credentials` and has no
+`key_agreement` (DHT Hints Profile 2, 2.1), and `credential-bundle` is that bundle's schema;
+`key-agreement-delegation.key` is an X-Wing key as base64url (7.3); `key-rotation.next_public_key_multibase` is
+multibase base64url (7.5); `device-delegation` (7.4, with `mls_key`) and `protected-header` (10.2, with
+`dsip_keys`) join the set. `dsip.core` stays a version pattern: a value other than 2.0 is refused by a semantic
+check with `session.unsupported-core-version` (11.4), not by the schema. Errata since the v0.8 snapshot: the `sealed-body/1.0` extension (10.4, spec-gap 97) adds an optional
 `sealed` body to invite, answer, update, info, reject, cancel and bye. Spec revision v0.8 (Appendix A.5) adds the optional `sealed` introduction body
 (19.4, Messaging Profile M§14.1), the `delegation-revocation` message (7.4) and the `dsip.message`
 grant scope. Spec revision v0.7 added `provenance` (22.3), `key-rotation`
@@ -24,7 +30,7 @@ import copy
 from pathlib import Path
 
 SCHEMA_DIALECT = "https://json-schema.org/draft/2020-12/schema"
-NS = "https://dsip.org/schema/1.0/"  # placeholder; final $id base pends registry governance (spec section 24)
+NS = "https://dsip.org/schema/2.0/"  # placeholder; final $id base pends registry governance (spec section 24)
 
 # ---------------------------------------------------------------- shared defs
 
@@ -309,8 +315,8 @@ schemas["hello"] = base(
         "capabilities": {
             "type": "object",
             "properties": {
-                "max_envelope_bytes": {"const": 65536,
-                                       "description": "Fixed binding constant of ws/1.0."},
+                "max_envelope_bytes": {"const": 262144,
+                                       "description": "Fixed binding constant of ws/2.0 (spec 13.2; 2.0, spec-gap 200)."},
                 "store_and_forward": {"type": "boolean"},
                 "offline_retention_s": {"type": "integer", "minimum": 0},
                 "rate_limit": {
@@ -322,8 +328,8 @@ schemas["hello"] = base(
                     "additionalProperties": True,
                 },
                 "push_wake": {"type": "array", "items": {"type": "string"}},
-                "introduction_max_bytes": {"type": "integer", "minimum": 4096,
-                                           "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; 1.x, spec-gap 186). Absent means 4,096."},
+                "introduction_max_bytes": {"type": "integer", "minimum": 24576,
+                                           "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 24,576."},
             },
             "required": ["max_envelope_bytes"],
             "additionalProperties": True,
@@ -408,8 +414,8 @@ schemas["key-rotation"] = base(
                      "description": "Verification method id being retired."},
         "next": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+#[A-Za-z0-9._-]+$",
                  "description": "Verification method id that replaces it."},
-        "next_public_key_multibase": {"type": "string", "pattern": "^z[1-9A-HJ-NP-Za-km-z]+$",
-                                      "description": "Public key of next, so the record is self-contained for logs and caches."},
+        "next_public_key_multibase": {"type": "string", "pattern": "^u[A-Za-z0-9_-]{2645}[AQgw]$",
+                                      "description": "Public key of next, so the record is self-contained for logs and caches: multibase base64url, u and the unpadded base64url of the 1,984-byte ML-DSA-65-Ed25519 public key (2.0, spec-gap 197)."},
         "reason": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$",
                    "description": "Registry dsip-rotation-reason: scheduled, compromised, lost, policy."},
         "recovery": {"type": "boolean",
@@ -440,10 +446,8 @@ schemas["reachability-hint"] = base(
             },
         },
         "seq": {"type": "integer", "minimum": 0},
-        "key_agreement": {"type": "object",
-                          "properties": {k: {"type": "string"} for k in ("protected", "payload", "signature")},
-                          "required": ["protected", "payload", "signature"], "additionalProperties": False,
-                          "description": "1.x, spec-gap 179: the subject's current key agreement delegation (spec 7.3), an envelope object as the delegations header carries them; verified against the subject, and a hint whose member does not verify is refused."},
+        "credentials": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
+                        "description": "2.0, spec-gap 205: the unpadded base64url of SHA-256 of the credential bundle that holds what verifies this hint (DHT Hints Profile 2.1). Absent only when the hint needs nothing: the subject has a DID document and a key of that document signs. 1.x's key_agreement member is not a 2.0 member; the delegation travels in the bundle."},
     },
     extra_required=["subject", "endpoints", "seq"],
 )
@@ -552,7 +556,7 @@ schemas["info"] = base(
 
 schemas["introduction"] = base(
     "introduction", session_scoped=False,
-    description="First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 4096 bytes (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
+    description="First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 24,576 bytes, 36,864 with a profile card (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
     extra_props={
         "identity": {"$ref": "#/$defs/identityInfo"},
         "purpose": {"type": "string", "maxLength": 280,
@@ -563,7 +567,7 @@ schemas["introduction"] = base(
             "type": "object",
             "description": "v0.8: purpose sealed to the recipient's key agreement key with HPKE (spec 19.4; Messaging Profile M§6.9, M§14.1). The plaintext is {\"purpose\": ...}. purpose and sealed never both appear (semantic check).",
             "properties": {
-                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-x25519-sha256-aes128gcm in 1.0."},
+                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-xwing-sha256-aes256gcm in 2.0."},
                 "enc": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE encapsulated key, base64url."},
                 "ct": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE ciphertext, base64url."},
             },
@@ -589,7 +593,7 @@ schemas["grant"] = base(
             "type": "object",
             "description": "The grantor's sealed-presence keys the grantee may read, HPKE-sealed to the grantee identity's key agreement key (P12.3; v0.17, spec-gaps 152, 157). The plaintext is {\"keys\": [{\"kid\", \"key\"}]} padded to a multiple of 256 bytes.",
             "properties": {
-                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-x25519-sha256-aes128gcm."},
+                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-xwing-sha256-aes256gcm."},
                 "enc": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE encapsulated key, base64url."},
                 "ct": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE ciphertext, base64url."},
             },
@@ -600,7 +604,7 @@ schemas["grant"] = base(
             "type": "object",
             "description": "Extension profile-card/1.0 (spec 19.4; 1.x, spec-gap 186): the grantor's profile card, HPKE-sealed to the grantee identity's key agreement key. The plaintext is {\"profile\": {display_name?, picture?}}. A grant with profile lists profile-card/1.0 in dsip.extensions, and is sent only to a grantee known to support the extension.",
             "properties": {
-                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-x25519-sha256-aes128gcm."},
+                "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-xwing-sha256-aes256gcm."},
                 "enc": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE encapsulated key, base64url."},
                 "ct": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE ciphertext, base64url."},
             },
@@ -701,9 +705,9 @@ SEALABLE = {
 }
 SEALED_BODY = {
     "type": "object",
-    "description": "Extension sealed-body/1.0 (spec 10.4): the type's sealable fields, sealed with HPKE to the addressee identity's X25519 key agreement key. The plaintext is a JSON object of sealable fields only, padded with spaces to a multiple of 256 bytes. A payload with sealed lists sealed-body/1.0 in dsip.extensions and dsip.critical. A sealed field never also appears in clear (receiver check after opening).",
+    "description": "Extension sealed-body/1.0 (spec 10.4): the type's sealable fields, sealed with HPKE to the addressee identity's X-Wing key agreement key. The plaintext is a JSON object of sealable fields only, padded with spaces to a multiple of 256 bytes. A payload with sealed lists sealed-body/1.0 in dsip.extensions and dsip.critical. A sealed field never also appears in clear (receiver check after opening).",
     "properties": {
-        "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-x25519-sha256-aes128gcm in 1.0."},
+        "alg": {"type": "string", "minLength": 1, "description": "Sealing algorithm; hpke-base-xwing-sha256-aes256gcm in 2.0."},
         "enc": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE encapsulated key, base64url."},
         "ct": {"type": "string", "minLength": 1, "pattern": "^[A-Za-z0-9_-]+$", "description": "HPKE ciphertext, base64url."},
     },
@@ -741,18 +745,91 @@ credentials = {
         "$schema": SCHEMA_DIALECT,
         "$id": f"{NS}key-agreement-delegation.schema.json",
         "title": "DSIP KeyAgreementDelegation credential payload",
-        "description": "1.x, spec-gap 179 (spec 7.3): an independent X25519 key agreement key named by the identity, signed directly by a verification key of the subject. key is multibase base58btc of multicodec x25519-pub (0xec 0x01) and the 32-byte key, as did:key encodes it. The lifetime cap (issued_at < expires_at <= issued_at + 31,536,000) and the signer are semantic checks.",
+        "description": "Spec 7.3 (spec-gaps 179, 199): an X-Wing key agreement key named by the identity, signed directly by a verification key of the subject. key is the unpadded base64url of the 1,216-byte X-Wing encapsulation key, exactly 1,622 characters. The lifetime cap (issued_at < expires_at <= issued_at + 31,536,000) and the signer are semantic checks.",
         "type": "object",
         "properties": {
             "type": {"const": "KeyAgreementDelegation"},
             "subject": {"$ref": "#/$defs/did"},
-            "key": {"type": "string", "pattern": "^z6LS[1-9A-HJ-NP-Za-km-z]{44}$"},
+            "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1621}[AQgw]$"},
             "issued_at": {"$ref": "#/$defs/timestamp"},
             "expires_at": {"$ref": "#/$defs/timestamp"},
         },
         "required": ["type", "subject", "key", "issued_at", "expires_at"],
         "additionalProperties": False,
         "$defs": {k: COMMON_DEFS[k] for k in ("did", "timestamp")},
+    },
+    "device-delegation": {
+        "$schema": SCHEMA_DIALECT,
+        "$id": f"{NS}device-delegation.schema.json",
+        "title": "DSIP DeviceDelegation credential payload",
+        "description": "Spec 7.4: an identity lets a device act for it, signed directly by a verification key of the subject. capabilities are registered values (dsip-delegation-capability), shape-checked here; membership, the signer and the times are semantic checks. 2.0, spec-gap 203: a delegation whose capabilities include dsip.messaging carries mls_key, the unpadded base64url of the device's 1,312-byte ML-DSA-44 public key, exactly 1,750 characters; any other delegation does not carry it. Members this schema does not name are ignored (spec 10.3).",
+        "type": "object",
+        "properties": {
+            "type": {"const": "DeviceDelegation"},
+            "subject": {"$ref": "#/$defs/did"},
+            "device": {"$ref": "#/$defs/did"},
+            "capabilities": {"type": "array", "items": {"type": "string", "minLength": 1}},
+            "mls_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1749}[AQgw]$"},
+            "issued_at": {"$ref": "#/$defs/timestamp"},
+            "expires_at": {"$ref": "#/$defs/timestamp"},
+        },
+        "required": ["type", "subject", "device", "capabilities", "issued_at", "expires_at"],
+        "additionalProperties": True,
+        "if": {"properties": {"capabilities": {"contains": {"const": "dsip.messaging"}}}, "required": ["capabilities"]},
+        "then": {"required": ["mls_key"]},
+        "else": {"not": {"required": ["mls_key"]}},
+        "$defs": {k: COMMON_DEFS[k] for k in ("did", "timestamp")},
+    },
+}
+
+# ---------------------------------------------------------------- 2.0 carriage (spec-gaps 197, 205)
+# Not payloads: the decoded protected header of an envelope (spec 10.2), and the credential bundle a
+# reachability hint names (DHT Hints Profile 2.1).
+
+ENVELOPE_OBJECT = {
+    "type": "object",
+    "properties": {k: {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"} for k in ("protected", "payload", "signature")},
+    "required": ["protected", "payload", "signature"],
+    "additionalProperties": False,
+}
+KEY_RECORD = {"type": "string", "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "A did:dsip key record (spec 7.2), unpadded base64url; 4,311 characters for a 2.0 record. It is accepted for a DID when SHA-256 of its bytes is the hash that DID encodes, which is a semantic check."}
+
+carriage = {
+    "protected-header": {
+        "$schema": SCHEMA_DIALECT,
+        "$id": f"{NS}protected-header.schema.json",
+        "title": "DSIP-JOSE protected header",
+        "description": "The decoded protected header of an envelope (spec 10.2): alg and kid, and optionally delegations (7.4) and dsip_keys (7.2; 2.0, spec-gap 197). Whether alg is the 2.0 algorithm and whether kid resolves are semantic checks. Other members are not read.",
+        "type": "object",
+        "properties": {
+            "alg": {"type": "string", "minLength": 1, "description": "ML-DSA-65-Ed25519 in 2.0."},
+            "kid": {"type": "string", "minLength": 1, "description": "DID URL of the verification method that signed."},
+            "delegations": {"type": "array", "items": copy.deepcopy(ENVELOPE_OBJECT),
+                            "description": "Delegations presented with the envelope, as envelope objects (7.4)."},
+            "dsip_keys": {"type": "array", "maxItems": 4, "items": copy.deepcopy(KEY_RECORD),
+                          "description": "Key records of the did:dsip identifiers this envelope's verification needs (7.2). More than 4 is a schema failure; a record no verification needs is ignored."},
+        },
+        "required": ["alg", "kid"],
+        "additionalProperties": True,
+    },
+    "credential-bundle": {
+        "$schema": SCHEMA_DIALECT,
+        "$id": f"{NS}credential-bundle.schema.json",
+        "title": "DSIP credential bundle",
+        "description": "What verifies a subject's reachability hints (DHT Hints Profile 2.1; 2.0, spec-gap 205): at most 32,768 bytes, named by SHA-256 of its bytes and never signed as a whole. That each key record is the subject's or the delegated device's, and that the delegations verify, are semantic checks. Members this schema does not name are ignored.",
+        "type": "object",
+        "properties": {
+            "subject": {"$ref": "#/$defs/did"},
+            "keys": {"type": "array", "maxItems": 2, "items": copy.deepcopy(KEY_RECORD)},
+            "delegation": {**copy.deepcopy(ENVELOPE_OBJECT),
+                           "description": "The DeviceDelegation from the subject to the device that signs the hints (7.4)."},
+            "key_agreement": {**copy.deepcopy(ENVELOPE_OBJECT),
+                              "description": "The subject's current key agreement delegation (7.3)."},
+        },
+        "required": ["subject", "keys"],
+        "additionalProperties": True,
+        "$defs": {"did": COMMON_DEFS["did"]},
     },
 }
 
@@ -765,9 +842,9 @@ def main(outdir):
         (out / f"{name}.schema.json").write_text(json.dumps(schema, indent=2) + "\n")
     (out / "envelope.schema.json").write_text(json.dumps(envelope, indent=2) + "\n")
     (out / "message.schema.json").write_text(json.dumps(dispatcher, indent=2) + "\n")
-    for name, schema in {**bindings, **credentials}.items():
+    for name, schema in {**bindings, **credentials, **carriage}.items():
         (out / f"{name}.schema.json").write_text(json.dumps(schema, indent=2) + "\n")
-    print(f"wrote {len(schemas) + 2 + len(bindings) + len(credentials)} schemas to {out}")
+    print(f"wrote {len(schemas) + 2 + len(bindings) + len(credentials) + len(carriage)} schemas to {out}")
 
 if __name__ == "__main__":
     main(sys.argv[1] if len(sys.argv) > 1 else "schemas")

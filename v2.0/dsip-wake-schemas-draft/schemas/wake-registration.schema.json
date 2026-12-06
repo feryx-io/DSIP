@@ -9,7 +9,7 @@
       "const": "WakeRegistration"
     },
     "key": {
-      "$ref": "#/$defs/didKey"
+      "$ref": "#/$defs/wakeKey"
     },
     "waker": {
       "$ref": "#/$defs/did"
@@ -46,10 +46,10 @@
       "type": "string",
       "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$"
     },
-    "didKey": {
+    "wakeKey": {
       "type": "string",
-      "pattern": "^did:key:z[1-9A-HJ-NP-Za-km-z]+$",
-      "description": "A did:key: the wake key (W\u00a73). Its key type is checked when it is resolved (\u00a77.2)."
+      "pattern": "^did:dsip:[A-Za-z2-7]{52}$",
+      "description": "A did:dsip: the wake key (W\u00a73; 2.0, spec-gap 197). Its key record is checked when it is resolved (\u00a77.2)."
     },
     "timestamp": {
       "type": "integer",

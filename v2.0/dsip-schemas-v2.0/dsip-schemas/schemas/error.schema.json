@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/error.schema.json",
+  "$id": "https://dsip.org/schema/2.0/error.schema.json",
   "title": "DSIP error payload",
   "description": "Protocol/policy failure report. session present only when the error is session-scoped; transport-scoped errors (transport.*) omit it.",
   "type": "object",

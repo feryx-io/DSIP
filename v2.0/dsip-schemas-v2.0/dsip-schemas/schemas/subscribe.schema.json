@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/1.0/subscribe.schema.json",
+  "$id": "https://dsip.org/schema/2.0/subscribe.schema.json",
   "title": "DSIP subscribe payload",
   "description": "Soft-state subscription to presence or publication events (spec 9.3). expires_in 0 terminates; renewal is a fresh subscribe. Per-event lifetime caps (presence 3600, publication 86400) are semantic checks.",
   "type": "object",

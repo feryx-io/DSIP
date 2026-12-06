@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://dsip.org/schema/messaging/1.0/deposit.schema.json",
-  "title": "DSIP messaging/1.0 deposit payload",
+  "$id": "https://dsip.org/schema/messaging/2.0/deposit.schema.json",
+  "title": "DSIP messaging/2.0 deposit payload",
   "description": "Place one item into a mailbox or submit it to a hub (M\u00a75.2). Class-dependent field rules are semantic (M\u00a75.2 table).",
   "type": "object",
   "properties": {

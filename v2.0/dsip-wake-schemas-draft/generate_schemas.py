@@ -2,7 +2,9 @@
 """
 DSIP Wake Profile (`wake/0.1`, draft) JSON Schema generator (draft 2020-12).
 
-Profile schema set for `v1.0/dsip-wake-profile-v1.0-draft.md` (cited W§n): the five profile message payloads
+Profile schema set for `v2.0/dsip-wake-profile-v2.0-draft.md` (cited W§n). 2.0: the wake key is a `did:dsip`
+(spec-gap 197), `seal_key` is an X-Wing key (spec-gap 199) and `hint-schedule` may carry the credential bundle its
+hints name (spec-gap 205). The set covers the five profile message payloads
 (`wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `hint-schedule`; W§3–W§5), the `WakeRegistration` credential payload
 (W§4.1) and the opened hint (W§6). Shared definitions are embedded into every file so each validates standalone.
 
@@ -22,8 +24,8 @@ NS = "https://dsip.org/schema/wake/0.1/"  # placeholder; final $id base pends re
 DEFS = {
     "ulid": {"type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
     "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$"},
-    "didKey": {"type": "string", "pattern": "^did:key:z[1-9A-HJ-NP-Za-km-z]+$",
-               "description": "A did:key: the wake key (W§3). Its key type is checked when it is resolved (§7.2)."},
+    "wakeKey": {"type": "string", "pattern": "^did:dsip:[A-Za-z2-7]{52}$",
+                "description": "A did:dsip: the wake key (W§3; 2.0, spec-gap 197). Its key record is checked when it is resolved (§7.2)."},
     "timestamp": {"type": "integer", "minimum": 0},
     "versionToken": {"type": "string", "pattern": "^\\d+\\.\\d+$"},
     "profileId": {"type": "string", "pattern": "^[a-z][a-z0-9-]*/\\d+\\.\\d+$"},
@@ -88,7 +90,7 @@ def envelope_payload(msg_type, props, required, description, extra=None):
 
 SCHEMAS = {
     "wake-enrol": envelope_payload("wake-enrol", {
-        "from": {"$ref": "#/$defs/didKey"},
+        "from": {"$ref": "#/$defs/wakeKey"},
         "provider": {"$ref": "#/$defs/token"},
         "app": {"type": "string", "minLength": 1, "maxLength": 256},
         "environment": {"enum": ["production", "sandbox"]},
@@ -100,8 +102,8 @@ SCHEMAS = {
     }, ["in_reply_to"], "A gateway's or waker's acceptance (W§3, W§4.2, W§5.3); `handle` only in answer to `wake-enrol`."),
     "wake-register": envelope_payload("wake-register", {
         "registration": {"$ref": "#/$defs/envelope"},
-        "seal_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$",
-                     "description": "An X25519 public key: the unpadded base64url of exactly 32 bytes."},
+        "seal_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1621}[AQgw]$",
+                     "description": "An X-Wing encapsulation key: the unpadded base64url of exactly 1,216 bytes (2.0, spec-gap 199)."},
         "kinds": {"type": "array", "items": {"$ref": "#/$defs/token"}},
         "remove": {"const": True},
     }, [], "A device registers with, or removes itself from, a waker (W§4.2).", {
@@ -114,6 +116,9 @@ SCHEMAS = {
     "hint-schedule": envelope_payload("hint-schedule", {
         "hints": {"type": "array", "items": {"$ref": "#/$defs/envelope"}, "maxItems": 64},
         "replace": {"const": True},
+        "credentials": {"type": "string", "minLength": 2, "maxLength": 32768,
+                        "description": "The credential bundle the hints name, as a JSON string of its bytes (Hints Profile §2.1; "
+                                       "2.0, spec-gap 205). It is checked as that section requires, not by this schema."},
     }, ["hints"], "A device leaves pre-signed reachability hints with a waker, to be published at their times (W§4.5)."),
     "wake": envelope_payload("wake", {
         "registration": {"$ref": "#/$defs/envelope"},
@@ -131,7 +136,7 @@ SCHEMAS = {
         "type": "object",
         "properties": {
             "type": {"const": "WakeRegistration"},
-            "key": {"$ref": "#/$defs/didKey"},
+            "key": {"$ref": "#/$defs/wakeKey"},
             "waker": {"$ref": "#/$defs/did"},
             "gateway": {"$ref": "#/$defs/did"},
             "handle": {"$ref": "#/$defs/handle"},

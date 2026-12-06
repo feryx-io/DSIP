@@ -7,7 +7,7 @@
 **Editor:** James Ferris
 **Date:** December 2026
 **Supersedes:** 1.0
-**Companion documents:** WebRTC Media Binding 1.0 (`dsip-webrtc-media-binding-v2.0.md`); Gateway Profile 1.0 (`dsip-gateway-profile-v2.0.md`); Messaging Profile 2.0 (draft, `dsip-messaging-profile-v2.0.md`, with its schema set `dsip-messaging-schemas-draft/`); RTP/SRTP Media Binding (draft, `dsip-rtp-srtp-media-binding-v2.0-draft.md`); DHT Hints Profile (draft, `dsip-dht-hints-profile-v2.0-draft.md`); Alias Transparency Profile (draft, `dsip-alias-transparency-profile-v2.0-draft.md`); Device Events Profile 1.0 (`dsip-device-events-profile-v2.0.md`); Recording Profile (draft, `dsip-recording-profile-v2.0-draft.md`); Number Attestation Profile (draft, `dsip-number-attestation-profile-v2.0-draft.md`); Presence Profile (draft, `dsip-presence-profile-v2.0-draft.md`); Wake Profile (draft, `dsip-wake-profile-v2.0-draft.md`, with its schema set `dsip-wake-schemas-draft/`); JSON Schema set (`dsip-schemas-v2.0/`, still 1.0's: not yet regenerated for 2.0); conformance vectors (`impl/vectors/`, still 1.0's 2,702: every one that holds a key, a signature, a DID or a sealed value is regenerated for 2.0)
+**Companion documents:** WebRTC Media Binding 1.0 (`dsip-webrtc-media-binding-v2.0.md`); Gateway Profile 1.0 (`dsip-gateway-profile-v2.0.md`); Messaging Profile 2.0 (draft, `dsip-messaging-profile-v2.0.md`, with its schema set `dsip-messaging-schemas-draft/`); RTP/SRTP Media Binding (draft, `dsip-rtp-srtp-media-binding-v2.0-draft.md`); DHT Hints Profile (draft, `dsip-dht-hints-profile-v2.0-draft.md`); Alias Transparency Profile (draft, `dsip-alias-transparency-profile-v2.0-draft.md`); Device Events Profile 1.0 (`dsip-device-events-profile-v2.0.md`); Recording Profile (draft, `dsip-recording-profile-v2.0-draft.md`); Number Attestation Profile (draft, `dsip-number-attestation-profile-v2.0-draft.md`); Presence Profile (draft, `dsip-presence-profile-v2.0-draft.md`); Wake Profile (draft, `dsip-wake-profile-v2.0-draft.md`, with its schema set `dsip-wake-schemas-draft/`); JSON Schema set (`dsip-schemas-v2.0/`, regenerated for 2.0); conformance vectors (`impl/vectors/`, still 1.0's 2,702: every one that holds a key, a signature, a DID or a sealed value is regenerated for 2.0)
 
 ---
 
@@ -260,7 +260,7 @@ DSIP positions itself as a session identity and negotiation layer, not as a repl
 
 DSIP Core does not become a messaging standard.
 
-Messaging is the companion **DSIP Messaging Profile 1.0** (`messaging/1.0`): mailbox services that store and forward for identities, MLS end-to-end encryption with one ordering hub per group, multi-device history through an identity-level archive key, receipts and activity, voicemail, and first contact through the core introduction/grant exchange (§19.4). It uses core identity, delegation, envelopes and discovery unchanged, adds its own message types and conformance pieces (§12.1, §24.4), and reuses MIMI/MLS concepts rather than inventing new ones. The core does not depend on it.
+Messaging is the companion **DSIP Messaging Profile 2.0** (`messaging/2.0`): mailbox services that store and forward for identities, MLS end-to-end encryption with one ordering hub per group, multi-device history through an identity-level archive key, receipts and activity, voicemail, and first contact through the core introduction/grant exchange (§19.4). It uses core identity, delegation, envelopes and discovery unchanged, adds its own message types and conformance pieces (§12.1, §24.4), and reuses MIMI/MLS concepts rather than inventing new ones. The core does not depend on it.
 
 ### 6.2 Group Security
 
@@ -449,7 +449,7 @@ This allows a phone, laptop, browser, or media appliance to participate without 
 
 **Capabilities (v0.8).** Delegation capabilities are registered values (registry `dsip-delegation-capability`: `dsip.signaling`, `dsip.media.interactive`, `dsip.messaging`). Binding any envelope — `hello` included — to its `from` requires `dsip.signaling`. A profile that needs authority of its own adds its capability beside `dsip.signaling`, not instead of it: a Messaging Profile device carries both `dsip.signaling` and `dsip.messaging`, and a device delegated for `dsip.messaging` alone cannot bind, introduce, or grant.
 
-**MLS key (2.0, spec-gap 203).** A delegation whose `capabilities` include `dsip.messaging` MUST carry `mls_key`: the unpadded base64url of the device's 1,312-byte ML-DSA-44 public key (FIPS 204), exactly 1,750 characters. It is the key that signs the device's MLS leaves (M§6.2), a key the device makes for messaging and uses for nothing else. A delegation without `dsip.messaging` MUST NOT carry `mls_key`. The core does nothing with the member. It is in the delegation because the identity's signature over the delegation then binds that key to the device, and a leaf needs no signature of its own to say so: the device gives the identity its MLS key with its DID when it asks to be delegated, and a renewed delegation names the same key or a new one.
+**MLS key (2.0, spec-gap 203).** A delegation whose `capabilities` include `dsip.messaging` MUST carry `mls_key`: the unpadded base64url of the device's 1,312-byte ML-DSA-44 public key (FIPS 204), exactly 1,750 characters. It is the key that signs the device's MLS leaves (M§6.2), a key the device makes for messaging and uses for nothing else. A delegation without `dsip.messaging` MUST NOT carry `mls_key` (schema `device-delegation.schema.json`). The core does nothing with the member. It is in the delegation because the identity's signature over the delegation then binds that key to the device, and a leaf needs no signature of its own to say so: the device gives the identity its MLS key with its DID when it asks to be delegated, and a renewed delegation names the same key or a new one.
 
 **Revocation (v0.8).** A delegation is revoked before it expires by a `delegation-revocation` record (schema `delegation-revocation.schema.json`):
 
@@ -846,7 +846,7 @@ raised in 2.0: the envelope cap itself, the introduction (§19.4), and the Messa
 envelope cap bounds (M§5.1). A reachability hint, which is published every hour and scheduled days ahead, carries
 no keys or delegations at all and names a credential bundle published once (DHT Hints Profile §2).
 
-The `kid` of the protected header MUST be a DID URL identifying the verification method (identity key or delegated device key) used to sign; verifiers resolve `kid` through the DID document, the key records of `did:dsip` identifiers (§7.2) and delegation credentials (§7.4). Besides `alg` and `kid`, the protected header MAY carry `delegations` (§7.4) and `dsip_keys` (§7.2), and nothing else a verifier reads.
+The `kid` of the protected header MUST be a DID URL identifying the verification method (identity key or delegated device key) used to sign; verifiers resolve `kid` through the DID document, the key records of `did:dsip` identifiers (§7.2) and delegation credentials (§7.4). Besides `alg` and `kid`, the protected header MAY carry `delegations` (§7.4) and `dsip_keys` (§7.2), and nothing else a verifier reads (schema `protected-header.schema.json`).
 
 **`from` and the acting identity (v0.12, spec-gap 117).** `from` names the signer: a device acting for an identity under a delegation (§7.4), or the identity itself. The two forms verify the same, and a receiver that needs the identity takes it from the delegation that binds the signer — as it does for `hello`'s `on_behalf_of` (§13.2) and for every session message — whatever the message type. A `grant` or `introduction` whose `from` is a device is from the identity its delegation names, and is checked as that identity's where consent is checked (§19.4, M§14.2).
 
@@ -3038,7 +3038,7 @@ machine, messages, reason registry and transport are 1.0's. It is not negotiable
   its `seal_key` an X-Wing key, and a hint names a credential bundle, published once, that holds its keys and
   delegations (DHT Hints Profile §2, `/dsip/hints/2.0`, spec-gap 205).
 - What stays classical, stated (spec-gap 204): the Alias Transparency KT suite, Number Attestation's STIR/SHAKEN
-  signatures, `did:webvh` log proofs, and the TLS and DTLS key exchanges, which belong to their stacks (§20.9). Schemas and vectors are regenerated in a later step: the schemas' `$id` move to `…/schema/2.0/…`, and every
+  signatures, `did:webvh` log proofs, and the TLS and DTLS key exchanges, which belong to their stacks (§20.9). The schemas are regenerated for 2.0, with `$id` `…/schema/2.0/…`; the vectors follow in a later step: every
   vector that holds a key, a signature, a DID or a sealed value changes.
 
 ---
