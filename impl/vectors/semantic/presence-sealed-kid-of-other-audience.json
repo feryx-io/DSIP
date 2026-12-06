@@ -9,7 +9,7 @@
   "context": {
     "now": 1760000000,
     "supported": {
-      "core": "1.0",
+      "core": "2.0",
       "profiles": [
         "interactive-media/1.0",
         "verified-broadcast/1.0",
@@ -22,8 +22,8 @@
   "input": {
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "presence/0.2"
         ],
@@ -32,15 +32,15 @@
       },
       "type": "presence",
       "id": "01K742SG00KT75EHX587K3788C",
-      "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+      "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
       "to": "did:web:relay.example.com",
-      "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-      "kid": "k-s4kxqsgrog77hbae.0",
+      "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "kid": "k-gkzf7iuimnc5sl7m.0",
       "seq": 1,
       "expires_at": 1760000300,
-      "audience": "k-tkxij7ahuhkuvpff",
-      "sealed_state": "WPCE5HIUXKeNQyRP5n2o6x-YvEJ9Rw9ZfhC4j_xPqvEOGDjyNEe4MUfnVVHG1aeRxIdzHzeLPrEq883fD_pn13d6QuckxjLN84SUA1mWsZiIdKsvSzwCSeaNUwTtxkeTyGwSLCqekVEg1Qai9Kb7Mk1L3jOZBoOxv_xZC7EVVLkwxOraNvgfYCxARISwAvgZyOB08cIhgsFk44nC",
+      "audience": "k-epgrave3q55hpuyy",
+      "sealed_state": "WPCE5HIUXKeNQyRPYi1jBUT1jhv_Ux4CBD3j6nw0Uc-H5dTCL6SOIwRRYDV2-OyiO38Gh3WBerx3HXHhga0tVRsumXikNYg5Fvxr29ZsUDpoy_nT2OkFC_pOUtZSeluQhfPPJPsywAc9I77x3ZOCF8oYKlvOnxIn4SiH46nIPiNGnOW_xHqfRcUTby_6SVLA57V2tf9ABQarWxEP",
       "issued_at": 1760000000
     }
   },

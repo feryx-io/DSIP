@@ -1,0 +1,116 @@
+"""Reachability hints and their credential bundles (DHT Hints Profile §2, §2.1, §4; 2.0, spec-gap 205) — reference
+for the `dht/` vectors and for the hints a `hint-schedule` carries (Wake Profile W§4.5).
+
+A 2.0 hint presents nothing in its protected header. What verifies it is the credential bundle its payload names by
+SHA-256: the subject's and the signing device's key records, the device's delegation, and the subject's key
+agreement delegation. A bundle is bytes; here it is the JSON string a vector carries, whose UTF-8 is those bytes.
+
+Spec: DHT Hints Profile §2.1 (the bundle and its check), §4 steps 1–2. Contract: impl/vectors/README.md, kind `dht`.
+"""
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+from . import envelope as E
+from . import pq
+from .crypto import b64url_decode, b64url_encode
+from .verdict import Verdict
+from .wire import parse_payload
+
+BUNDLE_MAX_BYTES = 32768   # §2.1
+HINT_MAX_BYTES = 8192      # §2: the encoded envelope
+
+
+def bundle_name(bundle: str) -> str:
+    """What a hint's `credentials` holds: the unpadded base64url of SHA-256 of the bundle's bytes."""
+    return b64url_encode(hashlib.sha256(bundle.encode("utf-8")).digest())
+
+
+def _payload_of(envelope: Any) -> dict | None:
+    """The decoded payload of an envelope object, unverified, or None. Used only to find what verifies it."""
+    try:
+        v, p = parse_payload(b64url_decode(envelope["payload"]), core_shape=False)
+        return p if v.ok else None
+    except Exception:
+        return None
+
+
+def check_bundle(bundle: Any, subject: str, ctx: E.Context) -> tuple[Verdict, dict | None]:
+    """§2.1 "Checking a bundle", in its order, refusing the whole bundle on the first failure:
+
+    `credentials-invalid`: not a string of at most 32,768 bytes that parses as a §10.3 JSON object matching the
+    `credential-bundle` schema, or its `subject` is not the hint's, or a key record in `keys` is neither the
+    subject's nor that of the `delegation`'s `device`; `delegation-invalid`: `delegation` is not a DeviceDelegation
+    for the bundle's subject signed by a key of that subject; `key-agreement-invalid`: `key_agreement` does not
+    verify as a key agreement delegation of the subject. Expiry is not checked here for either credential: a
+    delegation's time is judged when a hint is verified with it."""
+    from .schema import schema_errors
+    from . import key_agreement as KA
+    bad = Verdict.reject("credentials-invalid")
+    if not isinstance(bundle, str) or len(bundle.encode("utf-8")) > BUNDLE_MAX_BYTES:
+        return bad, None
+    v, b = parse_payload(bundle.encode("utf-8"), core_shape=False)
+    if not v.ok or schema_errors("credential-bundle", b) or b["subject"] != subject:
+        return bad, None
+    deleg = b.get("delegation")
+    dp = _payload_of(deleg) if deleg is not None else None
+    device = dp.get("device") if isinstance(dp, dict) else None
+    for r in b["keys"]:
+        try:
+            raw = b64url_decode(r)
+        except ValueError:
+            return bad, None
+        if pq.record_keys(subject, raw) is None and not (isinstance(device, str) and pq.record_keys(device, raw)):
+            return bad, None
+    with_keys = E.Context(now=ctx.now, did_documents=ctx.did_documents, revocations=ctx.revocations,
+                          key_records=list(ctx.key_records) + list(b["keys"]))
+    if deleg is not None:
+        dv, ver = E.verify_raw(deleg, with_keys, core_shape=False)
+        p = ver.payload if dv.ok else {}
+        if not (dv.ok and p.get("type") == "DeviceDelegation" and p.get("subject") == subject
+                and isinstance(p.get("device"), str) and ver.signer_did == subject):
+            return Verdict.reject("delegation-invalid"), None
+    if "key_agreement" in b:
+        ka = b["key_agreement"]
+        kp = _payload_of(ka)
+        # the credential's own checks with the clock where its times cannot fail: expiry is not a bundle check
+        at = kp["issued_at"] if isinstance(kp, dict) and isinstance(kp.get("issued_at"), int) else ctx.now
+        vctx = {"did_documents": with_keys.did_documents, "key_records": with_keys.key_records}
+        if KA.verify(ka, at, subject, vctx)[0] is None:
+            return Verdict.reject("key-agreement-invalid"), None
+    return Verdict.accept(), b
+
+
+def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, Any]:
+    """§4 steps 1–2 as one pipeline; the first failure is the verdict.
+
+    Envelope stages 2–3 (shape, header, `alg`, `kid`); `hint-header` when the protected header carries `delegations`
+    or `dsip_keys`; stage 6 (the payload parses), moved before the signature because the payload names what the
+    signature is checked with; `hint-too-large`; then, when the payload has `credentials`: `credentials-missing`
+    unless it names a held bundle, and that bundle's check. Then the envelope pipeline from stage 4, with the
+    bundle's key records and delegation presented and the delegation's time judged at the hint's `issued_at`."""
+    v, _ = E.verify_shape_and_header(envelope)
+    if not v.ok:
+        return v, None
+    header = json.loads(b64url_decode(envelope["protected"]).decode("utf-8"))
+    if "delegations" in header or "dsip_keys" in header:
+        return Verdict.reject("hint-header"), None
+    v, p = parse_payload(b64url_decode(envelope["payload"]))
+    if not v.ok:
+        return v, None
+    if len(E.frame(envelope).encode("utf-8")) > HINT_MAX_BYTES:
+        return Verdict.reject("hint-too-large"), None
+    records, delegations = [], []
+    if "credentials" in p:
+        held = next((b for b in bundles if isinstance(b, str) and bundle_name(b) == p["credentials"]), None)
+        if held is None:
+            return Verdict.reject("credentials-missing"), None
+        v, b = check_bundle(held, p.get("subject"), ctx)
+        if not v.ok:
+            return v, None
+        records = list(b["keys"])
+        delegations = [b["delegation"]] if "delegation" in b else []
+    at = p["issued_at"]
+    return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at)

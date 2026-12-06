@@ -1,0 +1,23 @@
+{
+  "vector": "messaging/hpke-open-xwing-short-enc",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An `enc` that is not 1,120 bytes (here 1.0's 32) does not open.",
+  "spec_ref": [
+    "M§6.9",
+    "§10.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "hpke-open",
+    "enc_hex": "2a62794d03eacd41a7fe990a3cea091c0e211453d8cbf34e4a54586848df6c56",
+    "sk_r_hex": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f",
+    "info_hex": "64736970207365616c656420626f6479207631",
+    "aad_hex": "696e766974650030314a35593051364b385a4a344d324e37503952335335543756006469643a647369703a61006469643a647369703a62",
+    "ct_hex": "a0df8215342a00bdb31ffa8b5297a117db0ba011edb60a83810d6923735e6227784986b3035672971b532db686c9cedb5d303d3f91cabeda686c280d4af04857c939b3d88fcf4f3f6a3c9d0032eb979f6c18ca3e99d3aff99ac3cf27b12174a76d2c095376b5289b7fc371ccab6a797ecdcc0a783acf07a11a20af2868d5410c872646821d24f5af495667af2008eac549d6153a070b6c57b965a98d539f750d231c1a1ec89ae8773a5cfa2f7a7f106853f8860647434bcb7a906bc67f9eb9312e5136153bc93f9ccf2e8dae246b45dbbaec16a9acea51118941312bae85a2028aacec47d60a2404e58334d719e2692ddbb6f3546572bbc09d43acb6b97536860df1831a4f2ba32d5842e6ee3afa4db1"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "hpke-open-failed"
+  }
+}

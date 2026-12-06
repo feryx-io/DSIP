@@ -33,22 +33,43 @@ def vectors() -> list[dict]:
     good = signed(inv, "alice-phone")
 
     # --- signature and header
-    out.append(env_vector("valid-ed25519", "Well-formed invite signed by alice-phone's own did:key; kid resolves to from.",
+    out.append(env_vector("valid-composite", "Well-formed invite signed by alice-phone's own did:dsip key (ML-DSA-65-Ed25519); the receiver holds its key record and kid resolves to from.",
                           ["§10.2"], good, accept(type="invite", signer=APH, identity=APH)))
     out.append(env_vector("tampered-payload", "One payload byte changed after signing; signature must fail over the exact bytes.",
                           ["§10.2"], tamper_payload(good), reject("signature-invalid")))
     out.append(env_vector("wrong-signature-bytes", "Signature from a different key substituted into an otherwise valid envelope.",
                           ["§10.2"], {**good, "signature": signed(inv, "mallory")["signature"]}, reject("signature-invalid")))
-    out.append(env_vector("alg-es256-rejected", "ES256 is MAY in §10.2; this implementation rejects anything but EdDSA.",
+    out.append(env_vector("alg-es256-rejected", "ES256 is not the 2.0 algorithm: anything but ML-DSA-65-Ed25519 is rejected.",
                           ["§10.2"], signed(inv, "alice-phone", alg="ES256"), reject("alg-unsupported")))
+    out.append(env_vector("alg-eddsa-rejected", "EdDSA, 1.0's algorithm, is rejected: there is no classical fallback.",
+                          ["§10.2", "§11.4"], signed(inv, "alice-phone", alg="EdDSA"), reject("alg-unsupported")))
+    out.append(env_vector("alg-ml-dsa-65-rejected", "Pure ML-DSA-65 is not a 2.0 algorithm either.",
+                          ["§10.2"], signed(inv, "alice-phone", alg="ML-DSA-65"), reject("alg-unsupported")))
+    sig = b64url_decode(good["signature"])
+    out.append(env_vector("signature-ed25519-half-invalid", "The ML-DSA-65 half verifies and the Ed25519 half (the last 64 "
+                          "bytes) is another signature: both halves must verify.", ["§10.2"],
+                          {**good, "signature": b64url_encode(sig[:3309] + b64url_decode(signed(invite("inv-other"), "alice-phone")["signature"])[3309:])},
+                          reject("signature-invalid")))
+    out.append(env_vector("signature-ml-dsa-half-invalid", "The Ed25519 half verifies and the ML-DSA-65 half is another "
+                          "signature.", ["§10.2"],
+                          {**good, "signature": b64url_encode(b64url_decode(signed(invite("inv-other"), "alice-phone")["signature"])[:3309] + sig[3309:])},
+                          reject("signature-invalid")))
+    out.append(env_vector("signature-ed25519-only", "A bare 64-byte Ed25519 signature, as 1.0 carried: not 3,373 bytes.",
+                          ["§10.2"], {**good, "signature": b64url_encode(sig[3309:])}, reject("signature-invalid")))
     out.append(env_vector("alg-none-rejected", "alg=none must be rejected.", ["§10.2"],
                           signed(inv, "alice-phone", alg="none"), reject("alg-unsupported")))
     out.append(env_vector("header-missing-kid", "Protected header without kid.", ["§10.2"],
-                          _custom_header(inv, "alice-phone", {"alg": "EdDSA"}), reject("header-invalid")))
+                          _custom_header(inv, "alice-phone", {"alg": E.ALG}), reject("header-invalid")))
     out.append(env_vector("kid-not-did-url", "kid is not a DID URL with a fragment.", ["§10.2"],
                           signed(inv, "alice-phone", kid="not-a-did"), reject("kid-invalid")))
-    out.append(env_vector("kid-did-key-wrong-fragment", "did:key kid whose fragment does not name the key itself.",
+    out.append(env_vector("kid-did-dsip-other-fragment", "A did:dsip kid whose fragment is not #sig: no other fragment resolves.",
                           ["§10.2", "§7.2"], signed(inv, "alice-phone", kid=f"{APH}#other"), reject("kid-unresolvable")))
+    out.append(env_vector("kid-did-dsip-ka-fragment", "#ka is the key agreement key: it signs nothing.",
+                          ["§10.2", "§7.2"], signed(inv, "alice-phone", kid=f"{APH}#ka"), reject("kid-unresolvable")))
+    out.append(env_vector("kid-did-key-unresolvable", "did:key is not a 2.0 method: its kid is unresolvable.",
+                          ["§7.2"], signed({**inv, "from": DID_KEY}, "alice-phone", kid=f"{DID_KEY}#{DID_KEY[8:]}"),
+                          reject("kid-unresolvable")))
+    out += key_record_vectors(inv)
     out.append(env_vector("kid-unknown-did-web", "did:web kid for a domain with no DID document available.",
                           ["§8.1"], signed(inv, "alice-phone", kid="did:web:nowhere.example#key-1"), reject("kid-unresolvable")))
     out.append(env_vector("envelope-extra-member", "Envelope object with a fourth member is not the §10.2 shape.",
@@ -302,21 +323,21 @@ def vectors() -> list[dict]:
                           "Introduction validity one second over the 604,800 s cap is rejected: the cap bounds how long "
                           "its id stays replay-tracked (Impl: spec-gap 31).", ["§19.4", "§12.9"],
                           signed(over, "carol-phone"), reject("introduction-validity")))
-    big = {**intro, "identity": {"display_name": "Carol", "claims": [{"blob": "x" * 4000}]}}
-    out.append(env_vector("introduction-too-large", "Encoded introduction envelope exceeds the 4,096-byte core constant.", ["§19.4"],
+    big = {**intro, "identity": {"display_name": "Carol", "claims": [{"blob": "x" * 24000}]}}
+    out.append(env_vector("introduction-too-large", "Encoded introduction envelope exceeds the 24,576-byte core constant.", ["§19.4"],
                           signed(big, "carol-phone"), reject("introduction-too-large")))
-    # profile-card/1.0 (spec-gap 186): a sealed introduction listing the extension, up to 16,384 bytes
+    # profile-card/1.0 (spec-gap 186): a sealed introduction listing the extension, up to 36,864 bytes
     carded = lambda n: {**{k: v for k, v in intro.items() if k != "purpose"}, "id": uid(f"intro-card-{n}"),
                         "dsip": {**F.VERSION, "extensions": ["profile-card/1.0"]},
-                        "sealed": {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE",
+                        "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                                    "ct": "c" * n}}
-    out.append(env_vector("introduction-card-over-4096-accepted",
-                          "A sealed introduction that lists profile-card/1.0 is accepted over 4,096 bytes: about 10,000 here.", ["§19.4"],
-                          signed(carded(6800), "carol-phone"), accept(type="introduction", signer=F.did("carol-phone"), identity=F.did("carol-phone"))))
-    out.append(env_vector("introduction-card-too-large", "Over 16,384 bytes it is refused, extension or not.", ["§19.4"],
-                          signed(carded(12300), "carol-phone"), reject("introduction-too-large")))
-    out.append(env_vector("introduction-sealed-unlisted-too-large", "The same sealed body without the extension is held to 4,096.", ["§19.4"],
-                          signed({**carded(6800), "id": uid("intro-card-unlisted"), "dsip": F.VERSION}, "carol-phone"),
+    out.append(env_vector("introduction-card-over-core-cap-accepted",
+                          "A sealed introduction that lists profile-card/1.0 is accepted over 24,576 bytes: about 34,000 here.", ["§19.4"],
+                          signed(carded(16000), "carol-phone"), accept(type="introduction", signer=F.did("carol-phone"), identity=F.did("carol-phone"))))
+    out.append(env_vector("introduction-card-too-large", "Over 36,864 bytes it is refused, extension or not.", ["§19.4"],
+                          signed(carded(22000), "carol-phone"), reject("introduction-too-large")))
+    out.append(env_vector("introduction-sealed-unlisted-too-large", "The same sealed body without the extension is held to 24,576.", ["§19.4"],
+                          signed({**carded(16000), "id": uid("intro-card-unlisted"), "dsip": F.VERSION}, "carol-phone"),
                           reject("introduction-too-large")))
     from .presence_vectors import envelope_vectors
     from . import presence_sealed
@@ -335,4 +356,61 @@ def _custom_header(payload, signer_name, header):
 
 def _raw_signed(text: str, signer_name: str):
     k = F.KEYS[signer_name]
-    return E.sign_bytes(text.encode("utf-8"), k, k.kid)
+    extra = None if signer_name in F.STANDARD_RECORD_NAMES else {"dsip_keys": [k.record_b64]}
+    return E.sign_bytes(text.encode("utf-8"), k, k.kid, extra)
+
+
+def key_record_vectors(inv: dict) -> list[dict]:
+    """Key records and `dsip_keys` (§7.2; 2.0, spec-gap 197): a did:dsip resolves by a record that hashes to it."""
+    out = []
+    R = ["§7.2", "§10.2"]
+    none = default_context(key_records=[])
+    APH_REC, A_REC = F.key_records("alice-phone")[0], F.key_records("alice")[0]
+    ok = accept(type="invite", signer=APH, identity=APH)
+    out.append(env_vector("key-record-presented", "The receiver holds no key record; the envelope presents its signer's in "
+                          "`dsip_keys`.", R, signed(inv, "alice-phone", header_extra={"dsip_keys": [APH_REC]}), ok, ctx=none))
+    out.append(env_vector("key-record-not-held", "The receiver holds no key record and the envelope presents none: the kid "
+                          "is unresolvable.", R, signed(inv, "alice-phone"), reject("kid-unresolvable"), ctx=none))
+    out.append(env_vector("key-record-of-another-did", "`dsip_keys` holds a record that hashes to another DID: it serves "
+                          "nothing here.", R, signed(inv, "alice-phone", header_extra={"dsip_keys": [A_REC]}),
+                          reject("kid-unresolvable"), ctx=none))
+    out.append(env_vector("key-record-extra-ignored", "Records no verification needs are ignored, in any order.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": [A_REC, APH_REC] + F.key_records("mallory")}), ok,
+                          ctx=none))
+    raw = b64url_decode(APH_REC)
+    out.append(env_vector("key-record-altered", "One octet of the presented record changed: it no longer hashes to the DID.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": [b64url_encode(raw[:-1] + bytes([raw[-1] ^ 1]))]}),
+                          reject("kid-unresolvable"), ctx=none))
+    out.append(env_vector("key-record-not-base64url", "A `dsip_keys` entry that is not a key record at all is ignored like any "
+                          "record that serves nothing.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": ["not a record", APH_REC]}), ok, ctx=none))
+    out.append(env_vector("key-records-four", "Four entries is the most a header may carry.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": [APH_REC] + F.key_records("alice", "bob", "carol")}),
+                          ok, ctx=none))
+    out.append(env_vector("key-records-five", "Five entries is a schema failure of the protected header, whatever they are.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": [APH_REC] + F.key_records("alice", "bob", "carol", "dave")}),
+                          reject("header-invalid")))
+    out.append(env_vector("key-records-not-an-array", "`dsip_keys` that is not an array of strings.", R,
+                          signed(inv, "alice-phone", header_extra={"dsip_keys": APH_REC}), reject("header-invalid")))
+    out.append(env_vector("did-case-insensitive", "A did:dsip is compared after lowercasing: the kid and `from` in upper case "
+                          "resolve to the same record.", R,
+                          signed({**inv, "from": UP(APH)}, "alice-phone", kid=UP(APH) + "#sig"),
+                          accept(type="invite", signer=UP(APH), identity=UP(APH))))
+    inv_identity = {**inv, "from": ALICE}
+    dlg = F.standard_delegations()[0]
+    out.append(env_vector("key-records-serve-the-delegation", "A device presents its delegation, its own record and its "
+                          "subject's: the subject's record verifies the delegation.", R + ["§7.4"],
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [dlg], "dsip_keys": [APH_REC, A_REC]}),
+                          accept(type="invite", signer=APH, identity=ALICE), ctx=default_context(delegations=[], key_records=[])))
+    out.append(env_vector("delegation-subject-record-missing", "The same without the subject's record: the delegation's "
+                          "signature cannot be checked.", R + ["§7.4"],
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [dlg], "dsip_keys": [APH_REC]}),
+                          reject("delegation-invalid"), ctx=default_context(delegations=[], key_records=[])))
+    return out
+
+
+DID_KEY = "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+
+
+def UP(did: str) -> str:
+    return "did:dsip:" + did[len("did:dsip:"):].upper()

@@ -1,0 +1,51 @@
+{
+  "vector": "semantic/introduction-listed-unsealed-size-over-core-cap",
+  "format": 1,
+  "kind": "semantic",
+  "description": "The extension without sealed stays at 24,576.",
+  "spec_ref": [
+    "§19.4"
+  ],
+  "context": {
+    "now": 1760000000,
+    "supported": {
+      "core": "2.0",
+      "profiles": [
+        "interactive-media/1.0",
+        "verified-broadcast/1.0"
+      ],
+      "extensions": []
+    },
+    "encoded_size": 24577
+  },
+  "input": {
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "interactive-media/1.0"
+        ],
+        "extensions": [
+          "profile-card/1.0"
+        ],
+        "critical": []
+      },
+      "type": "introduction",
+      "id": "01K742SG00Z41R1RN63EB956CH",
+      "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+      "to": "did:web:example.com:users:bob",
+      "identity": {
+        "display_name": "Carol Nguyen",
+        "claims": []
+      },
+      "purpose": "Hello.",
+      "issued_at": 1760000000,
+      "expires_at": 1760604800
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "introduction-too-large"
+  }
+}

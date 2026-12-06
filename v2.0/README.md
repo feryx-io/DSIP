@@ -3,7 +3,7 @@
 DSIP Core 2.0 is a draft, assembled from 1.0 at tag `poc-v1.0` plus the in-place 1.0 clarifications (Appendix A.16).
 It replaces every public-key algorithm 1.0 used, while DSIP had no deployments. The state machine, messages, reason
 registry and transport are 1.0's. Appendix A.17 of `dsip_v_2_0_decentralized_session_initiation_protocol.md` lists
-what 2.0 changes, with spec-gaps 197–205. `../v1.0/` stays as it is: 1.0 is final, and 2.0 does not negotiate with it
+what 2.0 changes, with spec-gaps 197–207. `../v1.0/` stays as it is: 1.0 is final, and 2.0 does not negotiate with it
 (§11.4).
 
 | | 1.0 | 2.0 |
@@ -43,9 +43,12 @@ an X-Wing `seal_key` and a `did:dsip` wake key; `key-packages` `remaining`. `dsi
 not a schema one (§11.4). Nothing reads the two new schemas yet: where they sit in the verdict pipeline is settled
 with the vectors.
 
+**Vectors: done for the Python harness** (2,670 vectors; spec-gaps 206, 207). `impl/tools` signs and verifies 2.0, and
+`impl/vectors` is regenerated. What the suite had to decide is spec-gap 207.
+
 **Not done yet.** Per the engineering rules, the next steps are, in order:
 
-1. The vectors: every vector that holds a key, a signature, a DID or a sealed value changes, and `alg-unsupported`,
+1. (done) The vectors: every vector that holds a key, a signature, a DID or a sealed value changes, and `alg-unsupported`,
    `kid-unresolvable`, `sealed-alg-unsupported` and the `pkarr` kind change meaning or go
    (`impl/vectors/README.md`).
 2. `impl-ts`, then dsip-rs, until all three agree; then tag `poc-v2.0`.

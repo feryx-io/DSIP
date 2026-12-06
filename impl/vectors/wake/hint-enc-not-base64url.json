@@ -10,9 +10,9 @@
   "input": {
     "check": "open-hint",
     "sealed": {
-      "alg": "hpke-base-x25519-sha256-aes128gcm",
+      "alg": "hpke-base-xwing-sha256-aes256gcm",
       "enc": "!!",
-      "ct": "dnSnFvwDSCPo-20ucdcFaagHkyjsGlBUkVCqhYW-d-yQe9RG0w592G_tnqi-9kYCbnmHhV2GbTPI9UqALapfeuFlyZAAdESwaxR6JTZIZr_FD2t8pkxFDz-3bpyHktVG1Q_AYKPILRQ1KmVkvRS23nFz_Q2VXlGXGxsKmK7ApXeAzL5BfdQhRTqn8Ax5YWnXmePx9qMbbitueePUiBLr9MiK9Z1YIzrLOcWWKeL1x4pTSERAdLIEGXhjZKsz9MMh5jNTLKTWDG_b30J8gUayVVuaWq9HzWEk2eJ06kWCPCob1tUklvxqlVnIrNS0uPINo2NKbTGBL9Mn7E-Q7ex1dj871m43AhtAnYUQwSjJ5eo"
+      "ct": "msWXV_K_CJc6qZZH2CLQpnoJ8rPmiY7pqaK0sprnflFok-AOIP7mbGe5NG_Q-tGhbh_XZIivvQXL7RU0eW-QnJTAfEZ2qFNEA6uxoi7YOACMwLJXUiIP9nJVa-3mz8IKyhsvsY_a3XjeFqDd4cqMBPZGoZukdgwW-Gt2wNByzVGB7SpfsmulcADaYXDsIWhWEHYTiu31ZhWRl8n7zqeUp6KdKwHbGBsmK5nt3w8LEukK270bFHOxpV6Twvjfb9Zyibq1K4Porvmw-bawpnOfDGXJjOGIf4lH9db9sPHg36HSRKUlNX-9XHSZp1O6gziuMrLxkPjSrhgFgjFzdjKQivElBFTKWyW55LN02Ntq6hU"
     },
     "session": "01K742SG00T7M5HCMD8XRTV0PM",
     "secret_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f20"

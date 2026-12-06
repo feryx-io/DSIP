@@ -1,6 +1,6 @@
 """Sealed-body vectors — stage 12b on decoded payloads (§10.4, extension `sealed-body/1.0`; spec-gap 97).
 
-Kind `semantic`. A context with `unseal_key_hex` (the addressee's X25519 private key) is the addressee: it opens
+Kind `semantic`. A context with `unseal_key_hex` (the addressee's 32-byte X-Wing seed) is the addressee: it opens
 `sealed`, then stages 13–14 run on the merged payload. A context with `router: true` routes: it never opens, the clear part is validated as it stands,
 and §11.2's critical-extension rule does not apply (it binds the addressee). Ciphertexts are deterministic (the ephemeral key is derived from the vector label).
 """
@@ -11,7 +11,7 @@ import json
 
 from .. import fixtures as F
 from ..crypto import b64url_encode
-from ..messaging import hpke_derive_sk, hpke_seal, x25519_public
+from ..messaging import hpke_derive_sk, hpke_seal, xwing_public
 from ..semantic import SEALED_BODY_ALG, SEALED_BODY_EXT, SEALED_BODY_INFO, sealed_body_aad
 from .common import NOW, AUDIO_SELECTION, MEDIA_OFFER, ONE_TRANSPORT, invite, session_msg, vector, accept, reject
 
@@ -33,7 +33,7 @@ def seal(payload: dict, fields: list[str], to_sk: bytes, label: str, *, plaintex
     p = copy.deepcopy(payload)
     body = {f: p.pop(f) for f in fields}
     pt = plaintext if plaintext is not None else padded(body)
-    enc, ct = hpke_seal(x25519_public(to_sk), SEALED_BODY_INFO, sealed_body_aad(aad_from or p), pt,
+    enc, ct = hpke_seal(xwing_public(to_sk), SEALED_BODY_INFO, sealed_body_aad(aad_from or p), pt,
                         hpke_derive_sk(b"dsip vectors: ephemeral " + label.encode()))
     p["sealed"] = {"alg": alg, "enc": b64url_encode(enc), "ct": b64url_encode(ct)}
     p["dsip"] = {**p["dsip"], "extensions": [*p["dsip"]["extensions"], SEALED_BODY_EXT]}
@@ -100,7 +100,7 @@ def vectors() -> list[dict]:
     # --- stage 12b refusals, in order
     out.append(sv("sealed-not-critical", "sealed present but sealed-body/1.0 is not listed in dsip.critical.",
                   seal(inv, INVITE_SEALABLE, BOB_KA_SK, "inv-nc", critical=False), reject("sealed-not-critical")))
-    out.append(sv("sealed-alg-unknown", "An alg other than hpke-base-x25519-sha256-aes128gcm.",
+    out.append(sv("sealed-alg-unknown", "An alg other than hpke-base-xwing-sha256-aes256gcm.",
                   seal(inv, INVITE_SEALABLE, BOB_KA_SK, "inv-alg", alg="hpke-base-x448-sha512-aes256gcm"),
                   reject("sealed-alg-unsupported")))
     tampered = copy.deepcopy(sealed_inv)

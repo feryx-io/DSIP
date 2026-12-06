@@ -16,8 +16,8 @@
       {
         "event": {
           "relay": "bind",
-          "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-          "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
         },
         "expect": {
           "emit": [],
@@ -28,8 +28,8 @@
       {
         "event": {
           "relay": "bind",
-          "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-          "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+          "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
         },
         "expect": {
           "emit": [],
@@ -42,8 +42,8 @@
           "recv": {
             "type": "invite",
             "id": "01K742SG00YYNVBMYAQK1CB31F",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
-            "to": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "expires_at": 1760000030
           }
         },
@@ -51,13 +51,13 @@
           "emit": [
             {
               "deliver": {
-                "leg": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "leg": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                 "type": "invite"
               }
             },
             {
               "deliver": {
-                "leg": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                "leg": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "type": "invite"
               }
             }
@@ -65,8 +65,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "delivered"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "delivered"
               },
               "outcome": null
             }
@@ -79,7 +79,7 @@
           "recv": {
             "type": "progress",
             "id": "01K742SGZ8RPWNW0VMA0R8BQXM",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SG00YYNVBMYAQK1CB31F",
             "status": "ringing"
           }
@@ -90,15 +90,15 @@
               "forward": {
                 "type": "progress",
                 "status": "ringing",
-                "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+                "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
               }
             }
           ],
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "delivered"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "delivered"
               },
               "outcome": null
             }
@@ -115,8 +115,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "expired"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "expired"
               },
               "outcome": null
             }
@@ -133,8 +133,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "expired"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "expired"
               },
               "outcome": null
             }
@@ -147,7 +147,7 @@
           "recv": {
             "type": "reject",
             "id": "01K742X560JRTJH44XNJXMMA92",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SG00YYNVBMYAQK1CB31F",
             "reason": "user.no-answer"
           }
@@ -158,15 +158,15 @@
               "forward": {
                 "type": "reject",
                 "reason": "user.no-answer",
-                "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+                "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
               }
             }
           ],
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "rejected",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "expired"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "rejected",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "expired"
               },
               "outcome": "rejected"
             }

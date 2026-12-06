@@ -11,8 +11,8 @@
     "schema": "introduction",
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "interactive-media/1.0"
         ],
@@ -21,7 +21,7 @@
       },
       "type": "introduction",
       "id": "01K742SG00Z41R1RN63EB956CH",
-      "from": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+      "from": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
       "to": "did:web:example.com:users:bob",
       "identity": {
         "display_name": "Alice"
@@ -29,7 +29,7 @@
       "issued_at": 1760000000,
       "expires_at": 1760604800,
       "sealed": {
-        "alg": "hpke-base-x25519-sha256-aes128gcm",
+        "alg": "hpke-base-xwing-sha256-aes256gcm",
         "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"
       }
     }

@@ -12,8 +12,8 @@
     "schema": "invite",
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "interactive-media/1.0"
         ],
@@ -22,7 +22,7 @@
       },
       "type": "invite",
       "id": "01K742SG001QG79X9HH56TS8SW",
-      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu\n",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq\n",
       "to": "did:web:example.com:users:bob",
       "intent": "interactive",
       "identity": {

@@ -3,7 +3,7 @@
 ## A Narrow Core for Trusted Real-Time Media Sessions
 
 **Version:** 2.0 (draft)
-**Status:** Draft — DSIP Core 2.0 (`dsip.core` `2.0`): the post-quantum revision of Core 1.0 (spec-gaps 197–205, Appendix A.17). Not negotiable with 1.0 (§11.4)
+**Status:** Draft — DSIP Core 2.0 (`dsip.core` `2.0`): the post-quantum revision of Core 1.0 (spec-gaps 197–207, Appendix A.17). Not negotiable with 1.0 (§11.4)
 **Editor:** James Ferris
 **Date:** December 2026
 **Supersedes:** 1.0
@@ -941,7 +941,7 @@ session.unsupported-wire-format
 `dsip.min_core`. 2.0 changes the signature algorithm, the sealing suite and the self-certifying DID method (§7.2,
 §10.2, §10.4), so no 1.0 envelope verifies under 2.0 and no 2.0 envelope under 1.0. 2.0 is therefore **not
 negotiated** with 1.0, despite §11.2: a 2.0 receiver MUST reject a payload whose `dsip.core` or `dsip.min_core` is not
-`2.0` with `session.unsupported-core-version`, and MUST NOT fall back to 1.0's algorithms for any peer. A 2.0
+a 2.x version (spec-gap 206) with `session.unsupported-core-version`, and MUST NOT fall back to 1.0's algorithms for any peer. A 2.0
 implementation that also speaks 1.0 runs them as two protocols, with separate identities and connections, and never
 lets a 1.0 exchange stand in for a 2.0 one. Accepting 1.0 from a 2.0 peer would give an attacker a classical-only
 downgrade (§20.4). DSIP 1.0 had no deployments when 2.0 was drafted, which is why the break was made then.
@@ -3015,7 +3015,7 @@ or rejects.
 
 ### A.17 From 1.0 to 2.0 (draft): post-quantum
 
-2.0 replaces every public-key algorithm 1.0 used, while DSIP had no deployments (spec-gaps 197–205). The state
+2.0 replaces every public-key algorithm 1.0 used, while DSIP had no deployments (spec-gaps 197–207). The state
 machine, messages, reason registry and transport are 1.0's. It is not negotiable with 1.0 (§11.4).
 
 - Signatures: `ML-DSA-65-Ed25519`, the RFC 10073 composite `id-MLDSA65-Ed25519-SHA512` under a DSIP `alg` value

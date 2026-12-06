@@ -6199,3 +6199,55 @@ bundle some time after its last hint expires, for a waker's next scheduled hint.
 
 Vectors: the `dht/` hint vectors gain a bundle and its checks (missing, wrong hash, a foreign key record, a
 delegation of another subject, over the cap); `wake/schedule-*` gain `credentials` held, given and missing.
+
+## 206. §11.4 — "not 2.0" refuses 2.1, and says nothing of a 1.0 floor
+
+§11.4 said a 2.0 receiver rejects a payload "whose `dsip.core` or `dsip.min_core` is not `2.0`". Read literally that
+refuses `core` `2.1` from a later 2.x sender, against §11.2 and against the paragraph that follows it ("the rule that
+follows is 1.0's, carried to 2.x"). The sentence was written to keep 1.0 out, not to freeze the minor version.
+
+Choices: (a) literal: exactly `2.0`; (b) the major version: `core` and `min_core` are both 2.x, and `min_core` is not
+above the receiver's own version.
+
+**Chosen: (b).** `core` `2.3` / `min_core` `2.0` is accepted; `core` `1.0`, and `core` `2.0` with `min_core` `1.0`
+(a sender that says it would accept 1.0), are refused with `session.unsupported-core-version`. §11.4's sentence now
+says "is not a 2.x version". Vectors: `semantic/version-core-1-0-rejected`, `version-min-core-1-0-rejected`,
+`version-minor-newer-accepted`, `version-min-core-above-ours`.
+
+## 207. Vectors for 2.0 — what the suite had to decide
+
+Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec text left open; all are in
+`impl/vectors/README.md`, and the spec text where it had a sentence to fix.
+
+1. **A hint's pipeline order (Hints §4).** A hint names its bundle in its payload, so the payload is parsed before
+   the signature is checked, which no other envelope does. Order chosen: shape and header, `hint-header`, payload
+   parse, `hint-too-large`, `credentials-missing`, the bundle check, then the usual pipeline from `kid` resolution.
+   New codes `hint-header` and `hint-too-large` (the text said "refused" and "MUST NOT exceed" without a code).
+2. **`credentials` that is not a hash** (a number, a wrong length) is `credentials-missing`, since it is read before
+   the schema; the schema would refuse it later.
+3. **A bundle's `key_agreement`** is verified with the clock at its own `issued_at`, which is how "expiry is not
+   checked here" is given a definite meaning: its lifetime cap is still checked, its expiry and start are not.
+4. **A bundle's key records** are matched against the `device` of its `delegation` before that delegation is
+   verified, so a stray record is `credentials-invalid` even beside a bad delegation.
+5. **`dsip_keys` that is not an array of at most 4 strings** is `header-invalid`, before `alg-unsupported`. An entry
+   that is not a key record of a DID the envelope needs is ignored, well-formed or not.
+6. **The `mls_key` rule is core's** (§7.4). A delegation that breaks it is `delegation-invalid` wherever a delegation
+   is verified, a call's included, before `delegation-capability`. Choices were: only where MLS reads it (M§6.2), or
+   everywhere. Everywhere, because §7.4 states the MUST and a delegation is one credential.
+7. **A `did:dsip` in upper case** resolves to the same record and is reported as it was written
+   (`envelope/did-case-insensitive`). Open: whether routing and binding tables must fold case too. §7.2 says only
+   "a resolver compares it after lowercasing".
+8. **`hint-schedule` `credentials`** is checked before any hint, and a bad one refuses the message even when the
+   hints would verify with a bundle already held.
+9. **Reproducible signatures.** The generator signs with FIPS 204's deterministic ML-DSA (dilithium-py) and
+   derandomized ML-KEM encapsulation (kyber-py), because `cryptography` only makes hedged signatures; it verifies and
+   opens with `cryptography`. The X-Wing known answer in `messaging/hpke-open-xwing-known-answer` was sealed by the
+   Rust `x-wing` and `hpke-rs` crates in the spike and opened by three implementations.
+10. **Gone with 2.0:** the `pkarr` kind (95 vectors), `messaging` checks `hpke-derive-key-pair` and
+    `x25519-key-agreement`, `key-agreement/recipient-derived`, `presence/audience-tag-from-clamped-secret`.
+11. **Not yet moved:** `did-webvh/` documents still carry Ed25519 `Multikey` methods. The log proofs are the
+    method's own (§7.2), but the documents those vectors return hold no key a 2.0 verifier reads; they test the log.
+    The introduction caps in the suite are measured with `dsip_keys` in the protected header, which the 24,576-byte
+    cap was sized for.
+
+Until `impl-ts` and dsip-rs are ported, `parity.py` and `parity_ts.py` fail on this branch by design.

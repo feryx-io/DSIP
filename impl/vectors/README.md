@@ -1,9 +1,11 @@
 # DSIP Conformance Test Vectors
 
-**Tracks:** DSIP Core 1.0 (`v1.0/`, in progress; v0.17 final at `poc-v0.17`) + JSON Schema set 1.0 (draft 2020-12); the Messaging Profile schema set for `messaging/`
+**Tracks:** DSIP Core 2.0 (`v2.0/`, draft; 1.0 final at `poc-v1.0`) + JSON Schema set 2.0 (draft 2020-12); the Messaging Profile schema set for `messaging/`
+
+**2.0 (spec-gaps 197–206).** Every vector that holds a key, a signature, a DID or a sealed value is 2.0's: signatures are `ML-DSA-65-Ed25519`, identities without a document are `did:dsip`, sealing is X-Wing HPKE, and a reachability hint is verified through the credential bundle it names. The `pkarr` kind is gone with Pkarr itself (DHT Hints Profile §9). Until `impl-ts` and dsip-rs are ported, only the Python harness runs this suite.
 **Format version:** 1
 
-These vectors are the language-neutral conformance contract for DSIP Core v1.0.
+These vectors are the language-neutral conformance contract for DSIP Core 2.0.
 They are *generated* by `impl/tools/generate_vectors.py` (deterministic keys,
 deterministic ULIDs, byte-reproducible signatures) and *verified* independently
 by the Python harness (`impl/tools/run_vectors.py`), the Rust runner
@@ -25,7 +27,7 @@ vectors/
   payload/     JSON Schema pass/fail per message type (shape only)
   semantic/    Stateless post-schema checks (schema README list of 11)
   state/       Scripted endpoint and relay state-machine traces (§12)
-  transport/   ws/1.0 hello binding, anti-splicing, size cap (§13.2)
+  transport/   ws/2.0 hello binding, anti-splicing, size cap (§13.2)
   dht/         Reachability hint records and §8.3 conflict rules
   broadcast/   Receiver-side verification of a publication record and its provenance (§22)
   trust/       The basis-of-verification lines a client shows (§18.1, §6.3) — exact text
@@ -33,7 +35,6 @@ vectors/
   device-events/ Device Events Profile 1.0 (E§3–E§6): traps → events → alarms, the alarm list, escalation
   recording/   Recording Profile draft (C§3–C§6): the counterparty's consent, recorded conversations, the recorder leg
   alias-transparency/ Alias Transparency Profile draft (T§2–T§5): KEYTRANS building blocks, alias normalization
-  pkarr/       Reachability hints on Pkarr / BEP 44 for did:key subjects (§8.5; DHT Hints Profile §9; spec-gap 105)
   tn-binding/  Number Attestation Profile draft: a STIR-signed number → DID binding and its checks (N§3), the claim and
                identity-change warning (N§4–N§5), a node's store and the reader's choice (N§6–N§7), and the gateway's
                PASSporT verification, routing and assertion (N§4.1, N§6.1, G§5) (spec-gap 110)
@@ -48,13 +49,13 @@ vectors/
 ```
 
 One vector per file. The vector id is its path relative to `vectors/` without
-the `.json` suffix (e.g. `envelope/valid-ed25519`).
+the `.json` suffix (e.g. `envelope/valid-composite`).
 
 ## Common envelope
 
 ```json
 {
-  "vector": "envelope/valid-ed25519",
+  "vector": "envelope/valid-composite",
   "format": 1,
   "kind": "envelope",
   "description": "Human-readable statement of what is being tested",
@@ -92,15 +93,32 @@ A disagreement never becomes a recorded expectation: it becomes a hand-authored 
 
 All vectors share the fixture set in `fixtures.json` (also generated):
 
-- **Keys** are Ed25519, seeded with `sha256("dsip-vector:" + name)`; the
-  vectors carry only public material. `did:key` identifiers are the multicodec
-  `ed25519-pub` (0xed01) form, base58btc, `z6Mk…`.
+- **Keys.** Every fixture name has a composite signing key (§10.2), an X-Wing key agreement key (§10.4) and an MLS
+  signature key (§7.4), each from a 32-byte seed: Ed25519 from `sha256("dsip-vector:" + name)`, ML-DSA-65 from
+  `sha256("dsip-vector:" + name + ":ml-dsa")` (FIPS 204 `KeyGen_internal`'s ξ), X-Wing from `… + ":x-wing"` (the
+  X-Wing seed `sk`), ML-DSA-44 from `… + ":mls"`. The vectors carry only public material.
+- **`did:dsip`.** A fixture's DID is `did:dsip:` and the unpadded lowercase base32 of SHA-256 of its **key record**,
+  `0x02 ‖ sig_pub ‖ ka_pub ‖ next` (3,233 bytes; `next` is 32 zero octets in every fixture). Its `kid` is
+  `<did>#sig`. `fixtures.json` gives each name's `did`, `kid` and `key_record` (unpadded base64url).
+- **Signatures are reproducible.** The ML-DSA-65 half is FIPS 204's deterministic form (`rnd` of 32 zero octets), so
+  a vector's bytes are the same on every run and an implementation that signs deterministically reproduces them.
+  A hedged signature of the same input verifies equally; verifiers never depend on the form.
+- **Key records a receiver holds** are under `context.key_records` (a list of unpadded base64url records): its own
+  store (§7.2). `default_context` holds those of `alice`, `bob` and their four devices. Any other fixture signer
+  (`carol`, `mallory`, `dave`, …) presents its record in the protected header's `dsip_keys`, as a sender does.
+  Whatever carried it, a record counts for a DID when it hashes to it; nothing else is read from it but its two
+  keys. A DID is compared after lowercasing.
+- **Placeholder DIDs.** Table-shaped vectors name devices and identities that sign nothing with strings shaped like
+  a `did:dsip` (`did:dsip:bobrecaaaa…`, 52 characters of the base32 alphabet). They name no key record and nothing
+  resolves them.
 - **Identities:** `alice` and `bob` are identity controllers with delegated
   devices `alice-phone`, `alice-laptop`, `bob-phone`, `bob-laptop`. `bob-next` is
   the key bob's `did:web` identity rotates to (§7.5 vectors). `relay` is
   a relay identity. `carol` is an unknown first-contact identity. `mallory`
   holds a key with no delegation from anyone.
-- **`did:web` documents** for `did:web:example.com:users:bob` and
+- **`did:web` documents** carry their keys as §7.2 requires (spec-gap 198): a verification method of type
+  `JsonWebKey` whose `publicKeyJwk` is `{kty: "AKP", alg: "ML-DSA-65-Ed25519", pub}`. A method of another type or
+  `alg` is not one DSIP reads, and a `kid` naming it is unresolvable. Documents for `did:web:example.com:users:bob` and
   `did:web:relay.example.com` are supplied under `context.did_documents`
   wherever a vector needs them; resolvers under test MUST consult that map
   instead of the network.
@@ -121,19 +139,19 @@ implementation under test MUST emit that token when it signals the failure.
 
 | code | meaning | reason (when defined) |
 |---|---|---|
-| `frame-too-large` | text frame exceeds 65,536 bytes (§13.2) | `transport.envelope-too-large` |
+| `frame-too-large` | text frame exceeds 262,144 bytes (§13.2, `ws/2.0`) | `transport.envelope-too-large` |
 | `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings | |
-| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid` | |
-| `alg-unsupported` | `alg` is not `EdDSA` (ES256 is MAY; this PoC rejects it) (§10.2) | |
+| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is not an array of at most 4 strings (§7.2; checked before `alg-unsupported`) | |
+| `alg-unsupported` | `alg` is not `ML-DSA-65-Ed25519`, the one algorithm: `EdDSA`, `ES256` and `ML-DSA-65` are refused like any other (§10.2) | |
 | `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2) | |
-| `kid-unresolvable` | `kid` DID cannot be resolved, or fragment names no Ed25519 verification method (§8.1) | |
-| `signature-invalid` | Ed25519 verification over `protected.payload` failed (§10.2) | |
+| `kid-unresolvable` | `kid` DID cannot be resolved: no document, or its fragment names no `JsonWebKey` method holding an `ML-DSA-65-Ed25519` key; for a `did:dsip`, the fragment is not `sig`, or no key record held or presented hashes to the DID; any `did:key` (§7.2, §8.1) | |
+| `signature-invalid` | the signature is not 3,373 bytes, or either half fails: ML-DSA-65 (first 3,309 bytes, context the RFC 10073 label) and Ed25519 (last 64) both verify over `Prefix ‖ Label ‖ 0x00 ‖ SHA-512(protected.payload)` (§10.2) | |
 | `payload-not-utf8` | decoded payload is not valid UTF-8 (§10.3) | |
 | `payload-not-json` | payload is not a JSON object, or a string or member name anywhere in it holds a lone surrogate, written as an escape or not (§10.3; 1.x, spec-gap 188). Checked before `payload-float`. The same holds wherever this parse is used: a sealed plaintext (`sealed-plaintext-invalid`), `mls-conversation-bytes` | |
 | `payload-float` | any number in the payload is non-integer (§10.3) | |
 | `payload-shape` | core fields (`dsip`,`type`,`id`,`from`,`issued_at`,`expires_at`) missing or wrong primitive type, or `id` not a ULID (§10.3; every later stage that reads the id depends on it) | |
 | `signer-mismatch` | `kid` DID ≠ `from` DID and no delegation presented linking them (§7.4, check 3) | `transport.hello-rejected` on `hello` |
-| `delegation-invalid` | presented delegation fails: bad signature, wrong subject/device, not signed by subject controller | `transport.hello-rejected` on `hello` |
+| `delegation-invalid` | presented delegation fails: bad signature (its subject's key record neither held nor presented included), wrong subject/device, not signed by subject controller, or it breaks the `mls_key` rule of §7.4: with `dsip.messaging` in `capabilities`, `mls_key` is the unpadded base64url of 1,312 bytes; without it, there is no `mls_key` (2.0, spec-gap 203). The rule is checked before `delegation-capability` | `transport.hello-rejected` on `hello` |
 | `delegation-expired` | delegation not valid at `now` (`issued_at ≤ now < expires_at` required) | `transport.hello-rejected` on `hello` |
 | `delegation-capability` | delegation lacks `dsip.signaling` (every envelope binds under it; spec-gap 56) | `transport.hello-rejected` on `hello` |
 | `delegation-revoked` | a `delegation-revocation` signed by the subject covers the delegation (held, or in the subject's document) (§7.4, v0.8) | `transport.hello-rejected` on `hello` |
@@ -143,7 +161,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `hint-validity` | `reachability-hint` with `expires_at − issued_at` > 3,600 s (§12.9, DHT profile §2; spec-gap 96) | |
 | `presence-validity` | `presence` with `expires_at − issued_at` > 3,600 s (§12.9, P§3, P§8; v0.17, spec-gap 134) | |
 | `sealed-not-critical` | a payload carries `sealed` but `dsip.critical` does not list `sealed-body/1.0` (§10.4; spec-gap 97) | |
-| `sealed-alg-unsupported` | `sealed.alg` is not `hpke-base-x25519-sha256-aes128gcm` (§10.4; also sealed introductions, kind `messaging`) | |
+| `sealed-alg-unsupported` | `sealed.alg` is not `hpke-base-xwing-sha256-aes256gcm` (§10.4; also sealed introductions, kind `messaging`) | |
 | `body-unseal-failed` | `enc`/`ct` not base64url, or the HPKE open fails — wrong key, tampered, or AAD of another message (§10.4) | |
 | `sealed-plaintext-invalid` | the opened plaintext is not a §10.3 JSON object with at least one key, or its byte length is not a positive multiple of 256 (§10.4) | |
 | `sealed-field-not-sealable` | the plaintext holds a key outside the type's sealable fields (§10.4 table) | |
@@ -171,12 +189,16 @@ implementation under test MUST emit that token when it signals the failure.
 | `rotation-subject-mismatch` | `key-rotation.from` ≠ `subject` (§7.5) | |
 | `rotation-next-same-as-previous` | `key-rotation.next` = `previous` (§7.5) | |
 | `rotation-signer-not-previous` | `key-rotation` signed by a method other than `previous` without `recovery: true` (§7.5; `context.signer_kid`) | |
-| `introduction-too-large` | encoded introduction envelope > 4,096 bytes, or > 16,384 bytes when the payload carries `sealed` and `dsip.extensions` contains `profile-card/1.0` (§19.4; 1.x, spec-gap 186). The larger cap needs nothing in `context.supported`: it is the rule of every receiver and holder measured here | |
+| `introduction-too-large` | encoded introduction envelope > 24,576 bytes, or > 36,864 bytes when the payload carries `sealed` and `dsip.extensions` contains `profile-card/1.0` (§19.4; 1.x, spec-gap 186). The larger cap needs nothing in `context.supported`: it is the rule of every receiver and holder measured here | |
 | `grant-unknown-introduction` | `grant.session` references no known introduction (§19.4) and none of `context.held_grants` — the live grants the receiver holds from the signer's identity, which a grant may follow (spec-gap 150; absent = none) | |
 | `hello-in-reply-to-mismatch` | relay `hello.in_reply_to` ≠ the client hello id actually sent (§13.2, §20.5) | |
 | `hello-required` | session traffic before a verified `hello` (§13.2) | `transport.hello-required` |
 | `hint-subject-mismatch` | DHT hint whose verified identity is not its `subject` (§8.3) | |
-| `key-agreement-invalid` | DHT hint whose `key_agreement` member does not verify as a key agreement delegation of its `subject` (DHT Hints Profile §4; core §7.3; spec-gap 179); checked last, after `hint-subject-mismatch`, the version check and `schema-invalid` | |
+| `hint-header` | reachability hint whose protected header carries `delegations` or `dsip_keys` (DHT Hints Profile §2, §4; 2.0, spec-gap 205) | |
+| `hint-too-large` | reachability hint whose encoded envelope is over 8,192 bytes (DHT Hints Profile §2) | |
+| `credentials-missing` | reachability hint whose `credentials` does not name a bundle the verifier holds (DHT Hints Profile §4 step 1) | |
+| `credentials-invalid` | the named credential bundle is over 32,768 bytes, is not a §10.3 JSON object valid against `credential-bundle`, is another subject's, or holds a key record that is neither the subject's nor the delegated device's (DHT Hints Profile §2.1) | |
+| `key-agreement-invalid` | the named credential bundle's `key_agreement` does not verify as a key agreement delegation of its subject, expiry aside (DHT Hints Profile §2.1; core §7.3); after `credentials-invalid` and the bundle's `delegation-invalid` | |
 | `binding-ice-mode` | `transports[].ice` absent or not `trickle` (B§2) | `media.unsupported` |
 | `binding-sdp-missing` | webrtc descriptor without `sdp` (B§2) | `media.offer-required` on offers, `media.failed` on answers |
 | `binding-sdp-invalid` | `sdp` is not SDP (B§2) | `media.unsupported` / `media.failed` |
@@ -249,7 +271,7 @@ column is not applied to `notify`, which §15.4 never lists (spec-gap 73).
 "context": { "now": 1760000000, "did_documents": {}, "delegations": [], "seen_ids": [],
              "supported": {"core": "1.0", "profiles": ["interactive-media/1.0"], "extensions": []} },
 "input":   { "envelope": {"protected": "...", "payload": "...", "signature": "..."} },
-"expect":  { "verdict": "accept", "type": "invite", "signer": "did:key:z6Mk…", "identity": "did:key:z6Mk…" }
+"expect":  { "verdict": "accept", "type": "invite", "signer": "did:dsip:…", "identity": "did:dsip:…" }
 ```
 
 or `{"verdict": "reject", "code": "…", "reason": "…"}`. `signer` is the DID
@@ -281,13 +303,13 @@ Input is a decoded payload plus whatever receiver context the check needs:
 "expect":  { "verdict": "accept", "effective": {...}, "warnings": [...] } | { "verdict": "reject", "code": "…", "reason": "…" }
 ```
 
-**Sealed bodies (§10.4, spec-gap 97).** `context.unseal_key_hex` is the X25519 private key of the DID in `to`
-(32 bytes, hex; an identity's key agreement key, or a device `did:key`'s derived one): with it the receiver is the addressee and runs stage 12b. `context.router: true` makes the
+**Sealed bodies (§10.4, spec-gap 97).** `context.unseal_key_hex` is the X-Wing seed of the DID in `to`
+(32 bytes, hex: the seed `sk` its 1,216-byte key agreement key expands from): with it the receiver is the addressee and runs stage 12b. `context.router: true` makes the
 receiver a router instead: it never opens a seal, and for a payload carrying `sealed` the critical-extension
 rule of stage 12 does not apply to `sealed-body/1.0` (it binds the addressee); the clear part goes to stage 13
 as it stands. With neither, a sealed payload is validated as it stands (the schemas admit `sealed` in place of
-the type's sealable fields). Opening: HPKE (RFC 9180) base mode, DHKEM(X25519, HKDF-SHA256), HKDF-SHA256,
-AES-128-GCM; `info` = `dsip sealed body v1`; AAD = `type ‖ 0x00 ‖ id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` (UTF-8,
+the type's sealable fields). Opening: HPKE (RFC 9180) base mode, X-Wing (KEM `0x647a`), HKDF-SHA256,
+AES-256-GCM (`enc` is 1,120 bytes); `info` = `dsip sealed body v1`; AAD = `type ‖ 0x00 ‖ id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` (UTF-8,
 from the clear payload); `enc` and `ct` are base64url. Sealable fields: `invite` — `identity`, `intent`,
 `policy`, `media`, `transports`; `answer`, `update` — `answered_by`, `media`, `policy`, `transports`; `info` —
 `about`, `data`; `reject`, `cancel`, `bye` — `detail`. On accept, `effective.sealed` lists the opened keys,
@@ -316,8 +338,8 @@ attempt — through a scripted event sequence with a mock clock.
 ```json
 "context": {
   "component": "endpoint",
-  "self": {"device": "did:key:…alice-phone", "identity": "did:key:…alice"},
-  "identities": {"did:key:…bob-phone": "did:key:…bob", …},
+  "self": {"device": "did:dsip:…alice-phone", "identity": "did:dsip:…alice"},
+  "identities": {"did:dsip:…bob-phone": "did:dsip:…bob", …},
   "start": 1760000000,
   "timers": {"t_establish": 15, "t_ring": 120, "t_ring_local": 120}
 },
@@ -631,7 +653,7 @@ Emissions: `send subscribe`, `{"ui":"notify","event","state"}`, `{"ui":"subscrip
 
 ## Kind: `media-binding`
 
-WebRTC Media Binding 1.0 (`v1.0/dsip-webrtc-media-binding-v1.0.md`) conformance, below the
+WebRTC Media Binding 1.0 (`v2.0/dsip-webrtc-media-binding-v2.0.md`) conformance, below the
 envelope pipeline: inputs are decoded payloads or event traces. `input.check` selects:
 
 | check | input | expect |
@@ -661,7 +683,7 @@ The spec gives the *form* of each line; the exact text below is this suite's and
 
 | check | input | expect |
 |---|---|---|
-| `basis` | `identity` (DID), `claims` | with a gateway `tel` claim (the first `tel` claim whose `verifier` is a string; it outranks the carrying identity's own basis — a `tel` claim with a `binding` (N§4) is the identity's own number and never changes the basis): `Gateway attested by <verifier> · STIR attestation <A\|B\|C> (verified\|unverified)`, or `… · no attestation` when `attestation` is `none`; `<verifier>` is the host of the claim's `did:web` verifier. Otherwise `Self-issued identity` (`did:key`), `Domain verified (<did>)` (`did:web`), `Unrecognized identity method` |
+| `basis` | `identity` (DID), `claims` | with a gateway `tel` claim (the first `tel` claim whose `verifier` is a string; it outranks the carrying identity's own basis — a `tel` claim with a `binding` (N§4) is the identity's own number and never changes the basis): `Gateway attested by <verifier> · STIR attestation <A\|B\|C> (verified\|unverified)`, or `… · no attestation` when `attestation` is `none`; `<verifier>` is the host of the claim's `did:web` verifier. Otherwise `Self-issued identity` (`did:dsip`), `Domain verified (<did>)` (`did:web`), `Unrecognized identity method` |
 | `tel-caller` | `claim` | `PSTN caller <number>`, plus ` · <cnam>` when the claim has one; `null` for a claim that is not `tel`, or has no string `verifier` (a caller's own bound number, N§4, is not a PSTN caller) |
 | `downgrade` | `losses` (tokens of the gateway `downgrade` check) | `Trust downgraded crossing the gateway (§6.3)`, then `: ` and the losses joined by `; ` — `no-srtp-on-trunk` → `media is not encrypted on the PSTN trunk`, `identity-not-assertable` → `your identity could not be asserted into the PSTN`, `no-attestation` → `the caller carried no verified attestation`, `policy-unenforceable` → `your media policy cannot be enforced past the gateway`, `recording-not-disclosed` → `the PSTN party was not told this call is recorded` (spec-gap 133) |
 
@@ -710,9 +732,9 @@ Details the table leaves out, all part of the contract:
 
 ## Kind: `messaging`
 
-DSIP Messaging Profile 1.0 (`v1.0/dsip-messaging-profile-v1.0.md`, cited `M§n`), tranche 1.
+DSIP Messaging Profile 2.0 (`v2.0/dsip-messaging-profile-v2.0.md`, cited `M§n`), tranche 1.
 Written **before** any implementation. The profile schema set is staged at
-`v1.0/dsip-messaging-schemas-draft/` (generated, freshness-checked like the core set). MLS is
+`v2.0/dsip-messaging-schemas-draft/` (generated, freshness-checked like the core set). MLS is
 abstracted: traces carry what a hub or mailbox observes (epoch, commit adds/removes, validity, a
 digest of the MLS bytes), just as relay traces abstract signatures. `input.check` selects:
 
@@ -736,7 +758,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `mailbox-switch` | `established {mailbox, source}`, `candidate {mailbox, source}` | `{switch, reason: unchanged\|hint-sourced\|did-document}` (M§4.2, M§15.4) |
 | `mls-extension-encode` | `extension_type`, `data_hex` | `{hex}` — `uint16 type ‖ minimal RFC 9420 §2.1.2 length ‖ data` (M§17 codepoints `0xF0D1`, `0xF0D2`) |
 | `mls-extension-decode` | `hex` | `accept {extension_type, data_hex}` or `mls-truncated` / `mls-length-invalid` (0b11 prefix) / `mls-length-non-minimal` / `mls-trailing-bytes` |
-| `mls-credential` | `credential {credential_type, identity_hex}`, `signature_key_hex`, `extensions [{extension_type, data_hex}]`; standard `context` | `accept {identity, device}` or, in order, `credential-type` → `credential-identity` → `delegation-missing` → `delegation-invalid` → `delegation-capability` (needs `dsip.messaging`) → `delegation-expired` → `credential-key-mismatch` (M§6.2) |
+| `mls-credential` | `credential {credential_type, identity_hex}`, `signature_key_hex`, `extensions [{extension_type, data_hex}]`; standard `context` | `accept {identity, device}` or, in order, `credential-type` → `credential-identity` → `delegation-missing` → `delegation-invalid` → `delegation-capability` (needs `dsip.messaging`) → `delegation-expired` → `credential-key-mismatch` (M§6.2). `signature_key_hex` is the leaf's ML-DSA-44 signature key, and it must be the key the delegation names in `mls_key` (2.0, spec-gap 203); a `dsip.messaging` delegation without a well-formed `mls_key` is `delegation-invalid`. The delegation's own protected header may carry its subject's key record in `dsip_keys` |
 | `mls-conversation-bytes` | `data_hex` | `payload-not-utf8` → `payload-not-json` → `payload-float` → `schema-invalid`, or `effective.kind` (M§6.3) |
 | `seal` | `use` (`blob`\|`activity`\|`archive`), `key_hex`, `nonce_hex`, `plaintext_hex`, `group_hex` + `epoch`/`seq` | `{sealed_hex}` = nonce ‖ AES-256-GCM ciphertext ‖ tag; AAD none / `group ‖ u64be(epoch)` / `group ‖ u64be(seq)` (M§8.4, M§11.1, M§12.2) |
 | `open` | as `seal` with `sealed_hex`; blobs add `size`, `sha256` | `accept {plaintext_hex}` or `blob-size-mismatch` → `blob-hash-mismatch` (blobs) → `sealed-too-short` → `aead-open-failed` |
@@ -747,7 +769,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `client-trace` | `steps` of `{sync: {items: [{seq, object}]}}` / `{restore: {items}}` (spec-gap 64: rendering state only) / `{read: {through}}` / `{play: {id}}` / `{activity: {activity, state}}` / `{advance: s}`; `context.me`, `policy {delivered, read, played, activity}`, `member_identities` | per step `emit` (`archive {seq}` for a receipt that changed rendering (spec-gap 64), `send {to: conversation\|personal, receipt, targets\|through}` / `send {to, activity, state}`) and `state {timeline, delivered, played, read_through}` (M§10, M§11.2, M§8.5) |
 | `gap-trace` | `steps` of `{item: {seq, class}}` / `{advance: s}`; `context.contiguous`, `gap_timeout?` (spec-gap 69) | per step `emit` (`process`, `hold`, `duplicate`, `rejoin {held}`) and `state {contiguous, held}` (M§6.5) |
 | `resume-trace` | `steps` of `{items: {items: [{cursor, class, group, seq?, sibling?}], crash_at?}}` / `{sent: {group, seq}}` / `{rejoined: {group, seq}}` (spec-gap 69; a join: the group is joined from then on, at that `seq`) / `{removed: {group}}` (spec-gap 127: a commit removed this device's identity; the group is no longer joined, its positions stay) / `{sync: {}}` / `{restart: {}}` / `{cursor_invalid: {}}` / `{too_large: {}}` (spec-gap 180: the mailbox answered the last `sync` with an envelope over the cap; the device halves its `limit`, at least 1, and syncs from the same cursor; already at 1 it emits `backoff` and syncs at 1); `context.cursor`, `groups`, `joined`, optional `limit` (the device's own; when present every `sync` emitted carries the current `limit`, which `restart` returns to `context.limit`: it is not durable state); a non-sibling `welcome` with `seq` sets the group's position to it, one without leaves the first sequenced item processed to set it (spec-gap 83) | per step `emit` (`process`, `duplicate`, `sibling`, `crash`, `backoff`, `sync {since, ack_through?, limit?}`) and `state {cursor, groups: {group: {contiguous, seen}}, joined}` (M§5.4, M§8.5; spec-gap 44) |
-| `items-pages` | `limit`, `items` of `{cursor, stored_at, class, source, group, seq, mls_bytes}`; `context.mailbox_key` (a fixture key name), `device`, `now`. The mailbox holds the items (each `mls` is `mls_bytes` zero bytes, base64url) and answers a `sync` from `null` with `items` envelopes signed by `mailbox_key`, `from` its `did:key`, `to` `device`; the device syncs again from each `next` until it is `null`. Where the pages split is the mailbox's choice | `{cursors, fit, within_limit, next_chain}`: the cursors delivered, in order; every envelope's frame ≤ 65,536 bytes (§13.2); every page ≤ `limit` items; every page but the last non-empty with `next` its last cursor, the last with `next: null` (M§5.4, spec-gap 180) |
+| `items-pages` | `limit`, `items` of `{cursor, stored_at, class, source, group, seq, mls_bytes}`; `context.mailbox_key` (a fixture key name), `device`, `now`. The mailbox holds the items (each `mls` is `mls_bytes` zero bytes, base64url) and answers a `sync` from `null` with `items` envelopes signed by `mailbox_key`, `from` its `did:dsip`, `to` `device`; the device syncs again from each `next` until it is `null`. Where the pages split is the mailbox's choice | `{cursors, fit, within_limit, next_chain}`: the cursors delivered, in order; every envelope's frame ≤ 262,144 bytes (§13.2); every page ≤ `limit` items; every page but the last non-empty with `next` its last cursor, the last with `next: null` (M§5.4, spec-gap 180) |
 | `commit-retry-trace` | `steps` of `{answer: {reason?}}` / `{synced: {still_needed, hub_moved?}}`; `context.max_attempts` | per step `emit` (`merge`, `discard`, `sync`, `repropose {attempt}`, `done`, `surface`) and `state {attempt, state}` (M§6.5, spec-gap 58; `mailbox.unknown-group` retried only when `hub_moved`, spec-gap 60) |
 | `successor-trace` | `steps` of `{welcome: {group, successor_of, creator, roster}}` / `{create: {predecessor}}` / `{created: {group, successor_of}}`; `context.groups` (group → roster by identity) | per step `emit` (`join`, `decline`, `leave`, `first_contact`, `create {successor_of, roster}`, `use`, `refuse`) and `state {predecessor: {successor, candidates}}` (M§7.5, spec-gap 61) |
 | `history-trace` | `steps` of `{archive: {cursor, akid, group, seq, id, object?}}` / `{archive_key: {akid, created_at}}` / `{mls: {group, seq, epoch, id, object?}}` / `{sent: {group, seq, id, object?}}` / `{joined: {group, epoch}}`; `object` is the object's type: absent or `content` is a timeline entry, `receipt`, `call-event` or `profile-card` is state (archived and applied once by `id`, never in the timeline; spec-gaps 63, 64, 68, 193), wherever it came from; any other value is an object history has no place for (M§8.1, spec-gap 194): the event emits nothing and changes nothing, so a later object with its `id` is no duplicate of it. What an event carries is known only once it is read: an `mls` event from before the join epoch is still `prejoin`, an `archive` event under a key not held is still held, and emits nothing when the key arrives; `context.keys`, `joined` | per step `emit` (`hold`, `show`, `apply` (a receipt or call event, spec-gaps 63–64, 68), `duplicate`, `prejoin`, `archive {group, seq, akid}`) and `state {timeline, held, current_akid}` (M§12.2, M§12.3, M§8.5) |
@@ -759,12 +781,11 @@ Checks the table above did not list (found by the second implementation; all are
 | check | input | expect |
 |---|---|---|
 | `introduction` | a core `introduction` `payload` as the profile uses it | core stage 13 then 14 (`schema-invalid`, `introduction-purpose-and-sealed`), or `accept {effective: {sealed: bool}}` (M§14.1) |
-| `sealed-introduction-open` | `payload`, `recipient_ed25519_seed_hex` (the recipient's X25519 key is derived from it as in `x25519-key-agreement`) | `accept {purpose}` (a plain `purpose` passes through; `null` when there is neither), or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` (not a §10.3 JSON object — UTF-8, no float anywhere — of `purpose`, a string, and optionally `profile`, of any type, and nothing else) → `purpose-too-long` (> 280 characters). HPKE `info` = `dsip sealed introduction v1`, AAD = `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` (M§14.1). A plaintext with `profile` (§19.4 `profile-card/1.0`, spec-gap 186) is `accept {purpose, profile}` with the card as taken (**Profile cards** below), or `accept {purpose, profile_ignored: true}` when the card is ignored or the introduction's `dsip.extensions` does not contain `profile-card/1.0` |
-| `grant-profile-open` | `grant` (a `grant` payload), `recipient_ed25519_seed_hex` (the grantee identity's; its X25519 key as in `x25519-key-agreement`) | `accept {profile}`: the card as taken, or `null` for a grant without `profile`. Otherwise, in order, `profile-extension-unlisted` (`dsip.extensions` does not contain `profile-card/1.0`) → `sealed-alg-unsupported` → `sealed-open-failed` (`enc` or `ct` not base64url, or HPKE does not open) → `sealed-plaintext-invalid` (not a §10.3 JSON object of exactly `profile`) → `profile-card-invalid`. Every one of these means the card is ignored and the grant stands (§19.4). HPKE as above with `info` = `dsip profile card v1`, AAD = `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant |
+| `sealed-introduction-open` | `payload`, `recipient_seed_hex` (the recipient identity's 32-byte X-Wing seed, as `hpke-open`'s `sk_r_hex`) | `accept {purpose}` (a plain `purpose` passes through; `null` when there is neither), or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` (not a §10.3 JSON object — UTF-8, no float anywhere — of `purpose`, a string, and optionally `profile`, of any type, and nothing else) → `purpose-too-long` (> 280 characters). HPKE `info` = `dsip sealed introduction v1`, AAD = `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` (M§14.1). A plaintext with `profile` (§19.4 `profile-card/1.0`, spec-gap 186) is `accept {purpose, profile}` with the card as taken (**Profile cards** below), or `accept {purpose, profile_ignored: true}` when the card is ignored or the introduction's `dsip.extensions` does not contain `profile-card/1.0` |
+| `grant-profile-open` | `grant` (a `grant` payload), `recipient_seed_hex` (the grantee identity's 32-byte X-Wing seed) | `accept {profile}`: the card as taken, or `null` for a grant without `profile`. Otherwise, in order, `profile-extension-unlisted` (`dsip.extensions` does not contain `profile-card/1.0`) → `sealed-alg-unsupported` → `sealed-open-failed` (`enc` or `ct` not base64url, or HPKE does not open) → `sealed-plaintext-invalid` (not a §10.3 JSON object of exactly `profile`) → `profile-card-invalid`. Every one of these means the card is ignored and the grant stands (§19.4). HPKE as above with `info` = `dsip profile card v1`, AAD = `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant |
 | `profile-card-send` | `sharing` (the user's standing choice for this carrier), `carrier` (`introduction` \| `grant`), `peer` = `{listed: [extension ids the receiving identity listed in `dsip.extensions` of an introduction or grant it sent us, or of a reachability hint of it that verified (kind `dht`) and has not expired (spec-gap 189)], document: its DID document or null, out_of_band: [extension ids it stated with its address]}`, `encoded_size` (of the envelope with the card), `service_introduction_max_bytes`? (the `hello` capability of the service the introduction would be handed to; absent = it advertises none) | `{card: true}`, or `{card: false, why}` in order: `sharing-off` → `peer-unsupported` (`profile-card/1.0` in none of `listed`, the document's top-level array `dsipExtensions`, `out_of_band`) → `service-cap` (carrier `introduction` only: `encoded_size` > the advertised value, 4,096 when absent) (§19.4, §11.4) |
-| `hpke-open` | `enc_hex`, `sk_r_hex`, `info_hex`, `aad_hex`, `ct_hex` | `accept {plaintext_hex}` or `hpke-open-failed` — RFC 9180 base mode, DHKEM(X25519, HKDF-SHA256) / HKDF-SHA256 / AES-128-GCM, sequence 0 (M§6.9) |
-| `hpke-derive-key-pair` | `ikm_hex` | `{sk_hex, pk_hex}` (RFC 9180 §7.1.3) |
-| `x25519-key-agreement` | `ed25519_seed_hex` | `{x25519_pk_hex}` — secret = SHA-512(seed)[0..32] clamped, as `did:key` derives it (M§6.9, spec-gap 55) |
+| `hpke-open` | `enc_hex`, `sk_r_hex`, `info_hex`, `aad_hex`, `ct_hex` | `accept {plaintext_hex}` or `hpke-open-failed` — RFC 9180 base mode, X-Wing (KEM `0x647a`) / HKDF-SHA256 / AES-256-GCM, sequence 0 (§10.4, M§6.9). `sk_r_hex` is the recipient's 32-byte X-Wing seed; an `enc` that is not 1,120 bytes does not open |
+| `xwing-public` | `seed_hex` (32 bytes) | `{pk_hex}`: the 1,216-byte encapsulation key. SHAKE256 expands the seed to 96 bytes; the first 64 are ML-KEM-768's `d ‖ z`, the last 32 the X25519 secret; the key is `pk_M ‖ pk_X` (§10.4) |
 | `blob-put` | `mailbox {did, serves, max_blob_bytes, quota_bytes?, used_bytes?}`, `authorization` (`{identity, payload}` already verified, or `null`), `request {path_sha256, body_size, body_sha256}`, `stored` | `{status, reason}` in M§5.6 order — 401 `policy.blocked` → 403 `policy.blocked` (`to`) → 403 `transport.unknown-recipient` → 400 `policy.blocked` (path) → 413 `mailbox.object-too-large` → 507 `mailbox.quota-exceeded` (spec-gap 99: `quota_bytes` set, the hash not already stored, and `used_bytes + size > quota_bytes` — decided from the authorized size, before the body) → (a stored hash: `{status: 200, accepted: {in_reply_to, duplicate: true}}`) → 400 `mailbox.blob-mismatch` → `{status: 201, accepted: {in_reply_to}}` (spec-gap 48) |
 | `blob-get` | `path_sha256`, `stored` | `{status: 200\|404}` |
 | `registration-on-removal` | `me`, `remaining_identities` | `{left}` — true only when no leaf of the identity remains (M§5.7, spec-gap 53) |
@@ -786,10 +807,10 @@ Every deposit may carry `recipient` — it is addressing, not class. Beyond the 
 | `introduction`, `grant` | `recipient`, `envelope` (and no `group`: a schema rule) | — |
 
 Anything else is `deposit-fields`. After it: `object-too-large` for `mls`, `welcome`, `group_info`, `sealed`, `archive`; then
-`introduction-too-large` (`transport.envelope-too-large`) for a carried introduction `envelope` over its cap: 4,096
-bytes, or 16,384 when the compact envelope has three `.`-separated parts and the second is unpadded base64url of a JSON
+`introduction-too-large` (`transport.envelope-too-large`) for a carried introduction `envelope` over its cap: 24,576
+bytes, or 36,864 when the compact envelope has three `.`-separated parts and the second is unpadded base64url of a JSON
 object that carries `sealed` and whose `dsip.extensions` is an array containing `profile-card/1.0` (§19.4, spec-gap 186).
-A carried envelope that cannot be read that way stays at 4,096.
+A carried envelope that cannot be read that way stays at 24,576.
 
 **Profile cards** (§19.4 `profile-card/1.0`, spec-gap 186). A card is **taken** as the object of its known members
 (`display_name`, `picture`), any other member dropped, and **ignored** whole when it is not a JSON object; when
@@ -848,18 +869,38 @@ presented already verified; their signatures are the envelope pipeline's concern
 
 ## Kind: `dht`
 
-Reachability hint records (§8.3, §8.5; plan §10). Input is a hint envelope,
-optionally with `context.existing` (a previously accepted record for the same
-subject). Expect: envelope verdict plus, on accept, `"winner": "input" |
-"existing"` and `"conflict": "none" | "newer-seq" | "older-seq" |
-"same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are
-invalid; same key + same `seq` + differing content → `same-seq-live`, which
-the profile treats as a warning — the existing record is kept).
+Reachability hint records (§8.3, §8.5; DHT Hints Profile §2, §2.1, §4; 2.0, spec-gap 205). Input is a hint envelope.
+`context.bundles` is the credential bundles the node holds, each a JSON string whose UTF-8 is the bundle's bytes; a
+bundle's name is the unpadded base64url of SHA-256 of those bytes. `context.existing`, when present, is a previously
+accepted record for the same subject. A node's context usually has no `delegations` and no `key_records`: what
+verifies a hint is its bundle. Where a vector gives them, they are the verifier's own store and count as usual.
 
-Last, after the envelope pipeline, `hint-subject-mismatch` (the profile's §4 step 1) and the version and schema
-checks (step 2), a hint with a `key_agreement` member (1.x, spec-gap 179) is refused with
-`key-agreement-invalid` unless the member verifies as a key agreement delegation (kind `key-agreement`, check
-`delegation`) for the hint's `subject` at `context.now`, under the vector's `context` (its documents and delegations).
+**The hint pipeline.** The first failure is the verdict:
+
+1. envelope stages 2–3: `envelope-shape`, `header-invalid`, `alg-unsupported`, `kid-invalid`;
+2. `hint-header` when the protected header has a member `delegations` or `dsip_keys`;
+3. stage 6, the payload parse (`payload-not-utf8` … `payload-shape`), here before the signature because the payload
+   names what the signature is checked with;
+4. `hint-too-large` when the envelope's frame (the compact JSON of the envelope object) is over 8,192 bytes;
+5. when the payload has `credentials`: `credentials-missing` unless it is a string that is the name of a held bundle;
+   then the bundle check below, with the hint's `subject`;
+6. the envelope pipeline from stage 4 (`kid-unresolvable`) to stage 11, with the bundle's `keys` presented as
+   `dsip_keys` are and its `delegation` as a header delegation is, and with a delegation's time
+   (`delegation-expired`) judged at the hint's own `issued_at`, not at `context.now`;
+7. `hint-subject-mismatch` (the verified identity is not `subject`), the version check, `schema-invalid`.
+
+**Checking a bundle** (§2.1), in this order: `credentials-invalid` unless it is at most 32,768 bytes, parses as a
+§10.3 JSON object valid against `credential-bundle`, its `subject` is the hint's, and every entry of `keys` is a key
+record of that subject or of the `device` its `delegation` names (read from the delegation's payload before the
+delegation is verified); `delegation-invalid` unless `delegation`, when present, passes stages 2–6 with the bundle's
+`keys` presented, is a `DeviceDelegation` for the bundle's subject, and is signed by a key of that subject;
+`key-agreement-invalid` unless `key_agreement`, when present, verifies as kind `key-agreement`'s `delegation` check
+does for the subject, with the clock at its own `issued_at` (so `not-yet-valid` and `expired` cannot occur: expiry is
+not a bundle check). Capability, expiry and revocation of the delegation are judged when the hint binds (step 6).
+
+Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
+| "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
+`seq` + differing content → `same-seq-live`, which the profile treats as a warning — the existing record is kept).
 
 ## Kind: `did-webvh`
 
@@ -997,7 +1038,7 @@ lowercase hex. Everything else, non-ASCII included, is written as UTF-8.
 
 ## Kind: `device-events`
 
-Device Events Profile 1.0 (`v1.0/dsip-device-events-profile-v1.0.md`, cited `E§n`; spec-gaps 103, 165–168). There are two
+Device Events Profile 1.0 (`v2.0/dsip-device-events-profile-v2.0.md`, cited `E§n`; spec-gaps 103, 165–168). There are two
 shapes: stateless checks (`input.check`) and alarm-list traces (`input.steps`).
 
 **Content bodies** (E§5, spec-gap 166) are checked by kind `messaging`'s `check: "object"`: a body that breaks these is
@@ -1509,7 +1550,7 @@ expect is `{"emit": [...], "held": [...]}`. `held` lists the held clears, sorted
 
 ## Kind: `recording`
 
-Recording Profile draft (`v1.0/dsip-recording-profile-v1.0-draft.md`, cited `C§n`; spec-gap 107). Three shapes:
+Recording Profile draft (`v2.0/dsip-recording-profile-v2.0-draft.md`, cited `C§n`; spec-gap 107). Three shapes:
 consent traces (C§4), `check: "conversation"` (C§5) and `check: "recording-session"` (C§6).
 
 **`check: "add-devices"`** (C§5, M§5.5, M§7.2) is the devices a device adds for an identity, given what its KeyPackage
@@ -1608,7 +1649,7 @@ it has opened with `bye` and `policy.blocked`. The checks run in this order:
 
 ## Kind: `alias-transparency`
 
-Alias Transparency Profile draft, stage 1 (`v1.0/dsip-alias-transparency-profile-v1.0-draft.md`, cited `T§n`;
+Alias Transparency Profile draft, stage 1 (`v2.0/dsip-alias-transparency-profile-v2.0-draft.md`, cited `T§n`;
 spec-gap 104). These are the KEYTRANS building blocks, following the editors' copy of draft-ietf-keytrans-protocol
 (2026-09-16) and the editor's implementation katie (commit `e1640671`), plus the profile's own rules. Every computed
 value here was confirmed with katie. The editors' copy differs from -05 only in the mode-1 Configuration.
@@ -1761,176 +1802,15 @@ are what the provider or the client knows once those proofs are done (T§6).
      `{"result": "unaudited", "reason": "pending"}`;
   5. otherwise → `{"result": "audited"}`.
 
-## Kind: `pkarr`
-
-Reachability hints carried on Pkarr: BEP 44 mutable items on the BitTorrent Mainline DHT (v0.9; DHT Hints Profile §9;
-spec-gap 105).
-
-- A `did:key` identity publishes `_dsip` TXT records in its own Pkarr zone, signed by its identity key.
-- Binary values are lowercase hex. Integers in encodings are big-endian.
-- `now` is Unix seconds, and a payload's timestamp `ts` is Unix **microseconds**.
-
-**`check: "store"`** (v0.11, DHT Hints Profile §10) is a node's verify-before-store for `PUT /<z32>`. A node
-serves every application's packets, so only the steps every Pkarr packet must pass are applied, plus §8.3's seq rule.
-Readers still apply the full `hint` reader to what they fetch.
-- **Input:** `{key, payload, held, now}`. `key` is the path segment, and `held` is the payload the node holds for that
-  key, or `null`.
-- **Output:** `{"outcome": "stored"}`, or `{"outcome": "kept", "reason"}` with reason `same`, `older` or
-  `conflict`, or `{"outcome": "rejected", "reason"}`.
-
-The first failing step gives the reason:
-1. **`bad-key`:** `key` is not 52 characters of the z-base-32 alphabet (lowercase) with zero padding bits, so not
-   the canonical encoding of a 32-byte key.
-2. **Steps 2–5 of `check: "hint"`,** with `key` in place of the DID's key: `malformed`, `signature`, `future`.
-3. **Against `held`** (none: `stored`). `held` is a packet this check stored earlier, so it is not verified again; only
-   its `ts` is read. "The same bytes" compares the decoded payloads, not their hex text. With `ts` the payload's
-   timestamp and `held_ts` the held one's:
-   - `ts > held_ts`: `stored`;
-   - equal, with the same bytes: `kept`, `same`;
-   - equal, with different bytes: `kept`, `conflict` (§8.3 keeps the held one);
-   - `ts < held_ts`: `kept`, `older`.
-
-HTTP answers (profile §10): `stored` and `same` are 204, `older` and `conflict` are 409, and `rejected` is 400.
-
-**`check: "hint"`** has input `{did, payload, now}`, where `payload` is a Pkarr relay payload:
-`signature(64) ‖ ts(u64) ‖ dns`. The output is
-`{"outcome": "hint", subject, seq, issued_at, expires_at, endpoints}` or `{"outcome": "rejected", reason}`.
-
-The first failing step gives the reason:
-
-1. **`did`** must be `did:key:z…` whose base58btc decodes to `0xed 0x01` plus 32 key bytes. Otherwise
-   `not-did-key`.
-2. **The payload** is hex (either case) for 72–1072 bytes. Anything else, including hex that does not decode, is
-   `malformed`.
-3. **The signature** is Ed25519 by the DID's key over the BEP 44 buffer
-   `"3:seqi" ‖ decimal(ts) ‖ "e1:v" ‖ decimal(len(dns)) ‖ ":" ‖ dns`. A bad signature gives `signature`.
-4. **`ts`** must be at most 2^53−1, so that it stays exact as a JSON number (Impl; BEP 44 allows up to 2^63−1, and
-   2^53 µs is the year 2255), else `malformed`. It must also be at most `(now + 300) · 10^6`, else `future`.
-5. **`dns`** must parse as an RFC 1035 message, else `malformed`:
-   - It has a 12-byte header (ID, flags, QDCOUNT, ANCOUNT, NSCOUNT, ARCOUNT).
-   - There are QDCOUNT questions (a name, then 4 bytes), then ANCOUNT + NSCOUNT + ARCOUNT records. Each record is
-     a name, `type u16`, `class u16`, `ttl u32`, `rdlength u16` and `rdata`.
-   - The message ends exactly where the last record does.
-   - A name is a sequence of labels (length byte 1–63) ending in a zero byte, or ending in a compression pointer
-     `0b11xxxxxx xxxxxxxx`. A pointer must point to an offset **before** the start of the name segment it appears in
-     (counting from the start of the name, or from the previous pointer's target), and the name continues there.
-   - Any other label type, or running past the end, is `malformed`.
-   - Only the answer records are used.
-6. **The DSIP records** are the answers whose name is exactly two labels, equal to `_dsip` and `z32(key)` after
-   ASCII case-folding (A–Z only), with type 16 (TXT) and class exactly 1. Labels are compared one by one: a single
-   label containing a `.` byte does not match. Every other answer is ignored.
-
-   The DSIP records are processed in order. For each one, its rdata is first framed as a sequence of
-   character-strings (a length byte, then that many bytes) that must consume it exactly, else `malformed`. Only then
-   is its content checked. Each string must be UTF-8 `key=value`, split at the first `=`. The record
-   becomes an endpoint `{uri, bindings[, service]}`:
-   - exactly one `uri`, whose value starts with `wss://`;
-   - one or more `b`, in order, which become `bindings`;
-   - at most one `svc`, which becomes `service`, present only when given;
-   - unknown keys are ignored.
-
-   Anything else is `bad-endpoint`. Endpoints keep the records' order.
-7. **No DSIP records** gives `no-endpoints`. Any DSIP record TTL above 3600 gives `ttl-too-long`.
-8. **Expiry.** `issued_at = ⌊ts / 10^6⌋` and `expires_at = issued_at + min(TTL)`. If `now ≥ expires_at`, the
-   reason is `expired`.
-9. **The output:** `subject` is `did`, and `seq` is `ts`.
-
-**`check: "select"`** (`{did, payload, held, now}`) applies §8.3 between a newly received payload and one already
-held:
-- `payload` is read as above; a rejection is the output.
-- If `held` no longer reads (for example it has expired), the output is `{"winner": "input", "conflict": "none"}`.
-- Otherwise:
-  - a higher `seq` gives `{"winner": "input", "conflict": "newer-seq"}`;
-  - a lower one gives `{"winner": "held", "conflict": "older-seq"}`;
-  - an equal `seq` with byte-identical payloads gives `{"winner": "held", "conflict": "none"}`;
-  - an equal `seq` with different payloads gives `{"winner": "held", "conflict": "same-seq-live"}`.
-
-**`check: "bep44-signable"`** (`{seq, value, salt}`, salt hex or null) → `{"bytes"}`:
-`["4:salt" ‖ decimal(len(salt)) ‖ ":" ‖ salt]` (only when the salt is non-empty) followed by
-`"3:seqi" ‖ decimal(seq) ‖ "e1:v" ‖ decimal(len(value)) ‖ ":" ‖ value`.
-
-**`check: "bep44-verify"`** (`{public_key, seq, value, salt, signature}`) → `{"valid"}`: an Ed25519 signature over
-that buffer.
-
-**`check: "z32-encode"`** (`{key}`) → `{"z32"}`, and **`check: "z32-decode"`** (`{z32}`) → `{"key"}`, or
-`{"outcome": "rejected", "reason": "malformed" | "non-canonical"}`.
-- z-base-32 uses the alphabet `ybndrfg8ejkmcpqxot1uwisza345h769`, most significant bit first.
-- 32 bytes are 52 characters, the last carrying 1 key bit and 4 padding bits.
-- Decoding requires exactly 52 alphabet characters (else `malformed`) and zero padding bits (else
-  `non-canonical`).
-
-**`check: "devices"`** (§9.1, multi-device identities; spec-gap 105 option (b)) resolves an identity's pointer and its
-devices' hints. The input is `{did, payload, devices: {device_did: payload}, now, revocations?}`, where `devices`
-holds the payloads fetched from each listed device's zone and `revocations` holds compact `delegation-revocation`
-envelopes. The output is `{"outcome": "devices", seq, expires_at, devices: [...]}` or
-`{"outcome": "rejected", reason}`.
-
-**The pointer** (`payload`, under `did`) goes through steps 1–5 of `check: "hint"`, with their reasons. Then:
-- **Records.** Only TXT records of class exactly 1, whose owner is exactly the two labels `_dsip-devices` and the
-  zone (compared without case), are used, in message order. A record whose data does not split into
-  character-strings is `malformed`.
-- **Each record** must hold exactly one string starting `dev=`, whose value (read as UTF-8, invalid bytes replaced)
-  is a `did:key` by step 1's rule. Otherwise the reason is `bad-pointer`, checked record by record before the rules
-  below. Other strings are ignored.
-- **None** gives `no-devices`.
-- **A TTL above 604,800** gives `ttl-too-long`.
-- **Expiry.** `expires_at` is the timestamp's seconds plus the smallest TTL; when `now ≥ expires_at`, `expired`.
-
-The devices are the listed DIDs in record order, a repeated one (same text) kept once; every record's TTL counts
-toward the smallest. Entries of `devices` the pointer does not list are ignored. Each entry of `devices`, in that order, is
-`{device, outcome: "hint", endpoints, expires_at}` or `{device, outcome: "rejected", reason}`. The checks run in this
-order:
-1. `unavailable`: `devices` has no payload for it, or `null`.
-2. Its payload read as `check: "hint"` under the device's DID; a failure gives that reason.
-3. `delegation-missing`: no `_dsip-delegation.<z32(device)>` TXT record of class 1. `delegation-invalid`: more than
-   one; data that does not split into character-strings; or strings whose concatenation is not three `.`-separated
-   parts.
-4. The delegation verified as §7.4 for `(did, device)` at `now`, with `revocations`. The reason is the verifier's:
-   `delegation-invalid`, `delegation-capability`, `delegation-expired` or `delegation-revoked`.
-5. Otherwise the device's `endpoints` are its hint's, and its `expires_at` is the earlier of the hint's and the
-   delegation's.
-
-**`check: "carry"`** (DHT Hints Profile §9 publishing, "keep the zone's other records"; spec-gap 105) is the records a
-publisher carries over from its previous packet. The input is `{zone, dns}`: the zone's z-base-32 key, and the
-previous packet's DNS message, already verified. The output is `{"keep": [{name, type, ttl, rdata}]}`, in message
-order, or `{"error": "malformed"}`:
-
-- **Parsing.** `dns` (hex; hex that does not decode is `malformed`) parses as for `check: "hint"`: the whole message,
-  every section, and a failure anywhere is `malformed`, with no partial `keep`.
-- **Which records.** Only the answer records are carried (Pkarr puts a zone's records there), minus those of class
-  other than exactly IN (1), and those whose owner is exactly two labels, `_dsip`, `_dsip-devices` or
-  `_dsip-delegation` then `zone`, of any type, compared ASCII case-insensitively (the publisher replaces those; §9.1). Records outside the zone are carried. An excluded record's
-  rdata is not examined beyond its length.
-- **`name`** is the owner name in uncompressed wire form (length-prefixed labels, then a zero byte), as hex. Label
-  bytes keep their case.
-- **Re-encoding.** Names inside `rdata` are expanded to the same uncompressed form for exactly the RFC 1035 types in
-  which RFC 3597 §4 allows compression:
-  - NS (2), MD (3), MF (4), CNAME (5), MB (7), MG (8), MR (9) and PTR (12): one name;
-  - SOA (6): two names, then exactly 20 bytes;
-  - MINFO (14): two names;
-  - MX (15): 2 bytes, then a name.
-
-  Each such `rdata` must hold exactly that, else `malformed`. Every byte a name occupies in place (its labels, its
-  zero byte, or its 2 pointer bytes) must lie inside the `rdata`. A pointer follows the rule for owner names: it
-  points before the start of the stretch it appears in, so it may reach an earlier record or an earlier name in the
-  same `rdata`. Expanded names keep their label bytes' case. Every other type's `rdata` is copied as it is: RFC 3597 §4
-  forbids compression in them.
-
-**`check: "next-ts"`** (DHT Hints Profile §9) is the timestamp a publisher signs. The input is `{clock, previous?}`
-(µs), and the output is `{"ts": max(clock, previous + 1)}`, or `{"ts": clock}` without `previous`. After the clock
-steps backwards, this is ahead of the clock: the one case the profile allows, since a lower `seq` is refused
-everywhere. A result above 2^53−1, which every reader rejects (`check: "hint"` step 4), is `{"error": "exhausted"}`:
-the publisher signs nothing.
-
 ## Kind: `presence`
 
-Presence Profile draft (`v1.0/dsip-presence-profile-v1.0-draft.md`, cited `P§n`; spec-gaps 135, 136): the subscriber's
+Presence Profile draft (`v2.0/dsip-presence-profile-v2.0-draft.md`, cited `P§n`; spec-gaps 135, 136): the subscriber's
 side. `input.check` selects:
 
 | check | input | expect |
 |---|---|---|
 | `aggregate` | `records` (each `{state, expires_at, device?}`), `asserted?` (`available` / `offline`, the body's `state`); `context.now` | `{state, token, source}` (P§4) |
-| `audience-tag` | `secret_hex` (the identity's X25519 key agreement secret, 32 bytes, as stored: clamp it first), `subject`, `label` | `{tag}` (P§12.1) |
+| `audience-tag` | `secret_hex` (the identity's key agreement secret `s`: its 32-byte X-Wing seed, used as it is), `subject`, `label` | `{tag}` (P§12.1) |
 | `key` | `secret_hex`, `subject`, `kid` | `{key_hex}` (P§12.1) |
 | `seal-record` | `record` (`subject`, `device`, `audience?`, `kid`, `seq`, `expires_at`), `state`, `key_hex`, `nonce_hex` | `{sealed_state}` (P§12.2) |
 | `open-record` | `record` (as above with `sealed_state`), `keys` (`{kid: key_hex}`) | `accept {state}` (raw, no fallback), or in order `presence-key-unknown` → `sealed-too-short` → `aead-open-failed` → `presence-plaintext-invalid` (P§12.4) |
@@ -1946,7 +1826,7 @@ unknown one, then unknown tokens in code-point order. `token` is the winner's to
 `available` otherwise (P§5), `source` the winner's source. A record's `device` plays no part.
 
 **Sealed records** (P§12; spec-gaps 152–157). HKDF is HKDF-SHA256 (RFC 5869) with an empty salt (32 zero bytes as
-the HMAC key) and IKM `s`, the secret with RFC 7748 clamping applied (`s[0] &= 248; s[31] &= 127; s[31] |= 64`);
+the HMAC key) and IKM `s`, the 32-byte X-Wing seed (2.0, spec-gap 199: no clamping);
 `0x00` separates the UTF-8 strings of every `info` and AAD.
 
 - `audience-tag`: `"k-"` + the RFC 4648 base32 of the first 10 bytes of HKDF with info `dsip presence audience v1 ‖
@@ -1959,8 +1839,8 @@ the HMAC key) and IKM `s`, the secret with RFC 7748 clamping applied (`s[0] &= 2
   `sealed_state` is not exactly 156 bytes; `aead-open-failed` when it does not open under that key and the AAD above;
   `presence-plaintext-invalid` unless the plaintext is UTF-8 JSON (§10.3, trailing spaces allowed) that is an object
   whose only key is `state`, a string matching `[a-z][a-z0-9-]*` of at most 64 characters.
-- `grant-keys-open`: `sealed-alg-unsupported` unless `presence_keys.alg` is `hpke-base-x25519-sha256-aes128gcm`;
-  `sealed-open-failed` when HPKE (as `hpke-open`) with the clamped recipient secret, info `dsip presence keys v1` and
+- `grant-keys-open`: `sealed-alg-unsupported` unless `presence_keys.alg` is `hpke-base-xwing-sha256-aes256gcm`;
+  `sealed-open-failed` when HPKE (as `hpke-open`) with the recipient's X-Wing seed, info `dsip presence keys v1` and
   AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant does not open; `sealed-plaintext-invalid` unless the plaintext's
   length is a positive multiple of 256 and it is UTF-8 JSON that is an object whose only key is `keys`, a list whose
   every entry is an object of exactly `kid` and `key`, both strings, `kid` matching `(main|[a-z][a-z0-9-]*)\.(0|[1-9][0-9]*)`
@@ -2345,37 +2225,37 @@ vectors regenerate byte for byte.
 
 ## Kind: `key-agreement`
 
-Key agreement delegation (core §7.3, 1.x; spec-gap 179): an identity-signed credential naming an independent X25519 key,
+Key agreement delegation (core §7.3; spec-gaps 179, 199): an identity-signed credential naming an X-Wing key,
 which devices hold so that they open what is sealed to the identity without holding its signing key. Payload schema:
 `key-agreement-delegation` in the core set (not a message type: not in the dispatcher). `context` is the usual one
-(`now`, `did_documents`, `delegations`); `input.check` selects:
+(`now`, `did_documents`, `delegations`, `key_records`); `input.check` selects:
 
 | check | input | expect |
 |---|---|---|
-| `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, x25519_pk_hex, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
-| `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (multibase) | `accept {source, key?, x25519_pk_hex?}` |
+| `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
+| `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (the document's `keyAgreement` JWK, or anything else) | `accept {source, key?}` |
 
 **Verifying one** (`delegation`): `credential-invalid` unless it passes stages 2–6 of the pipeline as a delegation does
 (shape, header, `kid` resolution under `context`, signature, payload parse with the §10.3 rules; no core-field check, no
-replay window, no dedup). Then `schema-invalid` unless the payload is valid against `key-agreement-delegation` and its
-`key` decodes to `0xec 0x01` followed by 32 bytes (the pattern admits strings that do not);
+replay window, no dedup). Then `schema-invalid` unless the payload is valid against `key-agreement-delegation`, whose
+pattern admits exactly the unpadded base64url of 1,216 bytes as `key`;
 `not-subject-signed` unless the DID of the signing `kid` is the payload's `subject` (a device's key never counts, even
 under a live delegation); `subject-mismatch` when `input.subject` is given and differs; `validity-invalid` unless
 `issued_at` < `expires_at` ≤ `issued_at` + 31,536,000; `not-yet-valid` when `issued_at` > `now` + 300; `expired` when
-`now` ≥ `expires_at`. `key` is the payload's (multibase base58btc of `0xec 0x01` and the 32-byte key); `x25519_pk_hex`
-those 32 bytes in lower-case hex.
+`now` ≥ `expires_at`. `key` is the payload's.
 
 **The recipient key** (`recipient-key`, §7.3 and §10.4 rule 3): `source` is `document` when
-`document_key_agreement` is given (its key); else `delegation`, the current one of `delegations`: of those that verify
-(as above, with `input.did` as the subject) the one with the greatest `issued_at`, ties to the smaller `key` compared
-as strings; else `derived` for a `did:key` (the X25519 public key the did:key method derives from the Ed25519 public
-key: the Montgomery `u = (1 + y) / (1 − y) mod 2^255 − 19`, `key` its multibase); else `none`, with no `key` and no
-`x25519_pk_hex`.
+`document_key_agreement` is an object `{kty: "AKP", alg: "X-Wing", pub}` whose `pub` is the unpadded base64url of
+1,216 bytes (`key` is that `pub`; anything else is a method DSIP does not read, and is ignored); else `delegation`,
+the current one of `delegations`: of those that verify (as above, with `input.did` as the subject) the one with the
+greatest `issued_at`, ties to the smaller `key` compared as strings; else `record` for a `did:dsip` of which
+`context.key_records` holds a key record (`key` is the unpadded base64url of the record's 1,216-byte `ka_pub`); else
+`none`, with no `key`. Nothing is derived from a signing key.
 
 ## Kind: `wake`
 
-Wake Profile draft (`v1.0/dsip-wake-profile-v1.0-draft.md`, cited `W§n`; spec-gaps 169–175). Schemas are the
-profile's own set, `v1.0/dsip-wake-schemas-draft/schemas/` (names below without `.schema.json`). Every input that is a
+Wake Profile draft (`v2.0/dsip-wake-profile-v2.0-draft.md`, cited `W§n`; spec-gaps 169–175). Schemas are the
+profile's own set, `v2.0/dsip-wake-schemas-draft/schemas/` (names below without `.schema.json`). Every input that is a
 message payload has already passed the envelope pipeline; these vectors start after it. `input.check` selects:
 
 | check | input | expect |
@@ -2385,7 +2265,7 @@ message payload has already passed the envelope pipeline; these vectors start af
 | `register` | `register` (a `wake-register` payload), `device` (its verified signer); `context.waker`, `context.now`, `context.gateways?` | `accept {registration}` or `accept {removed: true}`, or in order `schema-invalid` → `registration-invalid` → `waker-mismatch` → `registration-invalid` → `gateway-unknown` |
 | `gateway` | `wake` (a `wake` payload), `signer` (its verified `from`); `context.gateway`, `context.now`, `context.handles` | `accept {forward}`, or in order `schema-invalid` → `not-authorized` → `expired` |
 | `open-hint` | `sealed`, `session`, `secret_hex` | `accept {hint}`, or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` |
-| `schedule` | `schedule` (a `hint-schedule` payload), `device` (its verified signer); `context.identity`, `context.now`, `context.held?`, and what a `dht` vector's context has | `accept {schedule}`, or in order `schema-invalid` → `schedule-invalid` → `schedule-too-long` |
+| `schedule` | `schedule` (a `hint-schedule` payload), `device` (its verified signer); `context.identity`, `context.now`, `context.held?`, `context.bundles` (the bundles the waker holds for the device) and what a `dht` vector's context has | `accept {schedule}` (`schedule.credentials` is the name of the bundle the message carried, when it carried one), or in order `schema-invalid` → `schedule-invalid` → `schedule-too-long` |
 | `schedule-trace` | `steps`, each `{event}` | per step `{emit, held}` |
 | (none) | `steps`, each `{event}`; `context.component` (`relay` or `mailbox`) | per step `{emit, registrations}` |
 
@@ -2415,14 +2295,16 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
   `production`) when the provider is `apns`. `class` is `call` for kind `call` or `call-ended` and `message` for any
   other kind. `data` is `{"dsip-wake": {kind, waker, session?, sealed?}}`: the wake's `kind` as sent, `waker` the
   signer, and `session` and `sealed` copied when the wake has them.
-- `open-hint` (W§6): `sealed-alg-unsupported` unless `sealed.alg` is `hpke-base-x25519-sha256-aes128gcm`;
-  `sealed-open-failed` when `enc` or `ct` is not unpadded base64url, or HPKE base mode (M§6.9's suite; RFC 9180) with
-  the X25519 private key `secret_hex`, `info` `dsip wake hint v1` and AAD the UTF-8 of `session` does not open;
+- `open-hint` (W§6): `sealed-alg-unsupported` unless `sealed.alg` is `hpke-base-xwing-sha256-aes256gcm`;
+  `sealed-open-failed` when `enc` or `ct` is not unpadded base64url, or HPKE base mode (§10.4's suite; RFC 9180) with
+  the X-Wing seed `secret_hex`, `info` `dsip wake hint v1` and AAD the UTF-8 of `session` does not open;
   `sealed-plaintext-invalid` unless the plaintext is exactly 256 bytes and, with its trailing spaces (0x20) removed,
   is UTF-8 JSON under §10.3 (a number with a fraction or exponent is refused) valid against `wake-hint`. `hint` is that
   JSON object.
 
-- `schedule` (W§4.5): after `schema-invalid`, each of `schedule.hints` is read in order.
+- `schedule` (W§4.5): after `schema-invalid`, a `credentials` member is checked as kind `dht` checks a bundle, with
+  `context.identity` as the subject, and `schedule-invalid` is the verdict when it fails; it then counts as held.
+  Each of `schedule.hints` is then read in order.
   - **A scheduled hint verifies** when its `payload` decodes and parses as stage 6 parses a payload (§10.3) to an
     object whose `issued_at` is an integer, and the envelope is then accepted exactly as a `dht` vector's
     `input.envelope` is, with no `existing` record, under this vector's `context` with `now` replaced by that

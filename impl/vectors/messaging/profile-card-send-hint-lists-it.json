@@ -2,7 +2,7 @@
   "vector": "messaging/profile-card-send-hint-lists-it",
   "format": 1,
   "kind": "messaging",
-  "description": "A did:key identity never met: its verified, current reachability hint lists the extension, which is the identity saying so (spec-gap 189).",
+  "description": "A did:dsip identity never met: its verified, current reachability hint lists the extension, which is the identity saying so (spec-gap 189).",
   "spec_ref": [
     "§19.4",
     "§11.4"

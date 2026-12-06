@@ -134,7 +134,8 @@ Before a node stores, forwards, or returns a record it MUST:
 1. (2.0, spec-gap 205) Hold the bundle the hint names in `credentials`: bytes whose SHA-256 is that value, checked
    as §2.1 requires, with `subject` the hint's. A node that does not hold it obtains it, from the publisher (§10)
    or from the overlay by its key (§3), and a hint whose bundle it cannot obtain is not stored
-   (`credentials-missing`). A protected header that carries `delegations` or `dsip_keys` is refused.
+   (`credentials-missing`). A protected header that carries `delegations` or `dsip_keys` is refused (`hint-header`),
+   as is a hint over the 8,192-byte cap (`hint-too-large`). The order of these checks is in the vectors README, kind `dht`.
 2. Verify the envelope (§10.2 pipeline) with the bundle's key records and delegation as the ones presented, and
    that `from == subject == verified identity`. The delegation is live at the hint's own time.
 3. Validate the payload against the hint schema.

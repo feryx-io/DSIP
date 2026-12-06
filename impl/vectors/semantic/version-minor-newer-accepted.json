@@ -2,14 +2,15 @@
   "vector": "semantic/version-minor-newer-accepted",
   "format": 1,
   "kind": "semantic",
-  "description": "core 1.3 with min_core 1.0: minor versions are backward-compatible.",
+  "description": "core 2.3 with min_core 2.0: minor versions are backward-compatible within 2.x (spec-gap 206).",
   "spec_ref": [
-    "§11.2"
+    "§11.2",
+    "§11.4"
   ],
   "context": {
     "now": 1760000000,
     "supported": {
-      "core": "1.0",
+      "core": "2.0",
       "profiles": [
         "interactive-media/1.0",
         "verified-broadcast/1.0"
@@ -20,8 +21,8 @@
   "input": {
     "payload": {
       "dsip": {
-        "core": "1.3",
-        "min_core": "1.0",
+        "core": "2.3",
+        "min_core": "2.0",
         "profiles": [
           "interactive-media/1.0"
         ],
@@ -30,7 +31,7 @@
       },
       "type": "invite",
       "id": "01K742SG001QG79X9HH56TS8SW",
-      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
       "to": "did:web:example.com:users:bob",
       "intent": "interactive",
       "identity": {

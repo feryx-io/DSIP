@@ -16,12 +16,12 @@
     ],
     "joiner": {
       "identity": "did:web:example.com:users:bob",
-      "device": "did:key:z6MkBobTablet"
+      "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     "adds": [
       {
         "identity": "did:web:example.com:users:bob",
-        "device": "did:key:z6MkBobTablet"
+        "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       }
     ],
     "removes": []

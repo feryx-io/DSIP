@@ -2,7 +2,7 @@
   "vector": "semantic/version-major-mismatch",
   "format": 1,
   "kind": "semantic",
-  "description": "core 2.0 is incompatible by default.",
+  "description": "core 3.0 is incompatible by default.",
   "spec_ref": [
     "§11.2",
     "§11.3"
@@ -10,7 +10,7 @@
   "context": {
     "now": 1760000000,
     "supported": {
-      "core": "1.0",
+      "core": "2.0",
       "profiles": [
         "interactive-media/1.0",
         "verified-broadcast/1.0"
@@ -21,8 +21,8 @@
   "input": {
     "payload": {
       "dsip": {
-        "core": "2.0",
-        "min_core": "2.0",
+        "core": "3.0",
+        "min_core": "3.0",
         "profiles": [
           "interactive-media/1.0"
         ],
@@ -31,7 +31,7 @@
       },
       "type": "invite",
       "id": "01K742SG001QG79X9HH56TS8SW",
-      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
       "to": "did:web:example.com:users:bob",
       "intent": "interactive",
       "identity": {

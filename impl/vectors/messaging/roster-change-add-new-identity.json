@@ -13,25 +13,25 @@
     "roster": [
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAlicePhoneRosterRosterRosterRosterRo1"
+        "device": "did:dsip:alicephonerosterrosterrosterrosterroxaaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAliceLaptopRosterRosterRosterRoster2"
+        "device": "did:dsip:alicelaptoprosterrosterrosterroster2aaaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:example.com:users:bob",
-        "device": "did:key:z6MkBobPhoneRosterRosterRosterRosterRost1"
+        "device": "did:dsip:bobphonerosterrosterrosterrosterrostxaaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:example.com:users:bob",
-        "device": "did:key:z6MkBobTabletRosterRosterRosterRosterRo2"
+        "device": "did:dsip:bobtabletrosterrosterrosterrosterro2aaaaaaaaaaaaaaaa"
       }
     ],
     "adds": [
       {
         "identity": "did:web:dave.example",
-        "device": "did:key:z6MkDavePhoneRosterRosterRosterRosterRost1"
+        "device": "did:dsip:davephonerosterrosterrosterrosterrostxaaaaaaaaaaaaaa"
       }
     ],
     "removes": []

@@ -12,16 +12,16 @@
     "component": "endpoint",
     "start": 1760000000,
     "self": {
-      "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
-      "identity": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf"
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
     },
     "identities": {
-      "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G",
-      "did:key:z6Mkr5zRdWGRkpCCHgLN6Ns4dBrFdcuzfbbuTrbX5NQhCTUG": "did:key:z6Mkh3q5XkqsXHbLaNNXzXBhxi3tPDf7bzkuSXskTUku5Ha4"
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+      "did:dsip:fhe44hjxxwyssm6g3hyhbvryk2gbfk3z4gg6gdmudppbg53bdk4q": "did:dsip:fl3ha5k35muh2vrrljxayp5a5aaypkip5wnaprx5tu4vvpcfzyqa"
     }
   },
   "input": {
@@ -30,7 +30,7 @@
         "event": {
           "local": "introduce",
           "id": "01K742SG00VZP8XY7X8K41416S",
-          "to": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
           "purpose": "Met at the meetup."
         },
         "expect": {
@@ -38,7 +38,7 @@
             {
               "send": {
                 "type": "introduction",
-                "to": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
                 "id": "01K742SG00VZP8XY7X8K41416S",
                 "purpose": "Met at the meetup."
               }
@@ -52,7 +52,7 @@
           "recv": {
             "type": "grant",
             "id": "01K742SGZ8PNYGA1CB2X68M2K9",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SG00VZP8XY7X8K41416S",
             "scope": [
               "dsip.subscribe"
@@ -60,7 +60,7 @@
             "valid_until": 1791536000,
             "presence_keys": [
               "main.0",
-              "k-tkxij7ahuhkuvpff.0"
+              "k-epgrave3q55hpuyy.0"
             ]
           }
         },
@@ -68,7 +68,7 @@
           "emit": [
             {
               "ui": "granted",
-              "by": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+              "by": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
             }
           ],
           "sessions": {},
@@ -77,8 +77,8 @@
             "due": {},
             "chains": {},
             "held": {
-              "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R": [
-                "k-tkxij7ahuhkuvpff.0",
+              "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": [
+                "k-epgrave3q55hpuyy.0",
                 "main.0"
               ]
             }
@@ -90,7 +90,7 @@
           "recv": {
             "type": "grant",
             "id": "01K742SHYG3TF45TR7XWMA2Q3X",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SGZ8PNYGA1CB2X68M2K9",
             "scope": [
               "dsip.subscribe"
@@ -98,7 +98,7 @@
             "valid_until": 1791536000,
             "presence_keys": [
               "main.1",
-              "k-tkxij7ahuhkuvpff.0"
+              "k-epgrave3q55hpuyy.0"
             ]
           }
         },
@@ -106,7 +106,7 @@
           "emit": [
             {
               "ui": "granted",
-              "by": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+              "by": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
             }
           ],
           "sessions": {},
@@ -115,8 +115,8 @@
             "due": {},
             "chains": {},
             "held": {
-              "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R": [
-                "k-tkxij7ahuhkuvpff.0",
+              "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": [
+                "k-epgrave3q55hpuyy.0",
                 "main.0",
                 "main.1"
               ]
@@ -129,7 +129,7 @@
           "recv": {
             "type": "grant",
             "id": "01K742SJXRQJAWW95BKQDNMXAN",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SHYG3TF45TR7XWMA2Q3X",
             "scope": [
               "dsip.subscribe"
@@ -137,7 +137,7 @@
             "valid_until": 1791536000,
             "presence_keys": [
               "main.2",
-              "k-tkxij7ahuhkuvpff.1"
+              "k-epgrave3q55hpuyy.1"
             ]
           }
         },
@@ -145,7 +145,7 @@
           "emit": [
             {
               "ui": "granted",
-              "by": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+              "by": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
             }
           ],
           "sessions": {},
@@ -154,9 +154,9 @@
             "due": {},
             "chains": {},
             "held": {
-              "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R": [
-                "k-tkxij7ahuhkuvpff.0",
-                "k-tkxij7ahuhkuvpff.1",
+              "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": [
+                "k-epgrave3q55hpuyy.0",
+                "k-epgrave3q55hpuyy.1",
                 "main.1",
                 "main.2"
               ]
@@ -169,7 +169,7 @@
           "recv": {
             "type": "grant",
             "id": "01K742SKX01PVDY41PN2ZJXRS5",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SG00YGRPW2G0GWCDVK6A",
             "scope": [
               "dsip.subscribe"
@@ -192,9 +192,9 @@
             "due": {},
             "chains": {},
             "held": {
-              "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R": [
-                "k-tkxij7ahuhkuvpff.0",
-                "k-tkxij7ahuhkuvpff.1",
+              "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": [
+                "k-epgrave3q55hpuyy.0",
+                "k-epgrave3q55hpuyy.1",
                 "main.1",
                 "main.2"
               ]

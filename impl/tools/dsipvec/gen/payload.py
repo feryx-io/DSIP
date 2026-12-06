@@ -158,17 +158,17 @@ def vectors() -> list[dict]:
     out.append(pv("hello-relay-valid", "hello", "Relay hello with in_reply_to and capabilities.", ["§13.2"], hr))
     out.append(pv("hello-relay-no-capabilities", "hello", "in_reply_to entails capabilities.", ["§13.2"],
                   {k: v for k, v in hr.items() if k != "capabilities"}, ok=False))
-    out.append(pv("hello-relay-wrong-max-envelope", "hello", "max_envelope_bytes must equal the 65536 binding constant.", ["§13.2"],
-                  {**hr, "capabilities": {**hr["capabilities"], "max_envelope_bytes": 32768}}, ok=False))
+    out.append(pv("hello-relay-wrong-max-envelope", "hello", "max_envelope_bytes must equal the 262144 binding constant of ws/2.0: 1.0's 65536 is refused.", ["§13.2"],
+                  {**hr, "capabilities": {**hr["capabilities"], "max_envelope_bytes": 65536}}, ok=False))
     out.append(pv("hello-relay-unknown-capability-ok", "hello", "Unknown capability fields MUST be ignored.", ["§13.2"],
                   {**hr, "capabilities": {**hr["capabilities"], "x_future": {"a": 1}}}))
     out.append(pv("hello-relay-introduction-max-bytes", "hello", "A service that accepts larger introductions says so "
                   "(profile-card/1.0, spec-gap 186).", ["§13.2", "§19.4"],
-                  {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 16384}}))
-    out.append(pv("hello-relay-introduction-max-bytes-below-core", "hello", "introduction_max_bytes is never below the core 4,096.",
-                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 4095}}, ok=False))
+                  {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 36864}}))
+    out.append(pv("hello-relay-introduction-max-bytes-below-core", "hello", "introduction_max_bytes is never below the core 24,576.",
+                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 24575}}, ok=False))
     out.append(pv("hello-relay-introduction-max-bytes-not-integer", "hello", "introduction_max_bytes is an integer.",
-                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": "16384"}}, ok=False))
+                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": "36864"}}, ok=False))
     out.append(pv("hello-capabilities-without-in-reply-to", "hello", "capabilities entails in_reply_to.", ["§13.2"],
                   {k: v for k, v in hr.items() if k != "in_reply_to"}, ok=False))
 
@@ -185,7 +185,7 @@ def vectors() -> list[dict]:
     grant = {"dsip": V, "type": "grant", "id": uid("grant"), "session": intro["id"], "from": F.BOB_WEB, "to": F.did("carol-phone"),
              "scope": ["dsip.invite"], "valid_until": NOW + 31536000, "issued_at": NOW + 600, "expires_at": NOW + 630}
     out.append(pv("grant-valid", "grant", "Grant referencing the introduction.", ["§19.4"], grant))
-    sealed_card = {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE",
+    sealed_card = {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                    "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}
     carded = {**grant, "dsip": {**V, "extensions": ["profile-card/1.0"]}, "profile": sealed_card}
     out.append(pv("grant-profile-valid", "grant", "A grant may carry profile, {alg, enc, ct}: the grantor's sealed profile card "
@@ -245,7 +245,7 @@ def vectors() -> list[dict]:
     # v0.8: sealed introductions (§19.4, spec-gap 36), delegation revocation (§7.4, spec-gap 57)
     intro = {"dsip": V, "type": "introduction", "id": uid("intro"), "from": F.did("alice"), "to": F.BOB_WEB,
              "identity": {"display_name": "Alice"}, "issued_at": NOW, "expires_at": NOW + 604800}
-    sealed = {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE",
+    sealed = {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
               "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}
     out.append(pv("introduction-sealed-valid", "introduction", "An introduction may carry sealed instead of purpose (v0.8).", ["§19.4"],
                   {**intro, "sealed": sealed}))
@@ -264,7 +264,7 @@ def vectors() -> list[dict]:
                   {**rev, "reason": "Lost!"}, ok=False))
 
     hint = {"dsip": V, "type": "reachability-hint", "id": uid("hint-mbx"), "from": F.did("alice-phone"), "subject": F.did("alice"),
-            "endpoints": [{"uri": "wss://mbx.example.net/dsip", "bindings": ["ws/1.0"], "service": "DSIPMailbox"}], "seq": 4,
+            "endpoints": [{"uri": "wss://mbx.example.net/dsip", "bindings": ["ws/2.0"], "service": "DSIPMailbox"}], "seq": 4,
             "issued_at": NOW, "expires_at": NOW + 3600}
     out.append(pv("reachability-hint-service-mailbox", "reachability-hint", "A hint endpoint may name the service type it stands in for (v0.8, spec-gap 37).",
                   ["§8.5"], hint))

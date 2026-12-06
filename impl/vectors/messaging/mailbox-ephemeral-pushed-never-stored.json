@@ -14,8 +14,8 @@
       "did:web:example.com:users:bob"
     ],
     "devices": [
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-      "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
     ],
     "now": 1760000000,
     "mode": "sync",
@@ -37,7 +37,7 @@
         "event": {
           "sync": {
             "id": "01K742SG00NPM1814RWZ3GWQZW",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "since": null,
             "live": true
           }
@@ -63,7 +63,7 @@
         "emit": [
           {
             "items": {
-              "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
               "in_reply_to": "01K742SG00NPM1814RWZ3GWQZW",
               "cursors": [],
               "next": null
@@ -82,7 +82,7 @@
         "emit": [
           {
             "push": {
-              "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
               "class": "ephemeral"
             }
           }

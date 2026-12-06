@@ -14,12 +14,12 @@
     "check": "view",
     "records": [
       {
-        "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-        "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+        "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+        "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
         "kid": "main.1",
         "seq": 1,
         "expires_at": 1760000300,
-        "sealed_state": "IvgIvdg8uaSBNO7zg1F61DcRF2JT0DpjLNi0xqP0KEtHWCqk1OKzf6wf0WZy6SOffEglxLoMXnopWu_3-qPsnJbvB52w6bp-gr4NWrDKxb4TBLVChm8ByZ55sVGZv816c6jldL46NfYndblmceVFkNQ89YiSEqWk_pHFt3Ekn0OfSs_1h9qZ0JD-rWY3fE1zekoCSKDT5-ipj9oG"
+        "sealed_state": "IvgIvdg8uaSBNO7zHAkGmSxCmhRDu7InLB49BglEQA7vumXntEYbC1OdGXJ32AqoAQWV0CgYfXe1e4VVOWQpbqI03dU7QHMfdGuR3uIBewDACQFgNMMOI1PBfT5v0SkdSOXz2wzBqs3qDsWVqoBRJAPbqWRjX6SYv_gDDW4wGzSFjKMnaDlDVQLtG2fYk9qk3o1jrWMZ6go3Sv3E"
       }
     ],
     "keys": {},
@@ -30,7 +30,7 @@
     "token": "available",
     "source": "assertion",
     "unreadable": [
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ"
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
     ]
   }
 }

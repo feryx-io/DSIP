@@ -48,14 +48,14 @@ def session_msg(msg_type: str, label: str, session: str, frm: str, to: str, at: 
 
 
 def hello_client(label="hello", frm=None, on_behalf_of=None, at=NOW, **kw) -> dict:
-    p = base("hello", label, frm or F.did("bob-phone"), at, version=F.VERSION_TRANSPORT, bindings=["ws/1.0"], **kw)
+    p = base("hello", label, frm or F.did("bob-phone"), at, version=F.VERSION_TRANSPORT, bindings=["ws/2.0"], **kw)
     if on_behalf_of:
         p["on_behalf_of"] = on_behalf_of
     return p
 
 
 def hello_relay(in_reply_to: str, label="relay-hello", at=NOW + 1, **caps) -> dict:
-    capabilities = {"max_envelope_bytes": 65536, "store_and_forward": True,
+    capabilities = {"max_envelope_bytes": 262144, "store_and_forward": True,
                     "rate_limit": {"envelopes_per_minute": 120, "invites_per_minute": 10}}
     capabilities.update(caps)
     return base("hello", label, F.RELAY_WEB, at, version=F.VERSION_TRANSPORT,
@@ -63,13 +63,18 @@ def hello_relay(in_reply_to: str, label="relay-hello", at=NOW + 1, **caps) -> di
 
 
 def signed(payload: dict, signer_name: str, kid: str | None = None, **kw) -> dict:
+    """Sign as a fixture key. A signer whose key record the default context does not hold (carol, mallory, dave, …)
+    presents it in `dsip_keys`, as a sender does (§7.2), when it signs under its own `did:dsip`."""
     k = F.KEYS[signer_name]
-    return E.sign(payload, k, kid or k.kid, **kw)
+    kid = kid or k.kid
+    if signer_name not in F.STANDARD_RECORD_NAMES and kid == k.kid and "dsip_keys" not in (kw.get("header_extra") or {}):
+        kw["header_extra"] = {**(kw.get("header_extra") or {}), "dsip_keys": [k.record_b64]}
+    return E.sign(payload, k, kid, **kw)
 
 
 def default_context(**over) -> dict:
     ctx = {"now": NOW, "did_documents": F.did_documents(), "delegations": F.standard_delegations(),
-           "seen_ids": [], "supported": F.SUPPORTED}
+           "key_records": F.standard_key_records(), "seen_ids": [], "supported": F.SUPPORTED}
     ctx.update(over)
     return ctx
 

@@ -17,7 +17,7 @@
           "recv": {
             "type": "introduction",
             "id": "01K742SG0015G0ZQF8HNF624QW",
-            "from": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "to": "did:web:zed.example",
             "purpose": "hi",
             "expires_at": 1760000600
@@ -43,7 +43,7 @@
           "recv": {
             "type": "introduction",
             "id": "01K742SG005D312BE76VPEM91X",
-            "from": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "to": "did:web:abe.example",
             "purpose": "hi",
             "expires_at": 1760000600

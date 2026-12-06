@@ -23,7 +23,7 @@ import json
 import re
 from datetime import datetime, timezone
 
-from .crypto import KeyPair, b58_decode, b58_encode, ed25519_verify, keypair_from_seed_name
+from .crypto import EdKeyPair, b58_decode, b58_encode, ed25519_verify, ed_keypair_from_seed_name
 
 MH_SHA256 = b"\x12\x20"
 ED25519_PUB = b"\xed\x01"
@@ -401,11 +401,11 @@ def _resolve(did, log, witness, cache, now) -> dict:
 
 # --- building logs (vector generator) ------------------------------------------------------------
 
-def kp(name: str) -> KeyPair:
-    return keypair_from_seed_name(f"webvh-{name}")
+def kp(name: str) -> EdKeyPair:
+    return ed_keypair_from_seed_name(f"webvh-{name}")
 
 
-def sign_proof(document: dict, key: KeyPair, created: str) -> dict:
+def sign_proof(document: dict, key: EdKeyPair, created: str) -> dict:
     mk = multikey(key.public)
     proof = {"type": "DataIntegrityProof", "cryptosuite": "eddsa-jcs-2022",
              "verificationMethod": f"did:key:{mk}#{mk}", "created": created, "proofPurpose": "assertionMethod"}
@@ -413,7 +413,7 @@ def sign_proof(document: dict, key: KeyPair, created: str) -> dict:
     return proof
 
 
-def key_hash(key: KeyPair) -> str:
+def key_hash(key: EdKeyPair) -> str:
     return mh_b58(multikey(key.public).encode())
 
 
@@ -442,7 +442,7 @@ class LogBuilder:
     def scid(self) -> str:
         return self.entries[0]["parameters"]["scid"]
 
-    def document(self, did: str, key: KeyPair, extra: dict | None = None) -> dict:
+    def document(self, did: str, key: EdKeyPair, extra: dict | None = None) -> dict:
         doc = {"@context": ["https://www.w3.org/ns/did/v1"], "id": did,
                "verificationMethod": [{"id": f"{did}#key-1", "type": "Multikey", "controller": did,
                                        "publicKeyMultibase": multikey(key.public)}],
@@ -450,7 +450,7 @@ class LogBuilder:
         doc.update(extra or {})
         return doc
 
-    def create(self, signer: KeyPair, params: dict | None = None, doc_key: KeyPair | None = None,
+    def create(self, signer: EdKeyPair, params: dict | None = None, doc_key: EdKeyPair | None = None,
                doc_extra: dict | None = None) -> "LogBuilder":
         did_t = self.did_for("{SCID}")
         p = {"method": METHOD, "scid": "{SCID}", "updateKeys": [multikey(signer.public)]}
@@ -466,7 +466,7 @@ class LogBuilder:
         self.entries.append(e)
         return self
 
-    def update(self, signer: KeyPair, params: dict | None = None, state: dict | None = None,
+    def update(self, signer: EdKeyPair, params: dict | None = None, state: dict | None = None,
                doc_extra: dict | None = None) -> "LogBuilder":
         prev = self.entries[-1]
         st = copy.deepcopy(state if state is not None else prev["state"])
@@ -478,7 +478,7 @@ class LogBuilder:
         self.entries.append(e)
         return self
 
-    def resign(self, index: int, signer: KeyPair) -> "LogBuilder":
+    def resign(self, index: int, signer: EdKeyPair) -> "LogBuilder":
         """Recompute entry `index`'s hash (and every later one's) and re-sign — after a deliberate edit."""
         for j in range(index, len(self.entries)):
             e = self.entries[j]
@@ -492,7 +492,7 @@ class LogBuilder:
     def text(self) -> str:
         return "".join(json.dumps(e, ensure_ascii=False, separators=(",", ":")) + "\n" for e in self.entries)
 
-    def witness_file(self, approvals: list[tuple[str, KeyPair]]) -> str:
+    def witness_file(self, approvals: list[tuple[str, EdKeyPair]]) -> str:
         """`[(versionId, witness key)]` → did-witness.json text."""
         out: dict[str, list] = {}
         for vid, key in approvals:

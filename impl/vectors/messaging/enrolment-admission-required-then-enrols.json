@@ -31,7 +31,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:example.com:users:bob",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "id": "01K742SG00VD6RG3ANPVBWAGTY"
           }
         }
@@ -40,7 +40,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:example.com:users:bob",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "id": "01K742SG00GARXDS2ZDEMM6AVD",
             "admission": "kq7J1mZt0pXy4bQe9vRn2A"
           }
@@ -50,7 +50,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:example.com:users:bob",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "id": "01K742SG00JVVJSRV8JRXMDJ4B"
           }
         }
@@ -59,7 +59,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:alice.example",
-            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "id": "01K742SG00MM6WCN1FJVBMRC15"
           }
         }
@@ -72,7 +72,7 @@
         "emit": [
           {
             "error": {
-              "to": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
               "in_reply_to": "01K742SG00VD6RG3ANPVBWAGTY",
               "reason": "mailbox.admission-required"
             }

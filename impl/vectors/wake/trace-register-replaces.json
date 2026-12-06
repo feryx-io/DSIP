@@ -16,7 +16,7 @@
         "event": {
           "at": 1760000000,
           "register": {
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "identity": "did:web:example.com:users:bob",
             "expires_at": 1760086400,
             "kinds": [
@@ -29,7 +29,7 @@
         "event": {
           "at": 1760000001,
           "register": {
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "identity": "did:web:example.com:users:bob",
             "expires_at": 1760086400
           }
@@ -41,7 +41,7 @@
           "hold": {
             "session": "01K742SG00S2ZXSFY4M6G14MEM",
             "devices": [
-              "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
             ],
             "expires_at": 1760000030
           }
@@ -53,20 +53,20 @@
     {
       "emit": [],
       "registrations": [
-        "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
       ]
     },
     {
       "emit": [],
       "registrations": [
-        "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
       ]
     },
     {
       "emit": [
         {
           "wake": {
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "kind": "call",
             "session": "01K742SG00S2ZXSFY4M6G14MEM",
             "deliver_by": 1760000030
@@ -74,7 +74,7 @@
         }
       ],
       "registrations": [
-        "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
       ]
     }
   ]

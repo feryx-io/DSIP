@@ -26,8 +26,8 @@
     "check": "enrol",
     "enrol": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "wake/0.1"
         ],

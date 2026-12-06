@@ -26,8 +26,8 @@
     "check": "enrol",
     "enrol": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "wake/0.1"
         ],
@@ -36,7 +36,7 @@
       },
       "type": "wake-enrol",
       "id": "01K742SG009XXBPA157K92F8DX",
-      "from": "did:key:z6Mkqw4J1rwToKdie8H4rzNfhmgdqi2tkhbUwp98etMcbKhs",
+      "from": "did:dsip:fgj2nlgzhq6xwah4nzjybo2is7cc3rtanopg3itgw4otm3msy3rq",
       "to": "did:web:push.dsip.example",
       "provider": "fcm",
       "app": "dsip-app-prod",
@@ -49,7 +49,7 @@
   "expect": {
     "verdict": "accept",
     "enrolment": {
-      "key": "did:key:z6Mkqw4J1rwToKdie8H4rzNfhmgdqi2tkhbUwp98etMcbKhs",
+      "key": "did:dsip:fgj2nlgzhq6xwah4nzjybo2is7cc3rtanopg3itgw4otm3msy3rq",
       "provider": "fcm",
       "app": "dsip-app-prod",
       "token": "fcm:APA91bH-bob-laptop-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"

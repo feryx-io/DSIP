@@ -12,11 +12,11 @@
     "component": "authority",
     "start": 1760000000,
     "identities": {
-      "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G"
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
     }
   },
   "input": {
@@ -24,8 +24,8 @@
       {
         "event": {
           "relay": "bind",
-          "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-          "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
         },
         "expect": {
           "emit": []
@@ -36,9 +36,9 @@
           "recv": {
             "type": "subscribe",
             "id": "01K742SG00948PXNG7E188PF2F",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "target": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "events": [
               "presence"
             ],
@@ -48,9 +48,9 @@
                 "type": "dsip-grant",
                 "grant": {
                   "id": "01K741TZE0QNN9YP7CNEAX0CD6",
-                  "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-                  "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-                  "to": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+                  "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                  "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                  "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
                   "scope": [
                     "dsip.subscribe"
                   ],
@@ -66,7 +66,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
                 "subscription": "01K742SG00948PXNG7E188PF2F",
                 "seq": 1,
                 "state": "active",
@@ -84,9 +84,9 @@
           "recv": {
             "type": "subscribe",
             "id": "01K742SG00WAK78J3EB3D43GTY",
-            "from": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "target": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "events": [
               "presence"
             ],
@@ -96,9 +96,9 @@
                 "type": "dsip-grant",
                 "grant": {
                   "id": "01K741TZE0SRNXP47SE10RV8FK",
-                  "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-                  "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-                  "to": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G",
+                  "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                  "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                  "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
                   "scope": [
                     "dsip.subscribe"
                   ],
@@ -114,7 +114,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
                 "subscription": "01K742SG00WAK78J3EB3D43GTY",
                 "seq": 1,
                 "state": "active",
@@ -132,9 +132,9 @@
           "recv": {
             "type": "subscribe",
             "id": "01K742SG00964S9GJW351VFKPC",
-            "from": "did:key:z6MkrQ4CKj5x3MGbqmYBbfSXyh865wpvDStxi3HeGvfyJw8H",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "target": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "events": [
               "presence"
             ],
@@ -144,9 +144,9 @@
                 "type": "dsip-grant",
                 "grant": {
                   "id": "01K741TZE0WZ5Q3TP7NTY8GVRH",
-                  "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-                  "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-                  "to": "did:key:z6MkrQ4CKj5x3MGbqmYBbfSXyh865wpvDStxi3HeGvfyJw8H",
+                  "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                  "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                  "to": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
                   "scope": [
                     "dsip.subscribe"
                   ],
@@ -161,7 +161,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6MkrQ4CKj5x3MGbqmYBbfSXyh865wpvDStxi3HeGvfyJw8H",
+                "to": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
                 "subscription": "01K742SG00964S9GJW351VFKPC",
                 "seq": 1,
                 "state": "active",
@@ -179,9 +179,9 @@
           "recv": {
             "type": "subscribe",
             "id": "01K742SG005SYR8F4XG1091A4A",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "target": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "events": [
               "presence"
             ],
@@ -193,7 +193,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "subscription": "01K742SG005SYR8F4XG1091A4A",
                 "seq": 1,
                 "state": "active",
@@ -211,10 +211,10 @@
           "recv": {
             "type": "presence",
             "id": "01K742SG00NKSDSZPKEAY8QHTR",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "state": "available",
             "seq": 1,
             "issued_at": 1760000000,
@@ -226,7 +226,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "subscription": "01K742SG005SYR8F4XG1091A4A",
                 "seq": 2,
                 "state": "active",
@@ -236,7 +236,7 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
@@ -248,7 +248,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
                 "subscription": "01K742SG00948PXNG7E188PF2F",
                 "seq": 2,
                 "state": "active",
@@ -258,7 +258,7 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
@@ -270,7 +270,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6MkrQ4CKj5x3MGbqmYBbfSXyh865wpvDStxi3HeGvfyJw8H",
+                "to": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
                 "subscription": "01K742SG00964S9GJW351VFKPC",
                 "seq": 2,
                 "state": "active",
@@ -280,7 +280,7 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
@@ -292,7 +292,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
                 "subscription": "01K742SG00WAK78J3EB3D43GTY",
                 "seq": 2,
                 "state": "active",
@@ -302,7 +302,7 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
@@ -319,10 +319,10 @@
           "recv": {
             "type": "presence",
             "id": "01K742SG007M7WWA7CGEPZT6QH",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "state": "busy",
             "seq": 1,
             "issued_at": 1760000000,
@@ -335,7 +335,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "subscription": "01K742SG005SYR8F4XG1091A4A",
                 "seq": 3,
                 "state": "active",
@@ -345,14 +345,14 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
                     },
                     {
                       "id": "01K742SG007M7WWA7CGEPZT6QH",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "busy",
                       "seq": 1,
                       "expires_at": 1760000300,
@@ -365,7 +365,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
                 "subscription": "01K742SG00948PXNG7E188PF2F",
                 "seq": 3,
                 "state": "active",
@@ -375,14 +375,14 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
                     },
                     {
                       "id": "01K742SG007M7WWA7CGEPZT6QH",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "busy",
                       "seq": 1,
                       "expires_at": 1760000300,
@@ -400,10 +400,10 @@
           "recv": {
             "type": "presence",
             "id": "01K742SG00X0TGF2FJVR8JKCGF",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-            "to": "did:key:z6MkAuthorityRelay11111111111111111111111111",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "state": "away",
             "seq": 1,
             "issued_at": 1760000000,
@@ -416,7 +416,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "subscription": "01K742SG005SYR8F4XG1091A4A",
                 "seq": 4,
                 "state": "active",
@@ -426,14 +426,14 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
                     },
                     {
                       "id": "01K742SG007M7WWA7CGEPZT6QH",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "busy",
                       "seq": 1,
                       "expires_at": 1760000300,
@@ -441,7 +441,7 @@
                     },
                     {
                       "id": "01K742SG00X0TGF2FJVR8JKCGF",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "away",
                       "seq": 1,
                       "expires_at": 1760000300,
@@ -454,7 +454,7 @@
             {
               "send": {
                 "type": "notify",
-                "to": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
                 "subscription": "01K742SG00WAK78J3EB3D43GTY",
                 "seq": 3,
                 "state": "active",
@@ -464,14 +464,14 @@
                   "records": [
                     {
                       "id": "01K742SG00NKSDSZPKEAY8QHTR",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "available",
                       "seq": 1,
                       "expires_at": 1760000300
                     },
                     {
                       "id": "01K742SG00X0TGF2FJVR8JKCGF",
-                      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                       "state": "away",
                       "seq": 1,
                       "expires_at": 1760000300,
@@ -483,18 +483,18 @@
             }
           ],
           "presence": {
-            "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R": {
-              "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": {
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": {
                 "seq": 1,
                 "state": "available",
                 "expires_at": 1760000300
               },
-              "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn/family": {
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a/family": {
                 "seq": 1,
                 "state": "busy",
                 "expires_at": 1760000300
               },
-              "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn/work": {
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a/work": {
                 "seq": 1,
                 "state": "away",
                 "expires_at": 1760000300
