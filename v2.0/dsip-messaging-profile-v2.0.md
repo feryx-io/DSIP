@@ -40,7 +40,7 @@ Principles:
    ("typing…") is ephemeral and is never stored (M§11).
 5. **Reuse before invent** (§6.1, §6.2). Group and multi-device encryption is MLS; first-contact
    sealing is HPKE; authentication of devices is the core delegation model; first contact is the
-   core `introduction`/`grant` exchange; transport is `ws/1.0`.
+   core `introduction`/`grant` exchange; transport is `ws/2.0`.
 6. **Honest about limits** (§5.6). Metadata exposure, non-repudiation, the history/forward-secrecy
    trade, and what a hub can withhold are stated in M§15, not implied away.
 
@@ -59,7 +59,7 @@ and chunked/streamed blobs.
 | **hub** | the mailbox that orders one MLS group's handshake messages and fans every group message out to the members' mailboxes (M§6.5) | ciphertext, group roster (device DIDs), timing |
 
 A hub is a role a mailbox plays for a group, not a separate kind of server. A mailbox MAY be
-co-located with a DSIP relay (§13) and MAY share its service identity; if it does, one `ws/1.0`
+co-located with a DSIP relay (§13) and MAY share its service identity; if it does, one `ws/2.0`
 connection carries both call signaling and mailbox traffic.
 
 ### M§2.2 Groups are the unit of encryption
@@ -211,7 +211,7 @@ authoritative source:
   "type": "DSIPMailbox",
   "serviceEndpoint": {
     "uri": "wss://mbx.example.net/dsip",
-    "bindings": ["ws/1.0"],
+    "bindings": ["ws/2.0"],
     "mailbox": "did:web:mbx.example.net",
     "priority": 0,
     "profiles": ["messaging/2.0"],
@@ -254,7 +254,7 @@ authoritative source:
 
 ### M§4.3 Binding and capabilities
 
-A device, a hub, or another mailbox reaches a mailbox over `ws/1.0` with a verified `hello`
+A device, a hub, or another mailbox reaches a mailbox over `ws/2.0` with a verified `hello`
 (§13.2); the mailbox MUST verify the device delegation, including capability `dsip.messaging`
 (M§6.2), before serving any mailbox operation for that identity. (spec-gap 56) Binding itself requires
 `dsip.signaling` for every envelope (§7.4), so a messaging device's delegation carries **both**
@@ -274,8 +274,8 @@ The mailbox's `hello` `capabilities` object carries a `mailbox` member:
   "profiles": ["messaging/2.0"],
   "modes": ["sync", "queue"],
   "hub": true,
-  "ciphersuites": [1, 3],
-  "max_mls_bytes": 24576,
+  "ciphersuites": [32],
+  "max_mls_bytes": 131072,
   "blob_endpoint": "https://mbx.example.net/blobs",
   "max_blob_bytes": 104857600,
   "mls_retention_s": 2592000,
@@ -340,27 +340,24 @@ The profile separates **carriage** from **content**:
 `from` on client-originated messages is the **device DID**, like `hello`; the device's delegation
 rides in the protected header `delegations` array (§7.4) whenever the receiver may not hold it.
 
-**Size constant.** `MAX_MLS_BYTES` = **24,576**. A receiver MUST refuse an `mls`, `welcome`,
+**Size constant.** `MAX_MLS_BYTES` = **131,072** (2.0, spec-gap 200; 24,576 in 1.0). A receiver MUST refuse an `mls`, `welcome`,
 `group_info`, `sealed`, or `archive` value whose decoded length exceeds it
 (`mailbox.object-too-large`). The decoded length is computed from the base64url text as
 ⌊length × 3 / 4⌋, so decoders that differ on non-canonical trailing bits cannot disagree about the
 limit (the alphabet itself is a schema check).
 Double base64url expansion (value inside payload) keeps every envelope carrying one such value,
 plus a header delegation and the key records of a `did:dsip` subject and device (§7.2), under the
-65,536-byte `ws/1.0` cap (§13.2): 43,691 bytes of value and about 18,000 of keys and signatures. 2.0
-keeps the constant for that reason (spec-gap 200); it cannot grow without the transport cap. Anything
-larger is a blob (M§8.4).
+262,144-byte `ws/2.0` cap (§13.2): 233,017 characters of value and about 18,000 of keys and
+signatures. Anything larger is a blob (M§8.4).
 
-**MLS values by blob (2.0, spec-gap 200).** Post-quantum keys make MLS values large: a LeafNode is
-about 15 KB, a KeyPackage about 19 KB, and a commit with an UpdatePath grows by about 1.2 KB for each
-member it encrypts a path secret to. A `deposit` whose `mls`, `welcome` or `group_info` value would
-exceed `MAX_MLS_BYTES` carries in its place `mls_blob`, `welcome_blob` or `group_info_blob`:
-`{uri, sha256, size}`, unencrypted, as `ratchet_tree_blob` (M§6.4), uploaded by `blob-put` (M§5.6).
-The bytes are the MLS message itself, which MLS has already encrypted where it encrypts (a
-PrivateMessage, a Welcome); a PublicMessage commit is public to the hub either way. A receiver fetches
-the blob, refuses it unless its SHA-256 and size match (`mailbox.object-too-large` when `size`
-exceeds the blob limit), and then handles it exactly as the inline value. Exactly one of a value and
-its blob form is present; a value small enough to go inline MUST go inline.
+**Why the constant grew (2.0, spec-gap 200).** Post-quantum keys make MLS values large. With the
+M§6.1 suite and the M§6.2 credential, a LeafNode is about 18 KB and a KeyPackage about 22 KB, and a
+commit with an UpdatePath carries a LeafNode and about 1.5 KB for each member it encrypts a path
+secret to. Under 1.0's 24,576 bytes nearly every commit would have been too large to send. 2.0
+raises the envelope cap (§13.2) and this constant with it, and adds no second way to carry an MLS
+value: `mls`, `welcome` and `group_info` are carried inline as in 1.0, and only a Welcome's ratchet
+tree goes by blob (M§6.4). At these sizes the commits of a group of about 80 members fit in the
+worst case, a tree in which no member has yet updated its path.
 
 **Refusals** of profile messages that break these rules, in the order a receiver checks them:
 schema, then lifetime (over 60 s; over 10 s for `ephemeral`), then for a deposit the class
@@ -391,7 +388,7 @@ Fields:
 
 - `to` — the hub (for group traffic) or the target mailbox (for hub fan-out and welcomes). A device
   normally sends every deposit to its **own primary mailbox**, which forwards it unchanged to `to`
-  when `to` names another service (mailbox-to-hub forwarding over `ws/1.0`, hello as service
+  when `to` names another service (mailbox-to-hub forwarding over `ws/2.0`, hello as service
   identity). Forwarding keeps device IP addresses away from foreign hubs and bounds a device's
   connections to one. A device MAY connect to a hub directly.
   **Forwarding rules** (spec-gap 45). A mailbox forwards only a deposit from a device of its owner,
@@ -578,9 +575,8 @@ The mailbox is its owners' MLS KeyPackage directory.
 ```
 
 The mailbox MUST verify that each KeyPackage's leaf credential names the uploading device and
-satisfies M§6.2, and answers `accepted`. (2.0, spec-gap 200) A KeyPackage is about 19 KB, so a
-`key-packages` message carries **exactly one** KeyPackage, in `key_packages` or as `last_resort`, never
-both; a device uploads several by sending several messages. It keeps at most a bounded number per device
+satisfies M§6.2, and answers `accepted`. (2.0, spec-gap 200) A KeyPackage is about 22 KB, so about six
+fit one message; a device uploads more by sending several messages. It keeps at most a bounded number per device
 (RECOMMENDED 100) and exactly one `last_resort` per device (the newest replaces the older). A
 `key-packages` message MUST carry at least one KeyPackage, and an upload from a device that is not a
 registered device of the owner is refused `policy.blocked`.
@@ -604,11 +600,13 @@ registered device of the owner is refused `policy.blocked`.
 - Authorization is M§14.2. Unauthorized requests are refused `policy.first-contact-required`; a
   target the mailbox does not serve is refused `transport.unknown-recipient` (the §13.2 relay
   rule, deliberately the same as session traffic — M§15.5).
-- The response is one `key-packages` per served device (2.0, spec-gap 200), each with `in_reply_to`
-  set, `subject` = target, `remaining` (the number of responses still to come for this fetch, `0` on
-  the last) and that device's KeyPackage. The mailbox serves one KeyPackage
+- The response is `key-packages` with `in_reply_to` set, `subject` = target, and **one** KeyPackage
   per currently delegated messaging device of the target, each removed from the directory as it is
   served (single use). A device with none left contributes its `last_resort`, which is not removed.
+  (2.0, spec-gap 200) When the KeyPackages of the served devices do not fit one envelope (about six
+  do), the mailbox answers with several `key-packages`, each with `in_reply_to` set and `remaining`,
+  the number of responses still to come for this fetch, `0` on the last. A response that is the only
+  one MAY leave `remaining` out.
   A device with neither is omitted; if no device can be served, the mailbox refuses
   `mailbox.no-key-packages`.
 - A mailbox MUST rate-limit fetches per requesting identity per target (directory draining is a
@@ -616,7 +614,7 @@ registered device of the owner is refused `policy.blocked`.
 
 ### M§5.6 `blob-put`
 
-The only message type carried over HTTPS instead of `ws/1.0`. It authorizes one blob upload
+The only message type carried over HTTPS instead of `ws/2.0`. It authorizes one blob upload
 (M§8.4) and is sent as `Authorization: DSIP <compact envelope>` on
 `PUT {blob_endpoint}/{sha256}`, whose body is the ciphertext.
 
@@ -716,18 +714,25 @@ An owner device configures its own mailbox:
 
 - `MLS_128_MLKEM768X25519_CHACHA20POLY1305_SHA384_MLDSA44` MUST be implemented, and is the only
   suite: X-Wing (ML-KEM-768 with X25519) as the HPKE KEM, ChaCha20-Poly1305, SHA-384 and ML-DSA-44
-  signatures, as draft-ietf-mls-pq-ciphersuites defines it (listed as TBD9 in -05). Until IANA
-  assigns its value, DSIP uses the private-use codepoint `0xF0D9`. A group's suite is fixed at
-  creation, so a group created under `0xF0D9` keeps it; groups created after the assignment use the
-  assigned value, and a client implements both.
+  signatures, as draft-ietf-mls-pq-ciphersuites defines it. Its value is `0x0020`, the one that draft
+  (-08) gives it. The draft is with the IESG and the value is not yet in the IANA registry: should
+  IANA assign another before 2.0 is final, 2.0 takes that one. DSIP uses no private-use value for
+  the suite, because a group's suite is fixed at creation and such a group could never move.
 - RFC 9420's `0x0001` and `0x0003` are not 2.0 suites: their X25519 KEM leaves recorded group
   traffic open to a quantum adversary, which is what a messaging archive is most exposed to.
 - Why this suite. Its KEM is the same hybrid the core seals with (§10.4), so confidentiality holds
   unless X25519 and ML-KEM-768 both fall. Its signatures are ML-DSA-44 alone: the MLS drafts define
   no composite signature, so inside a group the Ed25519 half of the core's composite (§10.2) is not
-  there. The leaf key is bound to the device by a composite signature (M§6.2), so what that costs is
-  this: an attacker who breaks ML-DSA-44 itself could forge a member's messages within a group it is
-  in. It could not join a group, impersonate a device to DSIP, or read anything.
+  there. The leaf key is named by the device's delegation, which the identity's composite key signs
+  (§7.4, M§6.2), so what that costs is this: an attacker who breaks ML-DSA-44 itself could forge a
+  member's messages within a group it is in. It could not join a group, impersonate a device to DSIP,
+  or read anything.
+- What it costs in bytes. Every MLS message carries a 2,420-byte ML-DSA-44 signature, so the smallest
+  application message is about 2.5 KB where 1.0's was 150 bytes, receipts and typing notices
+  included. The draft's `0x0011` has the same KEM with Ed25519 signatures: its messages stay small and
+  its recorded traffic is as safe, but its groups would have to be created again once forging
+  Ed25519 is practical. 2.0 pays the bytes now, so that messaging needs no second migration
+  (spec-gap 203).
 
 A group's suite is fixed at creation.
 
@@ -740,29 +745,20 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
 - The LeafNode carries exactly one extension `dsip_delegation` (type `0xF0D1`, private use until
   registered; M§17) whose data is the compact DeviceDelegation envelope (§7.4) for that device: the
   ASCII bytes `protected.payload.signature`. Its protected header carries the key record of a
-  `did:dsip` subject in `dsip_keys` (§7.2).
-- (2.0, spec-gap 203) The LeafNode carries exactly one extension `dsip_leaf_key` (type `0xF0D3`,
-  private use until registered) whose data is a compact envelope signed by the device key (§10.2),
-  with the device's key record in `dsip_keys` when the device is a `did:dsip`. Its payload binds the
-  leaf's signature key to the device:
-
-  ```json
-  { "type": "LeafKeyBinding", "device": "did:dsip:bobphone",
-    "key": "<unpadded base64url of the 1,312-byte ML-DSA-44 public key>",
-    "issued_at": 1790000000, "expires_at": 1790604800 }
-  ``` Its `capabilities` MUST include `dsip.messaging`
-  (spec-gap 39). Leaf capabilities list the three DSIP extension types and the basic credential, and every
+  `did:dsip` subject in `dsip_keys` (§7.2). Its `capabilities` MUST include `dsip.messaging`
+  (spec-gap 39), so it carries `mls_key`, the device's MLS signature key (§7.4; 2.0, spec-gap 203).
+  Leaf capabilities list both DSIP extension types and the basic credential, and every
   group's `RequiredCapabilities` requires them, so a client that cannot carry them cannot join.
 - Authentication checks, in order: credential type `basic`; identity is a UTF-8 DID; exactly one
   `dsip_delegation`; the delegation is a valid compact envelope naming this device and signed by its
-  subject; it carries `dsip.messaging`; it is live; exactly one `dsip_leaf_key`; it is a valid
-  compact envelope signed by a key of this device, its `device` is this device, it is live and
-  expires no later than the delegation; its `key` is the leaf's `signature_key`.
+  subject; it carries `dsip.messaging`; it is live; its `mls_key` is the leaf's `signature_key`.
 - The leaf `signature_key` is the device's **MLS signature key**: an ML-DSA-44 key the device makes
   for messaging and uses for nothing else (2.0, spec-gap 203). It is not the device's DSIP key: that
   key is the `ML-DSA-65-Ed25519` composite (§10.2), which no MLS suite signs with, and a component of
-  a composite key MUST NOT be used on its own. The `dsip_leaf_key` binding is what makes the leaf key
-  the device's. A device that renews its delegation renews its binding in the same Update.
+  a composite key MUST NOT be used on its own. The delegation's `mls_key` is what makes the leaf key
+  the device's: the identity names it when it delegates the device (§7.4), so a leaf carries no
+  binding of its own and no second signature. A device that takes a new MLS key needs a new
+  delegation naming it, and sends both in one Update.
 - **Validation.** Every member, and the hub, MUST validate a credential when it enters the group
   (Add, external commit, Update with a new LeafNode) and MUST treat content from a leaf whose
   delegation no longer verifies (expired, subject key rotated with reason `compromised` or `lost`,
@@ -799,9 +795,8 @@ registered), UTF-8 JSON:
 - Application messages MUST be sent as **PrivateMessage**.
 - Welcomes MUST NOT inline the `ratchet_tree` extension when that would exceed `MAX_MLS_BYTES`; the
   committer then uploads the serialized tree as a blob and names it in `ratchet_tree_blob`
-  (`{uri, sha256, size}`, unencrypted: the tree is public group state). In 2.0 a tree of two leaves
-  already exceeds it, so a Welcome's tree is a blob in practice; a Welcome or GroupInfo that itself
-  exceeds it is a blob too (M§5.1).
+  (`{uri, sha256, size}`, unencrypted: the tree is public group state). In 2.0 a leaf is about 18 KB,
+  so the tree of a group of more than about six leaves is a blob.
 
 ### M§6.5 Ordering: the hub (spec-gap 34)
 
@@ -1935,10 +1930,10 @@ Existing tokens used unchanged: `policy.first-contact-required`, `policy.blocked
   - `dsip-mailbox-mode`: `sync`, `queue`
   - `dsip-conversation-kind`: `personal`, `direct`, `group`
 - MLS (IANA "MLS Extension Types"): `dsip_delegation` (LeafNode), `dsip_conversation`
-  (GroupContext), `dsip_leaf_key` (LeafNode). Until registered they use the private-use codepoints
-  `0xF0D1`, `0xF0D2` and `0xF0D3`.
+  (GroupContext). Until registered they use the private-use codepoints `0xF0D1` and `0xF0D2`.
 - MLS ciphersuite: none requested; DSIP uses the suite draft-ietf-mls-pq-ciphersuites registers,
-  at `0xF0D9` until it is assigned (M§6.1).
+  at the value that draft gives it (M§6.1).
+- `dsip-delegation` member `mls_key` (core §7.4).
 
 Registry-governed values are shape-validated in schemas and membership-checked with the fallbacks
 stated above; none is a closed enum (CLAUDE.md engineering rule).
@@ -1947,7 +1942,7 @@ stated above; none is a closed enum (CLAUDE.md engineering rule).
 
 **DSIP Messaging Profile 2.0 (client).** A conformant client MUST:
 
-- implement M§5 client messages, M§6 (the M§6.1 suite, credentials and leaf key bindings, wire forms, blob carriage, commit discipline,
+- implement M§5 client messages, M§6 (the M§6.1 suite, credentials, wire forms, commit discipline,
   external-join rules), and M§7
 - implement M§8 content with the MUST-supported kinds and media types, M§9, and M§10 including the
   privacy rules
@@ -2169,6 +2164,6 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 
 | spec-gap | where | what |
 |---|---|---|
-| 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0xF0D9` until assigned); the leaf signature key is a messaging-only ML-DSA-44 key bound to the device by `dsip_leaf_key` (`0xF0D3`), signed with the device's composite key |
+| 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
-| 200 | M§5.1, M§5.5, M§6.4, M§14.1 | `MAX_MLS_BYTES` stays 24,576; larger MLS values go as `mls_blob`, `welcome_blob`, `group_info_blob`; one KeyPackage per `key-packages`, a fetch answered per device with `remaining`; introduction caps 24,576 / 36,864 |
+| 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (262,144-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 24,576 / 36,864 |

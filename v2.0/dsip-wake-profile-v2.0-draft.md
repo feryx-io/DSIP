@@ -218,6 +218,7 @@ its binding:
   "from": "did:dsip:bobphone",
   "to": "did:web:mbx.example.com",
   "replace": true,
+  "credentials": "<the credential bundle the hints name, as a JSON string of its bytes>",
   "hints": [{"protected": "…", "payload": "…", "signature": "…"}],
   "issued_at": 1790000002,
   "expires_at": 1790000032
@@ -225,7 +226,11 @@ its binding:
 ```
 
 - `hints`: at most 64 scheduled hints, each an envelope object as the `delegations` header carries delegations. The
-  §13.2 frame cap bounds a message, so a schedule usually takes several.
+  §13.2 frame cap bounds a message: about 26 fit one with their bundle and 30 without (2.0: a hint is about 5.5 KB, Hints Profile §2).
+- `credentials` (optional; 2.0, spec-gap 205): the credential bundle the hints name (Hints Profile §2.1). The
+  waker checks it as that section requires and keeps it with the schedule. A message whose hints name a bundle the
+  waker does not hold for this device, and that does not carry it, is refused (`wake.schedule-invalid`); the device
+  then sends the message again with the bundle. A waker keeps a bundle for as long as it holds a hint that names it.
 - `replace: true` (optional): the waker first drops every scheduled hint it holds for this device. With an empty
   `hints` it ends the schedule.
 
@@ -246,7 +251,7 @@ It answers `wake-accepted` and keeps the hints for the device, by `seq`: one it 
 replaced. A mailbox treats `hint-schedule` as an owner operation (M§4.1), as it does `wake-register`.
 
 **Publishing.** When a scheduled hint's `issued_at` has come, the waker publishes it to the hints tier as its
-publisher would (Hints Profile §3, §10), and holds it no longer. Of several whose time has come at once (the waker
+publisher would (Hints Profile §3, §10), with the bundle it names where a node lacks it, and holds it no longer. Of several whose time has come at once (the waker
 was away), only the one with the highest `seq` is published, and none that has expired. The waker signs nothing and
 changes nothing: it can publish a scheduled hint, or withhold it, and that is all (Hints Profile §10).
 
@@ -262,6 +267,10 @@ device's delegation is revoked (§7.4), and when the waker forgets the device (W
   publishes a hint that names them, and a device that leaves a waker ends its schedule there.
 - It renews the schedule when less than half of it is left, and a schedule never reaches past the device's
   delegation.
+- (2.0, spec-gap 205) It renews by **adding** the hints of the time not yet covered, without `replace`: the hints
+  it left before stay as they are. It replaces a schedule only when what the hints say has changed: its endpoints,
+  or the bundle they name (a renewed delegation). A day's 36 hints are about 200 KB; a week's 252, sent again every
+  day, would be 1.4 MB a day for nothing.
 - While awake it publishes its own hints as before. One with the same endpoints as the schedule's needs no change to
   the schedule.
 

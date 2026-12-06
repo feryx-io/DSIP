@@ -6019,24 +6019,48 @@ Choices for the signature:
 
 - **(a) Pure ML-DSA-65.** Smallest post-quantum option with a final standard; no protection if ML-DSA or an
   implementation of it breaks.
-- **(b) Composite `ML-DSA-65-Ed25519`** (draft-ietf-jose-pq-composite-sigs-06, RFC 10073 construction). 64 bytes more
-  than (a); forging needs both broken.
+- **(b) Composite ML-DSA-65 + Ed25519** (RFC 10073 `id-MLDSA65-Ed25519-SHA512`). 64 bytes more than (a); forging
+  needs both broken.
+- **(b′) Composite `ML-DSA-44-Ed25519`.** The one Ed25519 composite draft-ietf-jose-pq-composite-sigs (-07)
+  registers for JOSE. About 1.2 KB less per encoded signature and 640 bytes less per key, at NIST category 2.
 - **(c) Negotiated agility** (a list of algorithms). Rejected: §10.2's own reason, and a list is a downgrade surface.
 
 **Chosen: (b), as the only `alg`.** EdDSA and ES256 are rejected. Dropping the Ed25519 half is a 2.x question once
 ML-DSA implementations have a record.
 
+**Revised 2026-12-05 (user: "go with all recommendations"), after a spike.** The first text cited the JOSE draft
+for `ML-DSA-65-Ed25519`; that draft registers no such `alg` (only `ML-DSA-44-Ed25519`, and ML-DSA-65 with ECDSA).
+(b) stays over (b′) because a `did:dsip` commits to its key for good, so the stronger parameter set is worth its
+bytes there. The `alg` string is DSIP's own, and §10.2 now states the construction in full (prefix, label, the
+SHA-512 pre-hash, the label as ML-DSA context) so that neither document's later revisions change 2.0. §10.4 does
+the same for X-Wing. The spike signed and verified this construction across Python (`cryptography` 49),
+TypeScript (`@noble/post-quantum` 0.7.1) and Rust (`ml-dsa` 0.1.2, `ed25519-dalek`), every pair agreeing. Also
+stated: composite ML-DSA is EUF-CMA, not SUF-CMA, so nothing may identify a message by its signature's octets.
+
 Choices for the self-certifying method:
 
 - **(a) `did:key` with an ML-DSA multicodec.** Identifiers of ~2,700 characters in every `from`, `to` and `kid`, and
   still no independent key agreement key.
-- **(b) `did:dsip`: SHA-256 of a key record** (`0x02 ‖ composite key ‖ X-Wing key`, 3,201 bytes), base32, 52
-  characters; the record is presented in the protected header `dsip_keys` and in hints.
+- **(b) `did:dsip`: SHA-256 of a key record** (`0x02 ‖ composite key ‖ X-Wing key ‖ next`, 3,233 bytes), base32, 52
+  characters; the record is presented in the protected header `dsip_keys` and in a hint's credential bundle
+  (spec-gap 205).
 - **(c) `did:peer`.** Pairwise only (§19.4 note); no discovery.
 
 **Chosen: (b).** It binds the key agreement key without deriving it, which retires 1.x's warning that a `did:key`'s
 derived X25519 secret is its signing scalar (spec-gap 179). Open: whether `did:dsip` should be registered with the
-W3C DID method registry, and whether a key record should allow a second signing key for pre-rotation.
+W3C DID method registry.
+
+**Pre-rotation, decided 2026-12-05: the commitment now, the protocol later.** The key record ends in `next`, 32
+octets: SHA-256 of the record that may succeed it, or zeros. 2.0 verifiers ignore it. Choices were (a) nothing,
+so rotation is a new identity for ever; (b) the commitment alone; (c) a full succession protocol in 2.0 (a log of
+records and rotation statements to present, which is `did:webvh` without the web). (b): the DID is a hash of the
+record, so the field cannot be added once identities exist, and it costs 32 bytes. Open for 2.x: the succession
+protocol itself.
+
+**When `dsip_keys` may be left out, decided 2026-12-05.** The first text let a sender omit records "the receiver
+is known to hold". Services restart and held envelopes reach receivers that never saw the sender, so the rule is
+now two cases: within one signaling connection after an accepted envelope carried the record, and within one
+session after the counterparty answered. Everything that can be held or forwarded always carries its records.
 
 Vectors: to be regenerated. Every vector that holds a key, signature or DID changes; `envelope/alg-*` pins
 `ML-DSA-65-Ed25519` alone; new `envelope/dsip-keys-*` (record present, absent, wrong hash, wrong length, more than 4).
@@ -6058,7 +6082,10 @@ dependency (§7.2, §20.9) and does not define a suite.
 Sealed bodies carry SDP with SDES `a=crypto` lines, so a recorded sealed `invite` would decrypt its recorded media.
 Choices: (a) ML-KEM-768 alone; (b) X-Wing (ML-KEM-768 + X25519); (c) a generic combiner over DHKEM(X25519) and
 ML-KEM. **Chosen: (b)**, `hpke-base-xwing-sha256-aes256gcm` (KEM `0x647a`, HKDF-SHA256, AES-256-GCM): the same KEM as
-the MLS suite (spec-gap 203), one code path, and the KEM the IETF HPKE and MLS drafts use. AES-256 because the
+the MLS suite (spec-gap 203), one code path, and the KEM IANA registers as X-Wing at `0x647a`. (Revised
+2026-12-05: draft-ietf-hpke-pq-05 names that codepoint `MLKEM768-X25519` and derives key pairs differently, so
+§10.4 cites the registry and the X-Wing draft and states the KEM in full. The spike opened each implementation's
+seals in the other two, and in the HPKE of `cryptography` and of `hpke-rs`.) AES-256 because the
 symmetric half is free to strengthen. Presence's sealed-record secret `s` becomes the 32-byte X-Wing seed (P§12.1).
 
 Vectors: `sealed-alg-unsupported` now names the 2.0 `alg`; `messaging/hpke-*` regenerated from X-Wing test vectors.
@@ -6069,15 +6096,21 @@ Vectors: `sealed-alg-unsupported` now names the 2.0 `alg`; `messaging/hpke-*` re
 
 - Introductions: 4,096 / 16,384 bytes cannot hold a 4.5 KB signature, a delegation and two key records. **Raised to
   24,576 / 36,864**, the 1.0 caps plus 20,480 bytes for keys and signatures.
-- `MAX_MLS_BYTES`: the envelope cap (65,536) leaves room for 43,691 encoded bytes of value plus ~18 KB of keys and
-  signatures, so the constant **stays 24,576**. MLS values over it go by blob (`mls_blob`, `welcome_blob`,
-  `group_info_blob`, unencrypted `{uri, sha256, size}`, as `ratchet_tree_blob`). One KeyPackage (~19 KB) per
-  `key-packages`; a fetch is answered with one message per device and `remaining`.
-- Hints: a full 2.0 hint is ~34 KB; rust-libp2p's Kademlia default message is 16 KiB. **The overlay becomes
-  `/dsip/hints/2.0` and nodes accept 131,072-byte messages.**
+- The envelope cap and `MAX_MLS_BYTES`. First decided: keep 65,536 and 24,576 and send larger MLS values by blob
+  (`mls_blob`, `welcome_blob`, `group_info_blob`), one KeyPackage a message. **Revised 2026-12-05 (user: "go with
+  all recommendations"): the binding becomes `ws/2.0`, `ws/1.0` with a 262,144-byte cap, and `MAX_MLS_BYTES`
+  becomes 131,072.** Measured with openmls 0.9.2 under the chosen suite, before DSIP's leaf extension: a
+  KeyPackage is 8.7 KB, an update commit 10 KB in a group of 2, 23 KB of 10 and 73 KB of 50 (worst case, no path
+  yet updated). With the delegation in each leaf nearly every commit passed 24,576, so the blob path would have
+  been the normal one and the inline one the exception. §13.2 already said that changing the cap takes a new
+  binding version, and 2.0 breaks compatibility anyway. The three blob forms and the one-KeyPackage rule are
+  gone; `remaining` stays, only for a fetch whose KeyPackages do not fit one envelope (more than about six
+  devices). Open: commits of groups past about 80 members in the worst case exceed the constant.
+- Hints: a hint carrying its keys and delegations was 36 KB. See spec-gap 205: hints no longer carry them. **The
+  overlay becomes `/dsip/hints/2.0` and nodes accept 65,536-byte messages**, for a credential bundle.
 - Wake: the sealed caller hint grows to ~1.9 KB; the push data stays within APNs and FCM limits. No change.
 
-Not taken: raising `ws/1.0`'s 65,536-byte cap (a new binding version, and it only moves the problem).
+First not taken, then taken (above): raising the 65,536-byte cap.
 
 ## 201. §8.5, DHT Hints §9–§10, N§3.3 — Pkarr cannot carry a 2.0 hint
 
@@ -6102,14 +6135,24 @@ had no deployments, which is what made the break affordable.
 **Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
 
 1.0's leaf `signature_key` was the device's Ed25519 DSIP key. No MLS suite signs with a composite, and a composite's
-component MUST NOT be used alone. Choices for the suite: X-Wing + ML-DSA-44 (TBD9 in draft-ietf-mls-pq-ciphersuites-05),
-ML-KEM-768 + ML-DSA-65 (TBD10), hybrid KEM with Ed25519 signatures. **Chosen: X-Wing + ML-DSA-44**, at private-use
-`0xF0D9` until assigned: the same hybrid KEM as the core, post-quantum signatures, smaller leaves than ML-DSA-65.
-The leaf key is a messaging-only ML-DSA-44 key bound by a new LeafNode extension `dsip_leaf_key` (`0xF0D3`), a compact
-envelope signed by the device's composite key. Stated cost: inside a group, member authentication rests on
-ML-DSA-44 alone.
+component MUST NOT be used alone. Choices for the suite, with their values in draft-ietf-mls-pq-ciphersuites-08:
+X-Wing + ML-DSA-44 (`0x0020`), ML-KEM-768 + ML-DSA-65 (`0x0021`), X-Wing with Ed25519 signatures (`0x0011`).
+**Chosen: X-Wing + ML-DSA-44**: the same hybrid KEM as the core, post-quantum signatures, smaller leaves than
+ML-DSA-65. Stated cost: inside a group, member authentication rests on ML-DSA-44 alone.
 
-Open: putting the MLS key in the DeviceDelegation instead (saves ~5 KB per leaf, changes a core credential).
+**Revised 2026-12-05 (user: "go with all recommendations"), after a spike.**
+
+- The value is the draft's `0x0020`, not a private-use `0xF0D9`: -08 has concrete values and is with the IESG,
+  and a group can never leave the suite value it was created under. Not yet in the IANA registry; 2.0 follows
+  IANA if it assigns another. openmls 0.9.2 runs the suite behind its feature `draft-ietf-mls-pq-ciphersuites`,
+  at an older value (`0x0052`), and builds for wasm32.
+- Measured cost of ML-DSA-44 over Ed25519 in the same KEM: every MLS message is 2,506 bytes where it was 150, a
+  KeyPackage 8.7 KB where it was 2.7 KB. Kept all the same: `0x0011`'s groups would have to be created again once
+  forging Ed25519 is practical, and 2.0 exists to avoid a second migration.
+- The leaf key is named by the device's DeviceDelegation, in a new member `mls_key` (core §7.4), required with
+  `dsip.messaging`. The LeafNode extension `dsip_leaf_key` (`0xF0D3`) and its `LeafKeyBinding` are gone: one
+  composite signature and one key record fewer in every leaf, about 10 KB encoded. Cost: a device gives the
+  identity its MLS key when it is delegated, and a new MLS key needs a new delegation.
 
 ## 204. §20.9, T§, N§10, §7.2 — what stays classical in 2.0
 
@@ -6121,3 +6164,38 @@ Open: putting the MLS key in the DeviceDelegation instead (saves ~5 KB per leaf,
 - `did:webvh` log proof suites (spec-gap 198).
 - TLS (`ws/1.0`, HTTPS) and DTLS-SRTP key exchange are their stacks'; §20.9 tells endpoints to negotiate hybrid key
   exchange where offered, or use SDES inside a sealed body.
+
+## 205. DHT Hints §2–§5, §10, W§4.5 — a hint that carries its own keys is 36 KB, every hour
+
+**Found** 2026-12-05, reviewing the 2.0 draft. **Decided (2026-12-05, user: "go with all recommendations"): a hint
+names a credential bundle published once.**
+
+A 2.0 hint signed by a device of a `did:dsip` identity carried two key records, the device's delegation and the key
+agreement delegation: 36 KB, where 1.0's was about 2.3 KB. A hint is signed every 40 minutes and a sleeping
+device leaves 252 of them with its waker (W§4.5), each a whole envelope: 9 MB for a week, sent again every day by a
+device that renews daily, and held per device by every relay and mailbox. At that size one hint also fills a
+`hint-schedule` message under the 1.0 frame cap.
+
+Choices:
+
+- **(a) As drafted.** Simple; 9 MB a device.
+- **(b) Thin hints and a credential bundle.** A hint's header carries only `alg` and `kid`; its payload names, by
+  SHA-256, a bundle (the key records, the delegation, the key agreement delegation) that is published once, stored
+  under its own hash, and changes when a delegation is renewed. A hint is 5.5 KB and a bundle 23 KB.
+- **(c) Longer-lived scheduled hints** (fewer of them). Weakens the hour's bound on a stale hint (spec-gap 96).
+- **(d) One signature over a week's hints** (a Merkle root). Smallest, and a new kind of envelope for every node
+  and reader to verify.
+
+**Chosen: (b)**, and the device adds to its schedule each day instead of replacing it. A week's schedule is then
+about 1.4 MB at the waker and a day's addition about 200 KB. The bundle is not signed as a whole: each part verifies
+by itself. A node that lacks the bundle a posted hint names answers 424 and the publisher posts it; nobody assumes a
+node still holds one. New: Hints §2.1, the hint member `credentials` (and `key_agreement` leaves the hint), the
+8,192- and 32,768-byte caps, `POST /dsip/v1/credentials`, `credentials` in the `GET` answer and in `hint-schedule`,
+verdict codes `credentials-missing` and `credentials-invalid`.
+
+The sizes are measured on envelopes built with real keys and signatures (the spike of spec-gap 197), with a relay
+and a mailbox endpoint in the hint. Open: the bound of 4 bundles a subject; whether a node should keep a
+bundle some time after its last hint expires, for a waker's next scheduled hint.
+
+Vectors: the `dht/` hint vectors gain a bundle and its checks (missing, wrong hash, a foreign key record, a
+delegation of another subject, over the cap); `wake/schedule-*` gain `credentials` held, given and missing.

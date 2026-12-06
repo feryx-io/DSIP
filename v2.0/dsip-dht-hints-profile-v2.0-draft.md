@@ -24,7 +24,8 @@ A hint is a DSIP-JOSE envelope (§10.2) whose payload is:
   "id": "<ULID>",
   "from": "<subject DID>",
   "subject": "<subject DID>",
-  "endpoints": [{"uri": "wss://relay.example/dsip", "bindings": ["ws/1.0"]}],
+  "endpoints": [{"uri": "wss://relay.example/dsip", "bindings": ["ws/2.0"]}],
+  "credentials": "<unpadded base64url of SHA-256 of the credential bundle, 43 characters>",
   "seq": 1787262059,
   "issued_at": 1787262059,
   "expires_at": 1787265659
@@ -32,19 +33,22 @@ A hint is a DSIP-JOSE envelope (§10.2) whose payload is:
 ```
 
 - `from` MUST equal `subject`. The signing key (`kid`) MUST be a key of the subject or a device
-  delegated by the subject (§7.4); the delegation MAY be presented in the protected header
-  `delegations` array so that nodes can verify without any external lookup.
-- (2.0, spec-gap 197) A hint of a `did:dsip` subject MUST carry in `dsip_keys` (core §7.2) the key
-  record of the subject and, when a device signs, of the device. A hint is where a stranger first
-  meets a `did:dsip` identity's keys, so nodes and readers verify it without any other source.
+  delegated by the subject (§7.4).
+- (2.0, spec-gap 205) A hint's protected header carries `alg` and `kid` and nothing else: no
+  `delegations` and no `dsip_keys`. What its verification needs is in its **credential bundle**
+  (§2.1), which the hint names in `credentials` by SHA-256. A hint is signed every hour and scheduled
+  days ahead (Wake Profile W§4.5), while the keys and delegations that verify it change about once a
+  week; carried in every hint they made it about 36 KB, and a week's schedule 9 MB. A hint is now
+  about 5.5 KB and the bundle, about 23 KB, is published once. `credentials` is absent only when the
+  hint needs nothing: the subject has a DID document and a key of that document signs.
+- A hint's encoded envelope MUST NOT exceed 8,192 bytes.
 - `endpoints[].uri` MUST be `wss://` (§13.2). `bindings` lists signaling bindings.
 - `endpoints[].service` (optional, v0.8) names the DID service type the endpoint stands in for:
   `DSIPSignaling` when absent, `DSIPMailbox` for a Messaging Profile mailbox (which then carries that
   service entry's fields, M§4.2). Hints serve only identities with no document entry of that type,
   and never override one (§8.1).
-- `key_agreement` (optional, 1.x, spec-gap 179): the subject's current key agreement delegation (core §7.3; an
-  X-Wing key in 2.0), an envelope object (`{protected, payload, signature}`, §10.2) as the `delegations` header carries delegations. Publishers whose identity has one SHOULD carry it, so that senders find the key they seal to where they
-  find the subject's devices.
+- The subject's current key agreement delegation (core §7.3; 1.x, spec-gap 179) travels in the bundle (§2.1), not
+  in the hint: 1.x's hint member `key_agreement` is not a 2.0 member.
 - `dsip.extensions` (1.x, spec-gap 189): a publisher lists here the extensions its identity supports where the
   extension's own text says a hint may state it (core §19.4, `profile-card/1.0`). A node stores and returns such a
   hint as any other and need not know the extension; a hint never lists one in `dsip.critical` for this.
@@ -60,21 +64,63 @@ A hint is a DSIP-JOSE envelope (§10.2) whose payload is:
   The 300 s window would otherwise make every hint unusable 300 s after signing, whatever its TTL,
   and no node that missed the first 300 s could ever store it (measured on the WAN testbed). Replay
   of a hint is harmless: §8.3 discards a lower `seq` and treats identical content as a no-op, so
-  `id` deduplication does not apply. ULID/`issued_at` consistency and the 65,536-byte cap apply
-  unchanged. (2.0, spec-gap 200) A hint that carries a delegation, two key records and a
-  `key_agreement` is about 34 KB; the cap still holds it.
+  `id` deduplication does not apply. ULID/`issued_at` consistency applies unchanged.
 
-Schema: `reachability-hint.schema.json` in the v0.8 spec schema set.
+Schema: `reachability-hint.schema.json` in the spec schema set.
+
+### 2.1 The credential bundle (2.0, spec-gap 205)
+
+A credential bundle holds what verifies a subject's hints. It is a UTF-8 JSON object obeying core §10.3, of at
+most 32,768 bytes:
+
+```json
+{
+  "subject": "did:dsip:…",
+  "keys": ["<key record of the subject>", "<key record of the signing device>"],
+  "delegation": {"protected": "…", "payload": "…", "signature": "…"},
+  "key_agreement": {"protected": "…", "payload": "…", "signature": "…"}
+}
+```
+
+- `subject`: the DID whose hints name this bundle.
+- `keys`: at most 2 key records (core §7.2), unpadded base64url: the subject's when it is a `did:dsip`, and the
+  signing device's when a `did:dsip` device signs the hints. A record that is neither is not allowed.
+- `delegation` (when a device signs the hints): the DeviceDelegation from the subject to that device (core §7.4),
+  an envelope object. Its own protected header carries no `dsip_keys`: the bundle's `keys` serve it.
+- `key_agreement` (optional): the subject's current key agreement delegation (core §7.3), an envelope object.
+  Publishers whose identity has one SHOULD carry it, so that senders find the key they seal to where they find
+  the subject's devices.
+- A receiver ignores members it does not know.
+
+**A bundle is its bytes.** It is named by SHA-256 of the bytes its publisher made, and it is stored, forwarded and
+returned as those bytes, never parsed and written again. It is not signed as a whole and needs no signature: a key
+record is checked against the DID it hashes to, and each delegation against its subject's key. Nothing else in a
+bundle is believed.
+
+**Checking a bundle.** In this order, refusing the bundle as a whole on the first failure: it is at most 32,768
+bytes and parses as that object (`credentials-invalid`); each of `keys` is a key record of the `subject` or of the
+`delegation`'s `device` (`credentials-invalid`); `delegation`, when present, verifies as core §7.4 requires with
+`subject` the bundle's (`delegation-invalid`); `key_agreement`, when present, verifies as a key agreement
+delegation (core §7.3) whose `subject` is the bundle's (`key-agreement-invalid`). Expiry is not checked here: a
+delegation's time is judged when a hint is verified with it (§4), at that hint's time.
+
+**When it changes.** A bundle changes when the device's delegation is renewed or the key agreement delegation
+changes. A hint names one bundle, so a publisher signs the hints that follow a change with the new bundle's name;
+hints already signed keep naming the old one, and stay verifiable for as long as a node holds it.
 
 ## 3. Keying and transport
 
 - DHT key = multihash `sha2-256` (`0x12 0x20` ‖ digest) of the **normalized** subject DID:
   `did:` prefix and method lower-cased, method-specific id untouched.
 - Value = the envelope's text frame (compact JSON), forwarded byte-for-byte.
+- A credential bundle is a record of its own: DHT key = multihash `sha2-256` of the bundle's bytes, value = those
+  bytes. It is content-addressed, so a node checks that the value hashes to the key, and then §2.1, before it
+  stores or returns it. A publisher puts the bundle before the first hint that names it, and puts it again as it
+  does its hints.
 - Overlay: libp2p Kademlia, protocol `/dsip/hints/2.0` (2.0, spec-gap 200), server mode for nodes that
-  accept storage. A node MUST accept Kademlia messages of up to 131,072 bytes, so that a response holds a
-  hint at the 65,536-byte cap and its closer peers. Common libp2p Kademlia implementations default to
-  16 KiB messages (rust-libp2p's `DEFAULT_MAX_PACKET_SIZE`), which a 2.0 hint exceeds: they must be
+  accept storage. A node MUST accept Kademlia messages of up to 65,536 bytes, so that a response holds a
+  bundle at its 32,768-byte cap and its closer peers. Common libp2p Kademlia implementations default to
+  16 KiB messages (rust-libp2p's `DEFAULT_MAX_PACKET_SIZE`), which a bundle exceeds: they must be
   configured for this. `/dsip/hints/0.6` carries 1.0 hints and is not spoken by a 2.0 node. Bootstrap peers are configuration; implementations SHOULD accept several and SHOULD
   persist learned peers across restarts.
 
@@ -82,22 +128,28 @@ Schema: `reachability-hint.schema.json` in the v0.8 spec schema set.
 
 Before a node stores, forwards, or returns a record it MUST:
 
-1. Verify the envelope (§10.2 pipeline) and that `from == subject == verified identity`.
-2. Validate the payload against the hint schema. A `key_agreement` member must verify as a key agreement delegation
-   (core §7.3) whose `subject` is the hint's `subject`; a hint whose member does not is refused as a whole
-   (`key-agreement-invalid`), as its publisher signed it.
-3. Apply §8.3 against any live record it holds for the key:
+1. (2.0, spec-gap 205) Hold the bundle the hint names in `credentials`: bytes whose SHA-256 is that value, checked
+   as §2.1 requires, with `subject` the hint's. A node that does not hold it obtains it, from the publisher (§10)
+   or from the overlay by its key (§3), and a hint whose bundle it cannot obtain is not stored
+   (`credentials-missing`). A protected header that carries `delegations` or `dsip_keys` is refused.
+2. Verify the envelope (§10.2 pipeline) with the bundle's key records and delegation as the ones presented, and
+   that `from == subject == verified identity`. The delegation is live at the hint's own time.
+3. Validate the payload against the hint schema.
+4. Apply §8.3 against any live record it holds for the key:
    higher `seq` replaces; lower `seq` is discarded; identical content is a no-op; same `seq` with
    different content is a conflict — keep the held record, surface a warning.
-4. Treat records past `expires_at` as absent.
+5. Treat records past `expires_at` as absent.
 
-A node MUST NOT store a record that fails 1–2 (this is the poisoning defense) and SHOULD count
-rejections per remote peer for rate limiting.
+A node MUST NOT store a record that fails 1–3 (this is the poisoning defense) and SHOULD count
+rejections per remote peer for rate limiting. A node keeps a bundle for as long as it holds an unexpired hint that
+names it, and MAY drop it after; it holds at most 4 bundles for one subject, dropping the one named by the oldest hint.
 
 ## 5. Reading
 
-A reader MUST collect **all** records returned for a key, apply §4 to each, and select the
-winner by §8.3. Taking the first record returned is non-conformant. The selected hint MUST be
+A reader MUST collect **all** records returned for a key, apply §4 to each (obtaining each bundle as a node
+does), and select the
+winner by §8.3. The winner's bundle is where the reader takes the subject's key record and key agreement
+delegation from. Taking the first record returned is non-conformant. The selected hint MUST be
 presented to users and logs as hint-sourced, never as an authoritative endpoint.
 
 ## 6. Privacy statement (normative)
@@ -136,14 +188,18 @@ DHT (§4). **Withholding, or serving an older hint, is a node's only power**: it
 
 | request | answer |
 |---|---|
-| `GET /dsip/v1/hints/<did>` | 200 `{"hints": ["<record>", …]}`, the §2 records held for the DID, each verified and unexpired; `[]` when there are none |
-| `POST /dsip/v1/hints` | a §2 record: 202 stored; 409 a held record wins (§8.3); 400 rejected |
+| `GET /dsip/v1/hints/<did>` | 200 `{"hints": ["<record>", …], "credentials": ["<bundle>", …]}`: the §2 records held for the DID, each verified and unexpired, and the bundles they name, each as a JSON string of its bytes; `[]` when there are none |
+| `POST /dsip/v1/hints` | a §2 record: 202 stored; 409 a held record wins (§8.3); 424 the node does not hold the bundle it names; 400 rejected |
+| `POST /dsip/v1/credentials` | a §2.1 bundle, as its bytes: 204 stored, or held already; 400 rejected |
 | `GET /dsip/v1/tn/<tn>` | 200 `{"bindings": [...]}`: number bindings (Number Attestation N§6, draft), when the node serves numbers; else 404 |
 | `PUT /dsip/v1/tn/<tn>` | a number binding: 204 stored or the same one held; 409 an older one, or the set is full; 400 rejected |
 
 - The Pkarr relay interface (`/<z32>`) of 1.0 is withdrawn with §9 (spec-gap 201).
 - **`/dsip/v1/hints` is the overlay's.** A posted record is verified as §4 requires before it is stored or put on the
   overlay, and §8.3 decides between it and a held record.
+- **Bundles (2.0, spec-gap 205).** A publisher posts a hint; answered 424, it posts the bundle and then the hint
+  again. It never assumes a node still holds a bundle. A posted bundle is checked as §2.1 requires and put on the
+  overlay under its own key (§3).
 - **Answers** carry `Access-Control-Allow-Origin: *`. A node MAY limit request rates, answering 429.
 - **Pointing a client at a node** is configuration (spec-gap 114: a client is given its nodes by
   the origin that serves it or by hand, never by its relay's `hello`). Nothing in DSIP makes any node authoritative.
