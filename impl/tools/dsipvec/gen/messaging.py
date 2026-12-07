@@ -505,6 +505,13 @@ def hub_vectors():
                          (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
                           hs(1, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
+    out.append(trace("hub-roster-given-unsorted",
+                     "The hub is started with a member's devices in descending order: the device lists of the state it "
+                     "reports are sorted all the same, touched by a commit or not (found by the fuzzer on 2.0's DIDs).",
+                     refs + ["M§9.1"], "hub-trace", hub_ctx(roster={ALICE: sorted([ALA, APH], reverse=True), BOB: [BPH]}), [
+                         (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
+                          hs(1, 2, {ALICE: sorted([ALA, APH]), BOB: [BPH]}, {ALICE: [1], BOB: [1]})),
+                     ]))
     out.append(trace("hub-commit-conflict",
                      "The first valid commit for an epoch wins; a second commit for the same epoch is refused.",
                      refs, "hub-trace", hub_ctx(), [

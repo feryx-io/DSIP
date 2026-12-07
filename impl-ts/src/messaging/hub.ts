@@ -11,6 +11,7 @@
  */
 import type { Json, JsonObject } from "../did.js";
 import type { Machine, Step } from "./device.js";
+import { byCodePoint } from "../recording/recording.js";
 import { externalJoin } from "./rules.js";
 
 interface Leaf {
@@ -58,6 +59,16 @@ export interface HubContext {
 /** M§4.4's RECOMMENDED `mls_retention_s`, the hub's default bound (spec-gap 119). */
 export const MLS_RETENTION_S = 2_592_000;
 
+/**
+ * A roster as the hub holds and reports it: every identity's device list sorted by code point, however it was given.
+ *
+ * Spec: M§6.5. The vectors README's `hub-trace` rule: "Device lists in `roster` are sorted" — of every member, whether
+ * or not a commit touched it.
+ */
+function sortedRoster(roster: Record<string, string[]>): Record<string, string[]> {
+  return Object.fromEntries(Object.entries(roster).map(([identity, devices]) => [identity, [...devices].sort(byCodePoint)]));
+}
+
 /** One group at its hub. */
 export class Hub implements Machine {
   private epoch: number;
@@ -83,7 +94,7 @@ export class Hub implements Machine {
     this.retention = ctx.mls_retention_s ?? MLS_RETENTION_S;
     this.epoch = ctx.epoch;
     this.nextSeq = ctx.next_seq ?? 1;
-    this.roster = structuredClone(ctx.roster);
+    this.roster = sortedRoster(ctx.roster);   // sorted from the start: a list given unsorted is not reported as given
   }
 
   step(e: JsonObject): Step {
@@ -120,7 +131,7 @@ export class Hub implements Machine {
     if (!(d.identity in view.roster) || d.handover_seq! < this.nextSeq) return this.refuse(d, "policy.blocked");
     this.movedTo = null;
     this.epoch = view.epoch;
-    this.roster = Object.fromEntries(Object.entries(view.roster).map(([i, devs]) => [i, [...devs].sort()]));
+    this.roster = sortedRoster(view.roster);
     this.nextSeq = d.handover_seq! + 1;
     this.groupInfo = true;
     this.emit.push({ accepted: { to: d.device, in_reply_to: d.id } });
@@ -177,7 +188,7 @@ export class Hub implements Machine {
         const devices = (this.roster[leaf.identity] ??= []);
         if (devices.includes(leaf.device)) continue;
         devices.push(leaf.device);
-        devices.sort();
+        devices.sort(byCodePoint);
         // spec-gap 50: every identity that gains a device the group did not have gets a welcome —
         // except by external commit, where the joiner joined by its own commit
         if (!d.commit.external && !welcomed.includes(leaf.identity)) welcomed.push(leaf.identity);
