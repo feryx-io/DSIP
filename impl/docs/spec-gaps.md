@@ -6152,7 +6152,10 @@ ML-DSA-65. Stated cost: inside a group, member authentication rests on ML-DSA-44
 - The value is the draft's `0x0020`, not a private-use `0xF0D9`: -08 has concrete values and is with the IESG,
   and a group can never leave the suite value it was created under. Not yet in the IANA registry; 2.0 follows
   IANA if it assigns another. openmls 0.9.2 runs the suite behind its feature `draft-ietf-mls-pq-ciphersuites`,
-  at an older value (`0x0052`), and builds for wasm32.
+  at an older value (`0x0052`), and builds for wasm32. dsip-rs first shipped that value as a recorded deviation;
+  since 2026-12-07 it patches `openmls_traits` (its `vendor/`, one enum value) and writes `0x0020`. The value is
+  inside every KeyPackage and GroupContext, signed and hashed, so it can only be changed in the library; a
+  workspace that builds on dsip-rs's crates has to carry the same patch.
 - Measured cost of ML-DSA-44 over Ed25519 in the same KEM: every MLS message is 2,506 bytes where it was 150, a
   KeyPackage 8.7 KB where it was 2.7 KB. Kept all the same: `0x0011`'s groups would have to be created again once
   forging Ed25519 is practical, and 2.0 exists to avoid a second migration.
