@@ -295,19 +295,28 @@ def check_binding(subject: str, device: str, presented: list, ctx: Context) -> V
     candidates = [d for d in presented if isinstance(d, dict) and _names(d) == (subject, device)]
     if not candidates:
         return Verdict.reject("signer-mismatch")
-    first_failure = None
+    # Impl (spec-gap 207): one that binds wins wherever it sits; when none does, the verdict is that of the candidate
+    # that got furthest through §7.4's checks, so neither the order of a store nor a forged candidate decides it
+    furthest = None
     for d in candidates:
         v = verify_delegation(d, subject, device, ctx)
         if v.ok:
             return v
-        first_failure = first_failure or v
-    return first_failure
+        if furthest is None or DELEGATION_FAILURE_ORDER.index(v.code) > DELEGATION_FAILURE_ORDER.index(furthest.code):
+            furthest = v
+    return furthest
+
+
+# §7.4's checks in the order verify_delegation makes them: a later failure means more of the delegation held
+DELEGATION_FAILURE_ORDER = ("delegation-invalid", "delegation-capability", "delegation-expired", "delegation-revoked")
 
 
 def _names(deleg: dict) -> tuple | None:
+    """The pair a delegation names, read by the one payload parse there is (§10.3): a payload that parse refuses (a
+    float, a lone surrogate, not an object) names nothing, so the delegation links nothing (spec-gap 207)."""
     try:
-        p = json.loads(b64url_decode(deleg["payload"]).decode("utf-8"))
-        return (p.get("subject"), p.get("device"))
+        v, p = parse_payload(b64url_decode(deleg["payload"]), core_shape=False)
+        return (p.get("subject"), p.get("device")) if v.ok else None
     except Exception:
         return None
 

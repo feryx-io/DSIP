@@ -43,7 +43,7 @@ def check_bundle(bundle: Any, subject: str, ctx: E.Context) -> tuple[Verdict, di
     `credentials-invalid`: not a string of at most 32,768 bytes that parses as a §10.3 JSON object matching the
     `credential-bundle` schema, or its `subject` is not the hint's, or a key record in `keys` is neither the
     subject's nor that of the `delegation`'s `device`; `delegation-invalid`: `delegation` is not a DeviceDelegation
-    for the bundle's subject signed by a key of that subject; `key-agreement-invalid`: `key_agreement` does not
+    for the bundle's subject signed by a key of that subject, or it breaks §7.4's `mls_key` rule; `key-agreement-invalid`: `key_agreement` does not
     verify as a key agreement delegation of the subject. Expiry is not checked here for either credential: a
     delegation's time is judged when a hint is verified with it."""
     from .schema import schema_errors
@@ -70,7 +70,7 @@ def check_bundle(bundle: Any, subject: str, ctx: E.Context) -> tuple[Verdict, di
         dv, ver = E.verify_raw(deleg, with_keys, core_shape=False)
         p = ver.payload if dv.ok else {}
         if not (dv.ok and p.get("type") == "DeviceDelegation" and p.get("subject") == subject
-                and isinstance(p.get("device"), str) and ver.signer_did == subject):
+                and isinstance(p.get("device"), str) and ver.signer_did == subject and E.mls_key_rule_holds(p)):
             return Verdict.reject("delegation-invalid"), None
     if "key_agreement" in b:
         ka = b["key_agreement"]

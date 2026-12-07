@@ -82,7 +82,8 @@ interface Opened extends Parsed {
  * An envelope object: exactly `protected`, `payload`, `signature`, all strings. With `compact`, the
  * `protected.payload.signature` text is read too — the form of a revocation a document publishes
  * (`dsipDelegationRevocations`, §7.4) and of the delegation an MLS leaf carries (M§6.2). A received
- * envelope and a presented or held delegation are objects.
+ * envelope and a presented or held delegation are objects; a revocation is read in either form
+ * wherever it is found (vectors README, the Revocations fixture).
  */
 function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
   if (typeof value === "string") {
@@ -105,7 +106,7 @@ function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
 export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
   const env = asEnvelope(value, compact);
   const parts = env && [env.protected, env.payload, env.signature].map(b64urlDecode);
-  // envelope.schema.json: each member is a non-empty base64url string
+  // vectors README, `envelope-shape`: each member is a base64url string of at least one character
   if (!env || !parts || parts.some((p) => p === null) || [env.protected, env.payload, env.signature].includes("")) return reject("envelope-shape");
   const [headerBytes, bytes, signature] = parts as [Buffer, Buffer, Buffer];
 
@@ -211,6 +212,11 @@ export function isReject(v: unknown): v is Reject {
   return !!v && typeof v === "object" && (v as Reject).verdict === "reject";
 }
 
+/** True for a JSON integer. */
+function isInteger(value: Json | undefined): value is number {
+  return typeof value === "number" && Number.isInteger(value);
+}
+
 /** A verified `delegation-revocation`. */
 interface Revocation {
   subject: string;
@@ -222,13 +228,16 @@ interface Revocation {
  * The revocations that count: signed directly by their subject, `from` = `subject`.
  *
  * Spec: §7.4 (v0.8) — verified by signature and subject, not by a delivery window; found in the
- * verifier's store and in the subject's document (`dsipDelegationRevocations`). Invalid ones are ignored.
+ * verifier's store and in the subject's document (`dsipDelegationRevocations`), in object or compact
+ * form in either place. Invalid ones are ignored, one whose signature cannot be checked included.
+ * §7.2 (vectors README, "Key records and the credentials an envelope carries") — `sources` is what the
+ * envelope being verified is verified with, its own `dsip_keys` and its carrier's included; a
+ * revocation's own `dsip_keys` serve that revocation alone.
  */
 function revocationsFor(subject: string, ctx: ReceiverContext, sources: KeySources): Revocation[] {
   const published = sources.documents[subject]?.["dsipDelegationRevocations"];
   const out: Revocation[] = [];
-  // §7.4: a document publishes compact envelopes; a validly signed revocation only removes authority, so
-  // neither its source nor its form matters.
+  // §7.4: a validly signed revocation only removes authority, so neither its source nor its form matters.
   for (const candidate of [...(ctx.revocations ?? []), ...(Array.isArray(published) ? published : [])]) {
     const opened = open(candidate, sources, true);
     if (isReject(opened)) continue;
@@ -261,7 +270,10 @@ export interface Presented {
  * A delegation, held or presented (header, or a credential bundle's), that names another pair, cannot
  * be read, or is not an envelope object links nothing and is not looked at further: with no
  * delegation naming this subject and device the verdict is `signer-mismatch` (vectors README, verdict
- * table; spec-gap 207). Of those that name the pair, the first failure is reported unless one binds.
+ * table; spec-gap 207). Of those that name the pair, one that passes binds, wherever it sits; when
+ * none does, the verdict is the candidates' result latest in the order `delegation-invalid` →
+ * `delegation-capability` → `delegation-expired` → `delegation-revoked`, so the order of the candidates
+ * never matters (vectors README, "Stage 7 in detail").
  */
 function bind(device: string, identity: string, header: JsonObject, ctx: ReceiverContext, sources: KeySources, presented: Presented): Reject | null {
   const inHeader = Array.isArray(header["delegations"]) ? header["delegations"] : [];
@@ -270,10 +282,19 @@ function bind(device: string, identity: string, header: JsonObject, ctx: Receive
   for (const d of candidates) {
     const verdict = checkDelegation(d, device, identity, sources, ctx, "dsip.signaling", presented.delegationNow ?? ctx.now);
     if (verdict === "bound") return null;
-    if (verdict !== "unrelated") failure ??= verdict;
+    if (verdict === "unrelated") continue;
+    if (!failure || DELEGATION_CHECK_ORDER.indexOf(verdict.code) > DELEGATION_CHECK_ORDER.indexOf(failure.code)) failure = verdict;
   }
   return failure ?? reject("signer-mismatch");
 }
+
+/**
+ * The order in which one delegation is checked, which is also the order that ranks the failures of
+ * several: the latest is reported.
+ *
+ * Spec: §7.4 (vectors README, "Stage 7 in detail"; spec-gap 207)
+ */
+const DELEGATION_CHECK_ORDER = ["delegation-invalid", "delegation-capability", "delegation-expired", "delegation-revoked"];
 
 /**
  * Spec: §7.4 (2.0, spec-gap 203) — with `dsip.messaging` among its capabilities a delegation carries
@@ -286,6 +307,16 @@ export function mlsKeyRuleHolds(delegation: JsonObject): boolean {
   return typeof delegation["mls_key"] === "string" && MLS_KEY.test(delegation["mls_key"]);
 }
 
+/**
+ * Check one delegation for `device` and `identity`: `unrelated` when it does not name the pair or
+ * cannot be read, else its first failure in the order of {@link DELEGATION_CHECK_ORDER}, else `bound`.
+ *
+ * Spec: §7.4 (signed directly by the subject, the `mls_key` rule, capability, validity at `at`,
+ * revocation); §7.2 — the subject's key record is one of `sources` (the verifier's store and what the
+ * carrying envelope presented) or in the delegation's own `dsip_keys`, which serve the delegation alone:
+ * never the carrying envelope, nor the revocations (vectors README, "Key records and the credentials
+ * an envelope carries").
+ */
 function checkDelegation(
   candidate: Json,
   device: string,
@@ -304,17 +335,16 @@ function checkDelegation(
   if (typeof claimed["device"] !== "string" || typeof claimed["subject"] !== "string") return "unrelated";
   if (claimed["device"] !== device || claimed["subject"] !== identity) return "unrelated";
 
-  // §7.2: the subject's key record is one the verifier holds, the carrying envelope presented, or the
-  // delegation's own header presents; without it the signature cannot be checked.
+  // §7.2: without the subject's key record the signature cannot be checked
   const opened = open(candidate, sources, compact);
   if (isReject(opened)) return reject("delegation-invalid");
   if (claimed["type"] !== "DeviceDelegation" || didOf(opened.kid) !== identity) return reject("delegation-invalid");
   const { capabilities, issued_at, expires_at } = claimed;
   if (!mlsKeyRuleHolds(claimed)) return reject("delegation-invalid"); // §7.4: before the capability check
-  // Impl: a `capabilities` that is not a list holds no capability, and times that are not integers are no
-  // validity: each fails as the rule it cannot satisfy (README: "lacks `dsip.signaling`", "not valid at `now`").
+  // vectors README, "Stage 7 in detail": a malformed member fails the check that reads it — a `capabilities`
+  // that is not a list holds no capability, an absent or non-integer time is no time the delegation is valid at.
   if (!Array.isArray(capabilities) || !capabilities.includes(capability)) return reject("delegation-capability");
-  if (typeof issued_at !== "number" || typeof expires_at !== "number" || !(issued_at <= at && at < expires_at)) {
+  if (!isInteger(issued_at) || !isInteger(expires_at) || !(issued_at <= at && at < expires_at)) {
     return reject("delegation-expired");
   }
   const revoked = revocationsFor(identity, ctx, sources).some((r) => r.device === device && issued_at <= r.revoked_at);

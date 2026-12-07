@@ -130,7 +130,8 @@ All vectors share the fixture set in `fixtures.json` (also generated):
   protected header `delegations` array — see `Impl` note in the envelope
   pipeline below).
 - **Revocations** (§7.4, v0.8) are `delegation-revocation` envelopes the receiver holds, under
-  `context.revocations`; a `did:web` document may also publish them (`dsipDelegationRevocations`, compact form).
+  `context.revocations`; a `did:web` document may also publish them (`dsipDelegationRevocations`). The suite holds
+  them as envelope objects and publishes them in compact form; a verifier reads either form in either place.
 - **Clock:** `context.now` is the receiver's clock at receipt, integer seconds.
 
 ## Verdict codes
@@ -142,7 +143,7 @@ implementation under test MUST emit that token when it signals the failure.
 | code | meaning | reason (when defined) |
 |---|---|---|
 | `frame-too-large` | text frame exceeds 262,144 bytes (§13.2, `ws/2.0`) | `transport.envelope-too-large` |
-| `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings | |
+| `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings, each of at least one character (the empty string is not one) | |
 | `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`) | |
 | `alg-unsupported` | `alg` is not `ML-DSA-65-Ed25519`, the one algorithm: `EdDSA`, `ES256` and `ML-DSA-65` are refused like any other (§10.2) | |
 | `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2) | |
@@ -152,7 +153,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `payload-not-json` | payload is not a JSON object, or a string or member name anywhere in it holds a lone surrogate, written as an escape or not (§10.3; 1.x, spec-gap 188). Checked before `payload-float`. The same holds wherever this parse is used: a sealed plaintext (`sealed-plaintext-invalid`), `mls-conversation-bytes` | |
 | `payload-float` | any number in the payload is non-integer (§10.3) | |
 | `payload-shape` | core fields (`dsip`,`type`,`id`,`from`,`issued_at`,`expires_at`) missing or wrong primitive type, or `id` not a ULID (§10.3; every later stage that reads the id depends on it) | |
-| `signer-mismatch` | `kid` DID ≠ `from` DID and no delegation, held or presented, names that subject and device: one that names another pair, cannot be read, or is not an envelope object links nothing and is not looked at further (§7.4, check 3) | `transport.hello-rejected` on `hello` |
+| `signer-mismatch` | `kid` DID ≠ `from` DID and no delegation, held or presented, names that subject and device: one that names another pair, cannot be read (its payload is read by the §10.3 parse, so one holding a float names nothing), or is not an envelope object links nothing and is not looked at further (§7.4, check 3) | `transport.hello-rejected` on `hello` |
 | `delegation-invalid` | a delegation that names the subject and device fails: bad signature (its subject's key record neither held nor presented included), not a `DeviceDelegation`, not signed by subject controller, or it breaks the `mls_key` rule of §7.4: with `dsip.messaging` in `capabilities`, `mls_key` is the unpadded base64url of 1,312 bytes; without it, there is no `mls_key` (2.0, spec-gap 203). The rule is checked before `delegation-capability` | `transport.hello-rejected` on `hello` |
 | `delegation-expired` | delegation not valid at `now` (`issued_at ≤ now < expires_at` required) | `transport.hello-rejected` on `hello` |
 | `delegation-capability` | delegation lacks `dsip.signaling` (every envelope binds under it; spec-gap 56) | `transport.hello-rejected` on `hello` |
@@ -241,6 +242,24 @@ runs 13 only; `kind: semantic` runs 12–14).
     run on the merged payload.
 13. `unknown-type` → `schema-invalid`
 14. Stateless semantic checks (`selection-not-subset`, `subscription-lifetime-exceeded`, `introduction-too-large`, `grant-unknown-introduction`, `hello-in-reply-to-mismatch`, `presence-signer-mismatch`, `rotation-*`)
+
+**Stage 7 in detail** (§7.4; spec-gap 207). The candidates are every delegation that names the subject and the
+device: those the receiver holds (`context.delegations`), those in the protected header's `delegations`, and for a
+hint the one in its bundle. Each is checked in this order, and its first failure is its result:
+`delegation-invalid` → `delegation-capability` → `delegation-expired` → `delegation-revoked`. A malformed member fails
+the check that reads it: `capabilities` that is not a list holds no capability (`delegation-capability`), and an
+`issued_at` or `expires_at` that is absent or not an integer is no time the delegation is valid at
+(`delegation-expired`). One candidate that passes binds, wherever it sits. When none does, the verdict is the result
+that is latest in that order, so the order of the candidates never matters and a forged delegation cannot change
+what is reported. On a `hello` with `on_behalf_of` this is done twice, `kid` to `from` and then `from` to
+`on_behalf_of`, and a failure of the first is the verdict.
+
+**Key records and the credentials an envelope carries** (§7.2). An envelope is verified with the receiver's store,
+the `dsip_keys` of its own header, and what its carrier presents: an envelope's `dsip_keys` (and a bundle's `keys`)
+also serve the delegations checked for it and the revocations the receiver holds. It never runs the other way: the
+`dsip_keys` in the header of a delegation, a revocation or a bundle's `key_agreement` serve that credential alone,
+never the `kid` of the envelope it is presented with, nor one another. A revocation whose signature cannot be
+checked is ignored like any revocation that does not verify.
 
 Stage 13 also validates `info.data` against the binding schema named by `about` when the
 receiver implements that binding (`transport:webrtc` → `webrtc-info-data.schema.json`); an
@@ -760,7 +779,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `mailbox-switch` | `established {mailbox, source}`, `candidate {mailbox, source}` | `{switch, reason: unchanged\|hint-sourced\|did-document}` (M§4.2, M§15.4) |
 | `mls-extension-encode` | `extension_type`, `data_hex` | `{hex}` — `uint16 type ‖ minimal RFC 9420 §2.1.2 length ‖ data` (M§17 codepoints `0xF0D1`, `0xF0D2`) |
 | `mls-extension-decode` | `hex` | `accept {extension_type, data_hex}` or `mls-truncated` / `mls-length-invalid` (0b11 prefix) / `mls-length-non-minimal` / `mls-trailing-bytes` |
-| `mls-credential` | `credential {credential_type, identity_hex}`, `signature_key_hex`, `extensions [{extension_type, data_hex}]`; standard `context` | `accept {identity, device}` or, in order, `credential-type` → `credential-identity` → `delegation-missing` → `delegation-invalid` → `delegation-capability` (needs `dsip.messaging`) → `delegation-expired` → `credential-key-mismatch` (M§6.2). `signature_key_hex` is the leaf's ML-DSA-44 signature key, and it must be the key the delegation names in `mls_key` (2.0, spec-gap 203); a `dsip.messaging` delegation without a well-formed `mls_key` is `delegation-invalid`. The delegation's own protected header may carry its subject's key record in `dsip_keys` |
+| `mls-credential` | `credential {credential_type, identity_hex}`, `signature_key_hex`, `extensions [{extension_type, data_hex}]`; standard `context` | `accept {identity, device}` or, in order, `credential-type` → `credential-identity` → `delegation-missing` → `delegation-invalid` (one that names another device included: a leaf carries one delegation, so stage 7's matching of candidates does not apply) → `delegation-capability` (needs `dsip.messaging`) → `delegation-expired` → `delegation-revoked` → `credential-key-mismatch` (M§6.2). `signature_key_hex` is the leaf's ML-DSA-44 signature key, and it must be the key the delegation names in `mls_key` (2.0, spec-gap 203); a `dsip.messaging` delegation without a well-formed `mls_key` is `delegation-invalid`. The delegation's own protected header may carry its subject's key record in `dsip_keys` |
 | `mls-conversation-bytes` | `data_hex` | `payload-not-utf8` → `payload-not-json` → `payload-float` → `schema-invalid`, or `effective.kind` (M§6.3) |
 | `seal` | `use` (`blob`\|`activity`\|`archive`), `key_hex`, `nonce_hex`, `plaintext_hex`, `group_hex` + `epoch`/`seq` | `{sealed_hex}` = nonce ‖ AES-256-GCM ciphertext ‖ tag; AAD none / `group ‖ u64be(epoch)` / `group ‖ u64be(seq)` (M§8.4, M§11.1, M§12.2) |
 | `open` | as `seal` with `sealed_hex`; blobs add `size`, `sha256` | `accept {plaintext_hex}` or `blob-size-mismatch` → `blob-hash-mismatch` (blobs) → `sealed-too-short` → `aead-open-failed` |
@@ -895,7 +914,9 @@ verifies a hint is its bundle. Where a vector gives them, they are the verifier'
 §10.3 JSON object valid against `credential-bundle`, its `subject` is the hint's, and every entry of `keys` is a key
 record of that subject or of the `device` its `delegation` names (read from the delegation's payload before the
 delegation is verified); `delegation-invalid` unless `delegation`, when present, passes stages 2–6 with the bundle's
-`keys` presented, is a `DeviceDelegation` for the bundle's subject, and is signed by a key of that subject;
+`keys` presented, is a `DeviceDelegation` for the bundle's subject, is signed by a key of that subject, and keeps
+the `mls_key` rule of §7.4 (a bundle holding one that breaks it is refused even when the hint is self-signed and
+needs no delegation);
 `key-agreement-invalid` unless `key_agreement`, when present, verifies as kind `key-agreement`'s `delegation` check
 does for the subject, with the clock at its own `issued_at` (so `not-yet-valid` and `expired` cannot occur: expiry is
 not a bundle check). Capability, expiry and revocation of the delegation are judged when the hint binds (step 6).

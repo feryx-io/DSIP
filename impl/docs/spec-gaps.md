@@ -6261,4 +6261,28 @@ Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec
     method DSIP reads; the harness had accepted stray trailing bits (`envelope/document-key-stray-bits`,
     `key-agreement/recipient-document-stray-bits-ignored`).
 
+13. **What the README left unsaid after the `impl-ts` port (2026-12-06), now pinned.** The two implementations agreed
+    on most of these by observation only; two they did not agree on in principle, and those were decided.
+    - *Several delegations for one pair, none binding.* The harness reported the first failure with held delegations
+      first; `impl-ts` with presented ones first. Choices: fix an order of sources; or make the verdict independent
+      of order. Chosen: each candidate's result is its first failure in the order `delegation-invalid` →
+      `delegation-capability` → `delegation-expired` → `delegation-revoked`, and the latest such result is the
+      verdict. A store has no order to rely on, and with presented-first a forged delegation in a header would hide
+      `delegation-revoked` behind `delegation-invalid` (`envelope/delegations-*`).
+    - *A bundle's delegation that breaks the `mls_key` rule.* Both judged it when the hint bound, so a self-signed
+      hint with such a bundle was accepted. Chosen: it is part of the bundle check (`delegation-invalid`), as the
+      profile's "verifies as core §7.4 requires" already reads (`dht/bundle-delegation-breaks-mls-key-rule`).
+    - *Pinned as they were:* a malformed `capabilities` is `delegation-capability` and a malformed or absent time
+      `delegation-expired`; capability is checked before time, time before revocation; an empty-string envelope
+      member is `envelope-shape`; a revocation is read in compact or object form wherever it is; a credential's own
+      `dsip_keys` serve it alone, and a revocation that cannot be verified is ignored; a document `pub` of the wrong
+      length is `kid-unresolvable`. In `mls-credential`, a leaf delegation naming another device stays
+      `delegation-invalid` (M§6.2, `messaging/delegation-for-other-device`): a leaf carries one delegation, so there
+      is no set of candidates to match; revocation applies to a leaf's delegation as to any
+      (`messaging/mls-credential-delegation-revoked`). A wake `schedule`'s bundle is checked as a hint's is, the
+      `mls_key` rule included.
+    - *A delegation whose payload §10.3 refuses* (a float beside `subject` and `device`). The harness read the
+      names with a lenient parse and said `delegation-invalid`; `impl-ts` has one parse and said `signer-mismatch`.
+      Chosen: one parse; such a payload names nothing (`envelope/delegation-with-float-names-nothing`).
+
 `impl-ts` passes the suite; until dsip-rs is ported, `parity.py` fails on this branch by design.

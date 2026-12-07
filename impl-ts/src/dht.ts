@@ -10,7 +10,7 @@ import { createHash } from "node:crypto";
 import { didOf, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
 import {
-  bindAndWindow, decodeCore, decodePayload, encodedSize, isReject, keySources, openCredential, parseEnvelope, verifySignature,
+  bindAndWindow, decodeCore, decodePayload, encodedSize, isReject, keySources, mlsKeyRuleHolds, openCredential, parseEnvelope, verifySignature,
   type Envelope, type ReceiverContext,
 } from "./envelope.js";
 import { verifyKeyAgreement } from "./key-agreement.js";
@@ -60,10 +60,12 @@ function claimedPayload(envelope: Json | undefined): JsonObject | null {
  * Spec: DHT Hints Profile §2.1 — at most 32,768 bytes, a §10.3 JSON object valid against
  * `credential-bundle`, its `subject` the hint's, each of `keys` a key record of the subject or of the
  * device its `delegation` names (`credentials-invalid`); `delegation` a DeviceDelegation of the
- * subject, signed by a key of the subject (`delegation-invalid`); `key_agreement` a key agreement
- * delegation of the subject (`key-agreement-invalid`). Expiry is not a bundle check.
- * Impl: the delegation's capability, time, revocation and `mls_key` rule are judged when a hint binds
- * through it, with every other §7.4 rule of binding (README: "judged when the hint binds").
+ * subject, signed by a key of the subject and keeping the `mls_key` rule of §7.4, whether or not a
+ * hint needs it to bind (`delegation-invalid`); `key_agreement` a key agreement delegation of the
+ * subject (`key-agreement-invalid`). Expiry is not a bundle check: the delegation's capability, time
+ * and revocation are judged when a hint binds through it (vectors README, "Checking a bundle").
+ * §7.2 — the bundle's `keys` serve its `delegation` and `key_agreement`; the `dsip_keys` either carries
+ * in its own header serve it alone.
  */
 export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverContext, schemas: SchemaSet): Bundle | Reject {
   if (bytes.length > MAX_BUNDLE_BYTES) return reject("credentials-invalid");
@@ -88,7 +90,7 @@ export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverCon
     if (isReject(opened)) return reject("delegation-invalid");
     const p = opened.payload;
     const forSubject = p["type"] === "DeviceDelegation" && typeof p["subject"] === "string" && p["subject"] === subject;
-    if (!forSubject || opened.signer !== subject) return reject("delegation-invalid");
+    if (!forSubject || opened.signer !== subject || !mlsKeyRuleHolds(p)) return reject("delegation-invalid");
   }
   if ("key_agreement" in bundle) {
     const verified = verifyKeyAgreement(bundle["key_agreement"], ctx, schemas, { subject, records: sources.records, atOwnIssuedAt: true });

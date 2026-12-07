@@ -43,7 +43,7 @@ an X-Wing `seal_key` and a `did:dsip` wake key; `key-packages` `remaining`. `dsi
 not a schema one (§11.4). Nothing reads the two new schemas yet: where they sit in the verdict pipeline is settled
 with the vectors.
 
-**Vectors and `impl-ts`: done** (2,675 vectors; spec-gaps 206, 207). `impl/tools` signs and verifies 2.0,
+**Vectors and `impl-ts`: done** (2,699 vectors; spec-gaps 206, 207). `impl/tools` signs and verifies 2.0,
 `impl/vectors` is regenerated, and `impl-ts` agrees with the Python harness on every vector
 (`parity_ts.py --require-all`). What the suite had to decide is spec-gap 207.
 

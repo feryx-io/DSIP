@@ -1988,6 +1988,14 @@ def mls_layer_vectors():
     expired = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps, issued_at=NOW - 86400 * 10, expires_at=NOW - 1)
     cred("expired-delegation", "An expired delegation makes the leaf unauthenticated.", APH, pub("alice-phone"), hx(expired),
          reject("delegation-expired"))
+    from .. import envelope as E
+    rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),
+                               "from": F.did("alice"), "subject": F.did("alice"), "device": APH, "revoked_at": NOW - 60,
+                               "reason": "lost", "issued_at": NOW - 60, "expires_at": NOW + 240},
+                              F.KEYS["alice"], F.kid("alice"), **kw)
+    cred("delegation-revoked", "A revocation the verifier holds covers the leaf's delegation: revocation is the last of "
+         "§7.4's checks on a leaf as on an envelope.", APH, pub("alice-phone"), hx(good), reject("delegation-revoked"),
+         ctx=default_context(revocations=[rev()]))
     other = F.make_delegation(F.KEYS["alice"], F.did("alice"), ALA, capabilities=msg_caps)
     cred("delegation-for-other-device", "The delegation names alice-laptop but the credential names alice-phone.",
          APH, pub("alice-phone"), hx(other), reject("delegation-invalid"))

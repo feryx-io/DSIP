@@ -252,6 +252,17 @@ def bundle_vectors() -> list[dict]:
     bad("bundle-order-keys-first", "A stray key, a bad delegation and a bad key agreement delegation at once: the keys are "
         "checked first.", b, "credentials-invalid")
 
+    msg = F.make_delegation(F.KEYS["alice"], ALICE, APH, capabilities=("dsip.signaling", "dsip.messaging"), mls=None)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=msg)
+    bad("bundle-delegation-breaks-mls-key-rule", "The delegation grants dsip.messaging and names no `mls_key`: it is no "
+        "DeviceDelegation (§7.4), and the bundle is refused though the hint is signed by the subject itself and needs "
+        "no delegation.", b, "delegation-invalid")
+    own = E.sign(ka(ALICE, K1), F.KEYS["alice"], F.kid("alice"), {"dsip_keys": F.key_records("alice")})
+    b = bundle("alice", keys=[], key_agreement=own)
+    bad("bundle-key-agreement-own-keys-serve-it-alone", "The bundle holds no key record; its key agreement delegation "
+        "carries the subject's in its own header and verifies by it. That record serves the delegation alone: the "
+        "hint's kid does not resolve.", b, "kid-unresolvable")
+
     # --- what the bundle check leaves to the hint's own time
     b = bundle("alice", key_agreement=E.sign(ka(ALICE, K1, issued_at=NOW - 1000, life=100), F.KEYS["alice"], F.kid("alice")))
     out.append(dv("bundle-key-agreement-expired-kept", "An expired key agreement delegation does not make the bundle invalid: "

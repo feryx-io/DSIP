@@ -224,6 +224,17 @@ def vectors() -> list[dict]:
                           "a service stops serving it at its next binding.", R + ["§13.2"],
                           signed(hello_client(frm=BLA, on_behalf_of=F.BOB_WEB), "bob-laptop"), reject("delegation-revoked", "transport.hello-rejected"),
                           ctx=default_context(did_documents=docs_with(revocation()), delegations=[web_dlg(BLA)])))
+    rc = revocation()
+    out.append(env_vector("delegation-revocation-held-compact", "A revocation is read in compact or object form wherever "
+                          "it is: here the verifier holds the compact text.", R, signed(prog_laptop, "bob-laptop"),
+                          reject("delegation-revoked"),
+                          ctx=default_context(delegations=[web_dlg(BLA)],
+                                              revocations=[f"{rc['protected']}.{rc['payload']}.{rc['signature']}"])))
+    obj_docs = F.did_documents()
+    obj_docs[F.BOB_WEB] = {**obj_docs[F.BOB_WEB], "dsipDelegationRevocations": [rc]}
+    out.append(env_vector("delegation-revocation-document-object-form", "And here the document publishes the envelope "
+                          "object.", R, signed(prog_laptop, "bob-laptop"), reject("delegation-revoked"),
+                          ctx=default_context(did_documents=obj_docs, delegations=[web_dlg(BLA)])))
     out.append(env_vector("delegation-revocation-record-verifies", "The record itself is an envelope signed by the subject's key.", R,
                           revocation(), accept(type="delegation-revocation", signer=F.BOB_WEB, identity=F.BOB_WEB)))
     # spec-gap 56 disposition (b): the binding capability stays dsip.signaling for every envelope, so a device delegated
@@ -339,10 +350,120 @@ def vectors() -> list[dict]:
     out.append(env_vector("introduction-sealed-unlisted-too-large", "The same sealed body without the extension is held to 24,576.", ["§19.4"],
                           signed({**carded(16000), "id": uid("intro-card-unlisted"), "dsip": F.VERSION}, "carol-phone"),
                           reject("introduction-too-large")))
+    out += delegation_edge_vectors(inv)
     from .presence_vectors import envelope_vectors
     from . import presence_sealed
     out.extend(envelope_vectors())
     out.extend(presence_sealed.envelope_vectors())
+    return out
+
+
+def delegation_edge_vectors(inv: dict) -> list[dict]:
+    """What stage 7 does with a malformed delegation, with several for one pair, and with the key records a
+    credential carries in its own header (§7.4, §7.2; spec-gap 207)."""
+    out = []
+    R = ["§7.4"]
+    a = F.KEYS["alice"]
+    inv_identity = {**inv, "from": ALICE}
+    env = signed(inv_identity, "alice-phone")
+    ok = accept(type="invite", signer=APH, identity=ALICE)
+    APH_REC, A_REC = F.key_records("alice-phone")[0], F.key_records("alice")[0]
+
+    def custom(change, **kw):
+        p = F.delegation_payload(ALICE, APH, kw.pop("issued_at", NOW - 86400), kw.pop("expires_at", NOW + 86400 * 30), **kw)
+        return E.sign(change(p), a, a.kid)
+
+    def held(vid, desc, delegations, expect, **ctx):
+        out.append(env_vector(vid, desc, R, env, expect, ctx=default_context(delegations=delegations, **ctx)))
+
+    # --- a malformed member fails the check that reads it
+    held("delegation-capabilities-not-a-list", "`capabilities` is the string \"dsip.signaling\", not a list holding it: the "
+         "delegation does not grant the capability.", [custom(lambda p: {**p, "capabilities": "dsip.signaling"})],
+         reject("delegation-capability"))
+    held("delegation-issued-at-not-an-integer", "`issued_at` is a string: the delegation is not valid at any `now`.",
+         [custom(lambda p: {**p, "issued_at": str(NOW - 86400)})], reject("delegation-expired"))
+    held("delegation-without-expires-at", "No `expires_at`: likewise.",
+         [custom(lambda p: {k: v for k, v in p.items() if k != "expires_at"})], reject("delegation-expired"))
+
+    held("delegation-with-float-names-nothing", "The delegation's payload holds a float beside `subject` and `device`: "
+         "§10.3 refuses the payload, so it names no pair and links nothing. It is not `delegation-invalid`.",
+         [custom(lambda p: {**p, "weight": 1.5})], reject("signer-mismatch"))
+
+    # --- the order of the checks on one delegation: invalid, capability, expired, revoked
+    nocap_expired = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",), issued_at=NOW - 200000,
+                                      expires_at=NOW - 100)
+    held("delegation-capability-before-expired", "A delegation that lacks dsip.signaling and has expired: the capability "
+         "is checked first.", [nocap_expired], reject("delegation-capability"))
+
+    def revocation(revoked_at=NOW - 60, header_extra=None):
+        p = {"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("rev-alice", revoked_at), "from": ALICE,
+             "subject": ALICE, "device": APH, "revoked_at": revoked_at, "reason": "lost", "issued_at": revoked_at,
+             "expires_at": revoked_at + 300}
+        return E.sign(p, a, a.kid, header_extra)
+    expired = F.make_delegation(a, ALICE, APH, issued_at=NOW - 200000, expires_at=NOW - 100)
+    live = F.make_delegation(a, ALICE, APH)
+    nocap = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",))
+    forged = F.make_delegation(F.KEYS["mallory"], ALICE, APH)
+    held("delegation-expired-before-revoked", "An expired delegation that a revocation also covers: its time is checked "
+         "first.", [expired], reject("delegation-expired"), revocations=[revocation()])
+
+    # --- several delegations name the pair: one that binds wins; else the one that got furthest is reported
+    in_header = lambda *d: signed(inv_identity, "alice-phone", header_extra={"delegations": list(d)})
+    out.append(env_vector("delegations-forged-held-expired-presented", "The verifier holds a forged delegation for the pair "
+                          "and the envelope presents an expired one: the expired one got further through the checks and "
+                          "is the one reported.", R, in_header(expired), reject("delegation-expired"),
+                          ctx=default_context(delegations=[forged])))
+    out.append(env_vector("delegations-forged-presented-expired-held", "The other way round, the same verdict: a forged "
+                          "delegation in the header cannot change what is reported.", R, in_header(forged),
+                          reject("delegation-expired"), ctx=default_context(delegations=[expired])))
+    out.append(env_vector("delegations-one-binds-among-failures", "An expired delegation held, a forged one and a live one "
+                          "presented: one that binds is enough, wherever it sits.", R, in_header(forged, live), ok,
+                          ctx=default_context(delegations=[expired])))
+    held("delegations-expired-reported-over-capability", "One lacks the capability and one has expired, in that order: "
+         "`delegation-expired` is the later check.", [nocap, expired], reject("delegation-expired"))
+    newer_expired = F.make_delegation(a, ALICE, APH, issued_at=NOW - 30, expires_at=NOW - 10)
+    held("delegations-revoked-reported-over-expired", "One was issued after the revocation and has expired, one is live and "
+         "revoked, in that order: `delegation-revoked` is the last check.", [newer_expired, live],
+         reject("delegation-revoked"), revocations=[revocation()])
+
+    # --- a credential's own `dsip_keys` serve that credential and nothing else
+    K = ["§7.2", "§7.4"]
+    with_keys = lambda *recs: F.make_delegation(a, ALICE, APH, header_extra={"dsip_keys": list(recs)})
+    none = dict(delegations=[], key_records=[])
+    out.append(env_vector("delegation-own-key-records-verify-it", "The envelope presents its signer's record; the delegation "
+                          "it presents carries its subject's record in its own header, and verifies by it.", K,
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [with_keys(A_REC)], "dsip_keys": [APH_REC]}),
+                          ok, ctx=default_context(**none)))
+    out.append(env_vector("delegation-own-key-records-serve-it-alone", "The delegation's header carries both records and "
+                          "the envelope's carries none: a credential's `dsip_keys` never resolve the kid of the envelope "
+                          "that presents it.", K,
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [with_keys(A_REC, APH_REC)]}),
+                          reject("kid-unresolvable"), ctx=default_context(**none)))
+    out.append(env_vector("revocation-own-key-records-verify-it", "A held revocation that carries its subject's record in "
+                          "its own header verifies by it and revokes.", K,
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [with_keys(A_REC)], "dsip_keys": [APH_REC]}),
+                          reject("delegation-revoked"),
+                          ctx=default_context(**none, revocations=[revocation(header_extra={"dsip_keys": [A_REC]})])))
+    out.append(env_vector("revocation-unresolvable-ignored", "The same revocation without the record: the delegation's own "
+                          "record does not serve it, its signature cannot be checked, and a revocation that does not "
+                          "verify is ignored.", K,
+                          signed(inv_identity, "alice-phone", header_extra={"delegations": [with_keys(A_REC)], "dsip_keys": [APH_REC]}),
+                          ok, ctx=default_context(**none, revocations=[revocation()])))
+
+    # --- envelope members and document keys
+    good = signed(inv, "alice-phone")
+    for m in ("protected", "payload", "signature"):
+        out.append(env_vector(f"envelope-empty-{m}", f"`{m}` is the empty string: not a base64url string of the envelope "
+                              "schema, which wants at least one character.", ["§10.2"], {**good, m: ""},
+                              reject("envelope-shape")))
+    short = F.did_documents()
+    vm = short[F.BOB_WEB]["verificationMethod"][0]
+    vm["publicKeyJwk"] = {**vm["publicKeyJwk"], "pub": b64url_encode(b64url_decode(vm["publicKeyJwk"]["pub"])[:-1])}
+    prog = session_msg("progress", "prog-short", inv["id"], F.BOB_WEB, APH, NOW + 1, status="ringing")
+    out.append(env_vector("document-key-wrong-length", "A document's `pub` that is the base64url of 1,983 bytes: not an "
+                          "ML-DSA-65-Ed25519 key, so the method is not one DSIP reads. It is not a signature failure.",
+                          ["§7.2", "§10.2"], signed(prog, "bob", kid=F.web_kid(F.BOB_WEB)), reject("kid-unresolvable"),
+                          ctx=default_context(did_documents=short)))
     return out
 
 
