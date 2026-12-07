@@ -6335,3 +6335,49 @@ Vectors: `messaging/welcome-origin-*` (the check `welcome-origin`, kind `messagi
 unchanged: they take the proven `origin {identity, group, issued_at}` and judge its group and age.
 
 Not decided here: dsip-rs sends a Welcome's ratchet tree inline whatever its size.
+
+## 209. M§6.4, M§5.4 — a ratchet tree by blob: what the blob is, and how it reaches the device
+
+**Found** 2026-12-07, implementing `ratchet_tree_blob` in dsip-rs, which until then inlined every tree: under 1.0
+no group was large enough to need the blob. **Decided (2026-12-07).**
+
+1. **"The serialized tree" names no serialization.** Choices: (a) the data of RFC 9420's `ratchet_tree` extension,
+   `optional<Node> ratchet_tree<V>`; (b) a whole Extension, type and length included; (c) a format of DSIP's own.
+   **Chosen: (a)**: it is what an MLS library exports and takes beside a Welcome.
+2. **`items` could not carry it.** A stored item's schema had `mls`, `hub` and `blobs` but no `ratchet_tree_blob`,
+   so a device was handed a Welcome whose tree it could not find. **Added** to the stored item of `items`.
+3. **A GroupInfo meets the same limit** as a Welcome, at about the same size of group. M§6.4 said only "Welcomes".
+   The class table already allowed `ratchet_tree_blob` on a `group-info` deposit; the rule now says so.
+
+**Left open by the profile, and what dsip-rs does (2026-12-07).** None of these is on the wire differently for the
+choice, so none has a vector; each carries an `Impl:` line in dsip-rs.
+
+4. **Order of upload and deposit, and a failed upload.** M§6.4 gives no order. dsip-rs uploads first and deposits
+   only after the mailbox has the blob; when the upload fails the staged commit is dropped (it never left the
+   device) and a GroupInfo is not deposited. The other order leaves a Welcome whose tree nobody can fetch.
+5. **What "would exceed" measures.** dsip-rs: the MLSMessage bytes of the Welcome or GroupInfo with the tree
+   inline, more than `MAX_MLS_BYTES`. The tree is inline whenever it fits.
+6. **The hub's fetch.** "Tried again as for a content blob" suits a device, not a hub answering a deposit. dsip-rs's
+   hub takes the tree from a blob it holds, else one fetch of the `uri`, else its own view's tree when that is the
+   one named; without the tree it answers as for a GroupInfo it cannot read (`mailbox.unknown-group` for a group it
+   does not host, and no refresh of the view for one it does). There is no reason token for a tree that cannot be
+   had or does not match. The fetch is made for a signed deposit, before the hub knows the depositor is of the
+   group: an HTTPS GET of a `uri` the depositor chose, bounded by the reference's `size` and the blob limit.
+7. **The member's mailbox does not replicate the tree.** M§5.4 has the item carry the reference unchanged, so the
+   device fetches from the committer's mailbox, which then sees the device's address: at odds with M§5.2
+   ("forwarding keeps device IP addresses away from foreign hubs"). The alternative is to replicate it like a
+   `blobs` manifest entry (M§8.4 rule 6) and rewrite the `uri`. **Open; replication is the better rule.**
+8. **Items behind a welcome that waits for its tree.** dsip-rs acknowledges them, keeps them in device state and
+   processes them in order once joined. When the tree is given up (the last retry, or a mismatch) the welcome and
+   what waited behind it are dropped as unprocessable (as spec-gap 138); the device is then a leaf that never
+   joined, recovered by an external join or by being added again.
+9. **A sibling's welcome** needs no tree: a device fetches only for a welcome holding one of its KeyPackages.
+10. **How long a tree blob lives.** A large group uploads one tree per commit that adds, and one per GroupInfo
+    epoch, to the committer's mailbox; they count against its quota and go only with the owner (spec-gap 130).
+    **Open:** a lifetime, or deletion by the uploader once the epoch has passed.
+11. **The tree is not the only limit on a group's growth.** A commit carries each added KeyPackage (21,845 bytes):
+    five identities added in one commit made `mls` 133,703 bytes, over `MAX_MLS_BYTES`; four with their grants made
+    a 602,167-byte envelope, over the 524,288 of `ws/2.0`. So a group is made with at most about three others and
+    grows a commit at a time. **Open:** say so in M§7.2, or raise `MAX_MLS_BYTES` for a commit.
+
+Vector: `messaging/items-welcome-with-ratchet-tree-blob-valid`.

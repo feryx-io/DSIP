@@ -179,6 +179,9 @@ MESSAGES = {
                     "akid": {"$ref": "#/$defs/ulid"},
                     "hub": {"$ref": "#/$defs/hubRef"},
                     "blobs": {"type": "array", "items": {"$ref": "#/$defs/blobRef"}},
+                    "ratchet_tree_blob": {"$ref": "#/$defs/blobRef",
+                                          "description": "On a welcome or group-info item whose deposit named one: where the ratchet tree is "
+                                                         "(M§6.4; 2.0, spec-gap 209)."},
                     "envelope": {"type": "string", "minLength": 1},
                 },
                 "required": ["cursor", "stored_at", "class"],

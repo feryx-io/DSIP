@@ -550,6 +550,8 @@ The mailbox answers with one or more `items`:
   of its choosing), and MUST NOT send the same `sync` again unchanged at once. At a `limit` of 1
   the mailbox is at fault (`MAX_MLS_BYTES`): the device repeats the `sync` only after the §13.2
   reconnection backoff. The reduced `limit` holds until the device restarts (spec-gap 180).
+- A `welcome` or `group-info` item whose deposit carried `ratchet_tree_blob` (M§6.4) carries it unchanged: without
+  it the device has a Welcome or a GroupInfo it cannot use (2.0, spec-gap 209).
 - A pushed `items` (live) has no `in_reply_to`.
 - A pushed `ephemeral` item (M§11.2, spec-gap 49) is not stored, so it has no `cursor` or `stored_at`:
   it is `{ "class": "ephemeral", "group", "source", "sealed", "expires_at" }`, where `expires_at` is
@@ -800,7 +802,14 @@ registered), UTF-8 JSON:
 - Welcomes MUST NOT inline the `ratchet_tree` extension when that would exceed `MAX_MLS_BYTES`; the
   committer then uploads the serialized tree as a blob and names it in `ratchet_tree_blob`
   (`{uri, sha256, size}`, unencrypted: the tree is public group state). In 2.0 a leaf is about 18 KB,
-  so the tree of a group of more than about six leaves is a blob.
+  so the tree of a group of more than about six leaves is a blob. The same holds for a GroupInfo (a `group-info`
+  deposit, or `group_info` on a commit). *(2.0, spec-gap 209)* The blob is the data of RFC 9420's `ratchet_tree`
+  extension, `optional<Node> ratchet_tree<V>` (RFC 9420 §12.4.3.3), as it would have been inlined, uploaded to the
+  committer's mailbox as any blob is (M§5.6) and not encrypted. A hub copies `ratchet_tree_blob` from a commit's
+  deposit onto the `welcome` it forwards, and a mailbox hands it to the device with the item (M§5.4). Whoever uses
+  the Welcome or the GroupInfo fetches the blob and MUST verify its `sha256` and `size` before giving the tree to
+  MLS, which then checks it against the tree hash the GroupInfo signs; a fetch that finds nothing is tried again as
+  for a content blob (M§8.4).
 
 ### M§6.5 Ordering: the hub (spec-gap 34)
 

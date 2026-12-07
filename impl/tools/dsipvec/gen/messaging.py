@@ -173,6 +173,13 @@ def message_vectors():
       msg("items", "items", MBX_B, BPH, in_reply_to=uid("sync"), next=None,
           items=[{"cursor": c(4), "stored_at": NOW, "class": "application", "source": HUB_A, "group": GROUP, "seq": 42, "mls": MLS}]),
       accept())
+    m("items-welcome-with-ratchet-tree-blob-valid", "A welcome item hands the device the ratchet_tree_blob its deposit named (spec-gap 209).",
+      ["M§5.4", "M§6.4"],
+      msg("items", "items-tree", MBX_B, BPH, in_reply_to=uid("sync"), next=None,
+          items=[{"cursor": c(5), "stored_at": NOW, "class": "welcome", "source": HUB_A, "group": GROUP, "seq": 1, "mls": MLS,
+                  "hub": {"did": HUB_A, "uri": "wss://mbx.alice.example/dsip"},
+                  "ratchet_tree_blob": {"uri": f"https://mbx.alice.example/blobs/{SHA}", "sha256": SHA, "size": 172985}}]),
+      accept())
     eph = {"class": "ephemeral", "source": HUB_A, "group": GROUP, "sealed": MLS, "expires_at": NOW + 10}
     m("items-ephemeral-push-valid", "A pushed ephemeral item: sealed activity with the originating expires_at, no cursor.",
       ["M§5.4", "M§11.2"], msg("items", "itp", MBX_B, BPH, next=None, items=[eph]), accept())
