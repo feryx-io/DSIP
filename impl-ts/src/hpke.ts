@@ -1,29 +1,33 @@
 /**
- * HPKE (RFC 9180) base mode with DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and AES-128-GCM — the one
- * suite DSIP uses, for sealed introductions and sealed bodies.
+ * HPKE (RFC 9180) base mode with the KEM X-Wing, HKDF-SHA256 and AES-256-GCM — the one suite of
+ * everything DSIP seals: sealed bodies, sealed introductions, profile cards, presence keys, wake hints.
  *
- * Spec: M§6.9 (HPKE suite, RFC 9180 base mode; `did:key` X25519 derivation), M§14.1, §19.4, §10.4.
+ * Spec: §10.4 rule 2 (`hpke-base-xwing-sha256-aes256gcm`; KEM `0x647a`, suite identifier
+ * `HPKE ‖ 647a ‖ 0001 ‖ 0002`; the X-Wing shared secret is the KEM output unchanged), M§6.9, M§14.1,
+ * §19.4, P§12.3, W§6.
  */
-import { createDecipheriv, createHash, createHmac, createPrivateKey, createPublicKey, diffieHellman } from "node:crypto";
+import { createDecipheriv, createHmac } from "node:crypto";
+import { XWING_CIPHERTEXT_BYTES, XWING_SEED_BYTES, xwingDecapsulate } from "./pq.js";
 
-/** Spec: §10.4, M§14.1 — the registered `sealed.alg` for this suite. */
-export const HPKE_SEALED_ALG = "hpke-base-x25519-sha256-aes128gcm";
+/** Spec: §10.4 — the one `sealed.alg` of 2.0; 1.0's X25519 suite is refused as unknown. */
+export const HPKE_SEALED_ALG = "hpke-base-xwing-sha256-aes256gcm";
 
-const KEM_SUITE = Buffer.concat([Buffer.from("KEM"), Buffer.from([0x00, 0x20])]);
-const HPKE_SUITE = Buffer.concat([Buffer.from("HPKE"), Buffer.from([0x00, 0x20, 0x00, 0x01, 0x00, 0x01])]);
-const PKCS8_X25519 = Buffer.from("302e020100300506032b656e04220420", "hex");
-const SPKI_X25519 = Buffer.from("302a300506032b656e032100", "hex");
+/** `HPKE` ‖ kem_id `0x647a` ‖ kdf_id `0x0001` ‖ aead_id `0x0002`. Spec: §10.4 */
+const HPKE_SUITE = Buffer.concat([Buffer.from("HPKE"), Buffer.from([0x64, 0x7a, 0x00, 0x01, 0x00, 0x02])]);
+const KEY_BYTES = 32;
+const NONCE_BYTES = 12;
+const TAG_BYTES = 16;
 
 function hmac(key: Buffer, data: Buffer): Buffer {
   return createHmac("sha256", key).update(data).digest();
 }
 
-function labeledExtract(suite: Buffer, salt: Buffer, label: string, ikm: Buffer): Buffer {
-  return hmac(salt.length ? salt : Buffer.alloc(32), Buffer.concat([Buffer.from("HPKE-v1"), suite, Buffer.from(label), ikm]));
+function labeledExtract(salt: Buffer, label: string, ikm: Buffer): Buffer {
+  return hmac(salt.length ? salt : Buffer.alloc(32), Buffer.concat([Buffer.from("HPKE-v1"), HPKE_SUITE, Buffer.from(label), ikm]));
 }
 
-function labeledExpand(suite: Buffer, prk: Buffer, label: string, info: Buffer, length: number): Buffer {
-  const labeled = Buffer.concat([Buffer.from([length >> 8, length & 0xff]), Buffer.from("HPKE-v1"), suite, Buffer.from(label), info]);
+function labeledExpand(prk: Buffer, label: string, info: Buffer, length: number): Buffer {
+  const labeled = Buffer.concat([Buffer.from([length >> 8, length & 0xff]), Buffer.from("HPKE-v1"), HPKE_SUITE, Buffer.from(label), info]);
   let out: Buffer = Buffer.alloc(0);
   let block: Buffer = Buffer.alloc(0);
   for (let i = 1; out.length < length; i++) {
@@ -33,57 +37,30 @@ function labeledExpand(suite: Buffer, prk: Buffer, label: string, info: Buffer, 
   return out.subarray(0, length);
 }
 
-function x25519Private(sk: Buffer) {
-  return createPrivateKey({ key: Buffer.concat([PKCS8_X25519, sk]), format: "der", type: "pkcs8" });
-}
-
-function x25519Public(sk: Buffer): Buffer {
-  return Buffer.from(createPublicKey(x25519Private(sk)).export({ format: "der", type: "spki" })).subarray(-32);
-}
-
-function x25519(sk: Buffer, pk: Buffer): Buffer {
-  return diffieHellman({
-    privateKey: x25519Private(sk),
-    publicKey: createPublicKey({ key: Buffer.concat([SPKI_X25519, pk]), format: "der", type: "spki" }),
-  });
-}
-
-/** RFC 9180 §7.1.3 DeriveKeyPair for X25519. */
-export function hpkeDeriveKeyPair(ikm: Buffer): { sk: Buffer; pk: Buffer } {
-  const sk = labeledExpand(KEM_SUITE, labeledExtract(KEM_SUITE, Buffer.alloc(0), "dkp_prk", ikm), "sk", Buffer.alloc(0), 32);
-  return { sk, pk: x25519Public(sk) };
-}
-
-/** Single-shot base-mode open (sequence 0); `null` when it does not open. Spec: M§6.9 */
-export function hpkeOpen(enc: Buffer, skR: Buffer, info: Buffer, aadBytes: Buffer, ct: Buffer): Buffer | null {
+/**
+ * Single-shot base-mode open (sequence 0) with the recipient's 32-byte X-Wing seed; `null` when it
+ * does not open. An `enc` that is not 1,120 bytes, or a seed that is not 32, does not open.
+ *
+ * Spec: §10.4, M§6.9; RFC 9180 §5.1 (key schedule), §5.2 (the nonce of sequence 0 is the base nonce).
+ */
+export function hpkeOpen(enc: Buffer, seed: Buffer, info: Buffer, aadBytes: Buffer, ct: Buffer): Buffer | null {
+  if (enc.length !== XWING_CIPHERTEXT_BYTES || seed.length !== XWING_SEED_BYTES || ct.length < TAG_BYTES) return null;
   try {
-    const dh = x25519(skR, enc);
-    const kemContext = Buffer.concat([enc, x25519Public(skR)]);
-    const sharedSecret = labeledExpand(KEM_SUITE, labeledExtract(KEM_SUITE, Buffer.alloc(0), "eae_prk", dh), "shared_secret", kemContext, 32);
+    const sharedSecret = xwingDecapsulate(enc, seed);
     const empty = Buffer.alloc(0);
     const context = Buffer.concat([
       Buffer.from([0x00]), // mode_base
-      labeledExtract(HPKE_SUITE, empty, "psk_id_hash", empty),
-      labeledExtract(HPKE_SUITE, empty, "info_hash", info),
+      labeledExtract(empty, "psk_id_hash", empty),
+      labeledExtract(empty, "info_hash", info),
     ]);
-    const secret = labeledExtract(HPKE_SUITE, sharedSecret, "secret", empty);
-    const key = labeledExpand(HPKE_SUITE, secret, "key", context, 16);
-    const nonce = labeledExpand(HPKE_SUITE, secret, "base_nonce", context, 12);
-    if (ct.length < 16) return null;
-    const d = createDecipheriv("aes-128-gcm", key, nonce);
+    const secret = labeledExtract(sharedSecret, "secret", empty);
+    const key = labeledExpand(secret, "key", context, KEY_BYTES);
+    const nonce = labeledExpand(secret, "base_nonce", context, NONCE_BYTES);
+    const d = createDecipheriv("aes-256-gcm", key, nonce);
     d.setAAD(aadBytes);
-    d.setAuthTag(ct.subarray(ct.length - 16));
-    return Buffer.concat([d.update(ct.subarray(0, ct.length - 16)), d.final()]);
+    d.setAuthTag(ct.subarray(ct.length - TAG_BYTES));
+    return Buffer.concat([d.update(ct.subarray(0, ct.length - TAG_BYTES)), d.final()]);
   } catch {
     return null;
   }
 }
-
-/** Spec: M§6.9 — the X25519 key of an Ed25519 identity key, as `did:key` derives it: the clamped SHA-512 half of the seed. */
-export function x25519FromEd25519Seed(seed: Buffer): { sk: Buffer; pk: Buffer } {
-  const sk = Buffer.from(createHash("sha512").update(seed).digest().subarray(0, 32));
-  sk[0] = sk[0]! & 248;
-  sk[31] = (sk[31]! & 127) | 64;
-  return { sk, pk: x25519Public(sk) };
-}
-

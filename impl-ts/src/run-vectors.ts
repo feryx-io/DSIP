@@ -9,8 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Authority, Subscriber, type BroadcastContext } from "./broadcast-state.js";
 import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, oneAnswer } from "./binding.js";
 import { verifyPublication, type Capabilities } from "./broadcast.js";
-import { verifyHint } from "./dht.js";
-import { runPkarr } from "./dht/pkarr.js";
+import { verifyHint, type HintContext } from "./dht.js";
 import { runAliasTransparency } from "./kt/alias-transparency.js";
 import { resolveWebvh, type WebvhInput } from "./did/webvh.js";
 import { runDeviceEvents } from "./events/device-events.js";
@@ -36,6 +35,7 @@ import * as blobs from "./messaging/blobs.js";
 import * as rules from "./messaging/rules.js";
 import { itemsPages } from "./messaging/pages.js";
 import { messagingSchemas } from "./messaging/schemas.js";
+import { xwingPublic } from "./pq.js";
 import { Relay, type RelayContext } from "./relay.js";
 import { SchemaSet } from "./schema.js";
 import { checkPayload } from "./semantic.js";
@@ -55,7 +55,7 @@ const RUNNERS: Record<string, (v: Vector) => Json | undefined> = {
   envelope: (v) => envelope(v),
   transport: (v) => envelope(v),
   dht: (v) =>
-    verifyHint(v.input["envelope"]!, v.context as unknown as ReceiverContext, schemas, v.context?.["existing"]),
+    verifyHint(v.input["envelope"]!, v.context as unknown as HintContext, schemas, v.context?.["existing"]),
   payload: (v) =>
     schemas.validMessage(v.input["schema"] as string, v.input["payload"] as JsonObject)
       ? { verdict: "accept" }
@@ -76,7 +76,6 @@ const RUNNERS: Record<string, (v: Vector) => Json | undefined> = {
   wake: (v) => runWake(v.context ?? {}, v.input, schemas),
   "key-agreement": (v) => runKeyAgreement(v.context ?? {}, v.input, schemas),
   "alias-transparency": (v) => runAliasTransparency(v.input),
-  pkarr: (v) => runPkarr(v.input),
   "tn-binding": (v) => runTnBinding(v.context as unknown as TnContext, v.input),
   gateway: (v) => gateway(v),
   messaging: (v) => messaging(v),
@@ -207,16 +206,12 @@ function messaging(v: Vector): Json | undefined {
       const pt = mcrypto.hpkeOpen(hex(i["enc_hex"]), hex(i["sk_r_hex"]), hex(i["info_hex"]), hex(i["aad_hex"]), hex(i["ct_hex"]));
       return pt ? { verdict: "accept", plaintext_hex: pt.toString("hex") } : reject("hpke-open-failed");
     }
-    case "hpke-derive-key-pair": {
-      const { sk, pk } = mcrypto.hpkeDeriveKeyPair(hex(i["ikm_hex"]));
-      return { sk_hex: sk.toString("hex"), pk_hex: pk.toString("hex") };
-    }
-    case "x25519-key-agreement":
-      return { x25519_pk_hex: mcrypto.x25519FromEd25519Seed(hex(i["ed25519_seed_hex"])).pk.toString("hex") };
+    case "xwing-public":
+      return { pk_hex: xwingPublic(hex(i["seed_hex"])).toString("hex") };
     case "sealed-introduction-open":
-      return mcrypto.openIntroduction(i["payload"] as JsonObject, mcrypto.x25519FromEd25519Seed(hex(i["recipient_ed25519_seed_hex"])).sk);
+      return mcrypto.openIntroduction(i["payload"] as JsonObject, hex(i["recipient_seed_hex"]));
     case "grant-profile-open":
-      return openGrantProfile(i["grant"] as JsonObject, mcrypto.x25519FromEd25519Seed(hex(i["recipient_ed25519_seed_hex"])).sk);
+      return openGrantProfile(i["grant"] as JsonObject, hex(i["recipient_seed_hex"]));
     case "profile-card-send":
       return profileCardSend(i as unknown as CardSendInput);
     case "introduction": {

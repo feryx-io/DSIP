@@ -38,7 +38,7 @@ export interface SemanticContext {
   encoded_size?: number;
   /** The `kid` that signed the envelope (check 12). */
   signer_kid?: string;
-  /** The addressee's X25519 key agreement private key, hex: the receiver opens seals (stage 12b). Spec: §10.4 */
+  /** The addressee's 32-byte X-Wing seed, hex: the receiver opens seals (stage 12b). Spec: §10.4 */
   unseal_key_hex?: string;
   /** The receiver routes rather than receives: it never opens a seal. Spec: §10.4 */
   router?: boolean;
@@ -54,7 +54,8 @@ function version(text: Json | undefined): [number, number] | null {
 
 /**
  * Stage 12. Spec: §11.2 — major versions are incompatible, minor versions are backward-compatible,
- * unknown critical extensions require rejection; §11.3 names the tokens.
+ * unknown critical extensions require rejection; §11.3 names the tokens; §11.4 — `dsip.core` and
+ * `dsip.min_core` are both 2.x versions, or the payload is refused.
  * Impl: a profile list is acceptable when at least one entry matches a supported profile's name and
  * major version; the spec says only "no mutually supported profile version".
  */
@@ -65,7 +66,9 @@ export function checkVersion(payload: JsonObject, supported: Supported, router =
   const min = version(block["min_core"]);
   if (!ours || !core || !min) return null; // shape is stage 13's concern
   const minAboveOurs = min[0] > ours[0] || (min[0] === ours[0] && min[1] > ours[1]);
-  if (core[0] !== ours[0] || minAboveOurs) return reject("version-unsupported", "session.unsupported-core-version");
+  // §11.4 (spec-gap 206): 2.0 is not negotiated with 1.0 — `core` and `min_core` are both versions of our major,
+  // so a sender that would also accept 1.0 (`min_core` 1.0) is refused like one that speaks it.
+  if (core[0] !== ours[0] || min[0] !== ours[0] || minAboveOurs) return reject("version-unsupported", "session.unsupported-core-version");
   const profiles = Array.isArray(block["profiles"]) ? block["profiles"] : [];
   if (profiles.length > 0) {
     const mutual = profiles.some((p) => {
@@ -201,7 +204,7 @@ export function checkSemantics(payload: JsonObject, ctx: SemanticContext): Verdi
   if (type === "introduction") {
     if ("purpose" in payload && "sealed" in payload) return reject("introduction-purpose-and-sealed"); // §19.4
     if (ctx.encoded_size !== undefined && ctx.encoded_size > introductionCap(payload)) {
-      return reject("introduction-too-large"); // §19.4: 4,096, or 16,384 with `sealed` and profile-card/1.0
+      return reject("introduction-too-large"); // §19.4: 24,576, or 36,864 with `sealed` and profile-card/1.0
     }
   }
   if (type === "grant" && ctx.known_introductions && !ctx.known_introductions.includes(payload["session"] as string)

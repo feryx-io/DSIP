@@ -330,7 +330,8 @@ derivation 1.0 had to work around, §7.3). A `did:dsip` commits to a **key recor
   choice makes its successor's keys when it makes its own, keeps them offline, and sets `next`. One that sets
   zero octets has chosen never to rotate.
 - The DID is `did:dsip:` followed by the unpadded lowercase base32 (RFC 4648 §6) of SHA-256 of the key record: 52
-  characters, case-insensitive and QR-friendly. A resolver compares it after lowercasing.
+  characters, case-insensitive and QR-friendly. A resolver compares it after lowercasing; a sender MUST write it in
+  lower case, because everywhere but resolution a DID is compared as the string it is (spec-gap 207).
 - It has two verification methods: `#sig`, the signing key, which is what a `kid` names; and `#ka`, the key agreement
   key. No other fragment resolves.
 - **Resolution is by presentation.** There is no document. A verifier takes the key record from the protected header

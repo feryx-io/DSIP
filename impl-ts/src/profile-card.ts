@@ -16,9 +16,9 @@ import { reject, type Verdict } from "./verdict.js";
 /** The extension's id, as listed in `dsip.extensions`. Spec: §19.4 */
 export const PROFILE_CARD_EXT = "profile-card/1.0";
 /** Spec: §19.4 — the core constant every introduction without the extension keeps. */
-export const MAX_INTRODUCTION_BYTES = 4096;
+export const MAX_INTRODUCTION_BYTES = 24576;
 /** Spec: §19.4 — the cap of an introduction that carries `sealed` and lists the extension. */
-export const MAX_CARD_INTRODUCTION_BYTES = 16384;
+export const MAX_CARD_INTRODUCTION_BYTES = 36864;
 
 const MAX_NAME_CHARS = 256;
 const MAX_PICTURE_BYTES = 4096;
@@ -37,7 +37,7 @@ export function listsProfileCard(payload: JsonObject): boolean {
 }
 
 /**
- * The cap of an introduction: 16,384 bytes when it carries `sealed` and lists the extension, 4,096 otherwise. A holder
+ * The cap of an introduction: 36,864 bytes when it carries `sealed` and lists the extension, 24,576 otherwise. A holder
  * cannot see whether the sealed plaintext holds a card, so the cap is the extension's, not the card's.
  *
  * Spec: §19.4
@@ -48,7 +48,7 @@ export function introductionCap(payload: JsonObject): number {
 
 /**
  * The cap of an introduction carried as a compact envelope (a mailbox deposit): the holder reads its payload for
- * `sealed` and the extension. An envelope that cannot be read as three parts with a JSON object payload stays at 4,096.
+ * `sealed` and the extension. An envelope that cannot be read as three parts with a JSON object payload stays at 24,576.
  *
  * Spec: §19.4, M§14.1
  */

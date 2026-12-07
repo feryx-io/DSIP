@@ -4,14 +4,18 @@ A TypeScript implementation of DSIP, measured against the conformance vectors in
 It exists to test the project's second purpose: that the vector suite, not the Rust code, is the
 contract (`../impl/docs/dsip_poc_dev_plan.md`).
 
-**Tracks:** DSIP Core 1.0 (`../v1.0/`, in progress; v0.17 final at `poc-v0.17`, v0.16 at `poc-v0.16`). Node ≥ 20. One runtime dependency (`ajv`, JSON Schema 2020-12); Ed25519 is `node:crypto`.
+**Tracks:** DSIP Core 2.0 (`../v2.0/`, draft, post-quantum; 1.0 final at `poc-v1.0`). Node ≥ 20. Runtime dependencies: `ajv`
+(JSON Schema 2020-12), `@noble/post-quantum` (ML-DSA-65, ML-KEM-768), `@noble/curves` (X25519) and `@noble/hashes`
+(SHA-3, SHAKE256). Ed25519, SHA-2, HMAC and AES-GCM are `node:crypto`. The composite signature `ML-DSA-65-Ed25519`
+(§10.2), X-Wing and its HPKE suite (§10.4) and `did:dsip` (§7.2) are assembled in `src/pq.ts` and `src/hpke.ts` from
+the spec's own statement of each, not taken from a library's hybrid.
 
 ## The independence rule
 
 This code is written from three sources only:
 
-1. the spec text in `../v1.0/`,
-2. the JSON Schemas in `../v1.0/` (loaded in place at start-up, never copied),
+1. the spec text in `../v2.0/`,
+2. the JSON Schemas in `../v2.0/` (core, messaging and wake sets; loaded in place at start-up, never copied),
 3. `../impl/vectors/README.md` and the vectors themselves.
 
 It is **never** written by reading dsip-rs (the Rust implementation, formerly `../impl/crates/`) or the verdict logic in `../impl/tools/dsipvec/`.
@@ -32,21 +36,22 @@ python3 ../impl/tools/parity_ts.py       # Python harness vs this implementation
 
 ## Coverage
 
-**Every vector: 2321 of 2321**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
+**Every vector: 2675 of 2675**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
 
 | Kind | Vectors | Modules |
 |---|---|---|
-| `envelope`, `transport`, `dht` | 78, 13, 22 | `envelope.ts`, `did.ts`, `encoding.ts`, `dht.ts` |
-| `payload`, `semantic` | 142, 106 | `schema.ts`, `semantic.ts`, `registry.ts` |
-| `state` | 166 | `endpoint.ts` (v0.17: presence keys in the grants it issues and holds, rotation, re-granting and rotation chains, P§12.3–P§12.5), `relay.ts`, `broadcast-state.ts` (v0.17: the authority's presence records, P§3; who may watch, audiences and the body per subscription, P§6; shares and `grant-revocation`, P§7; sealed records, P§12.6), `timers.ts` |
-| `presence` | 61 | `presence/presence.ts` (Presence Profile draft P§4–P§5: the subscriber's combining rule), `presence/sealed.ts` (P§12: keys, sealing and opening a record, a grant's keys, the subscriber's view); the authority's side is `broadcast-state.ts` |
-| `broadcast`, `trust`, `media-binding` | 21, 17, 42 | `broadcast.ts`, `trust.ts`, `binding.ts` |
+| `envelope`, `transport`, `dht` | 109, 13, 53 | `pq.ts` (2.0: the composite signature, X-Wing, key records and `did:dsip`), `envelope.ts` (key records held or presented in `dsip_keys`; the delegation `mls_key` rule), `did.ts` (AKP JWKs in documents), `encoding.ts`, `dht.ts` (2.0: thin hints verified through the credential bundle they name, DHT Hints Profile §2.1, §4) |
+| `payload`, `semantic` | 148, 113 | `schema.ts`, `semantic.ts`, `registry.ts` |
+| `state` | 176 | `endpoint.ts` (v0.17: presence keys in the grants it issues and holds, rotation, re-granting and rotation chains, P§12.3–P§12.5), `relay.ts`, `broadcast-state.ts` (v0.17: the authority's presence records, P§3; who may watch, audiences and the body per subscription, P§6; shares and `grant-revocation`, P§7; sealed records, P§12.6), `timers.ts` |
+| `presence` | 60 | `presence/presence.ts` (Presence Profile draft P§4–P§5: the subscriber's combining rule), `presence/sealed.ts` (P§12: keys, sealing and opening a record, a grant's keys, the subscriber's view); the authority's side is `broadcast-state.ts` |
+| `broadcast`, `trust`, `media-binding` | 21, 17, 47 | `broadcast.ts`, `trust.ts`, `binding.ts` |
 | `gateway` | 69 | `gateway.ts` |
-| `messaging` | 556 | `messaging/`: `message`, `object`, `rules`, `blobs`, `crypto` (stateless); `device`, `sync`, `client`, `hub`, `mailbox`, `enrolment` (the trace machines) |
+| `messaging` | 690 | `hpke.ts` (HPKE base mode, X-Wing / HKDF-SHA256 / AES-256-GCM), `profile-card.ts`, `messaging/`: `message`, `object`, `rules`, `blobs`, `crypto` (stateless; 2.0: the MLS leaf key is the delegation's `mls_key`), `pages` (signs `items` envelopes with the fixture's composite key); `device`, `sync`, `client`, `hub`, `mailbox`, `enrolment` (the trace machines) |
 | `did-webvh` | 67 | `did/webvh.ts` (log verification, restricted JCS, I-JSON), `encoding.ts` |
-| `device-events` | 313 | `events/device-events.ts` (trap translation, syslog table, rule mapping; the alarm-list and escalation machine; inform deduplication; the clear hold-down), `events/syslog.ts` (RFC 5424 / RFC 3164 datagram parsing, syslog rules), `events/usm.ts` (SNMPv3 USM: key localization, BER, the RFC 3414 §3.2 receiver with HMAC-SHA-2 and AES-128-CFB, the engine cache), `events/tsm.ts` (SNMPv3 over TLS: the certificate-to-security-name table, TLS stream framing, the v0.11 DTLS record check — one record is exactly one message, else dropped — and the TSM receiver with RFC 5343 discovery), `events/syslog-sign.ts` (RFC 5848 signed syslog: the collector's held messages and waiting hashes, Certificate Block assembly and reboot sessions, Signature Block groups, v0.11 gap detection; OpenPGP MPIs, DSA verification on BigInt with FIPS 186 digest truncation, the DSA key of a `C` signer's certificate; the key blob types of a Certificate Block payload — `C`, `K`, the OpenPGP `P` key (v0.11: the KeyID and an OpenPGP certificate framed as RFC 4880 packets, its first a v4 DSA Public-Key packet, the KeyID checked against the SHA-1 V4 fingerprint), `N` (no key sent: the configured key) and `U` (refused `unsupported-key-blob`)) |
+| `device-events` | 330 | `events/device-events.ts` (trap translation, syslog table, rule mapping; the alarm-list and escalation machine; inform deduplication; the clear hold-down), `events/syslog.ts` (RFC 5424 / RFC 3164 datagram parsing, syslog rules), `events/usm.ts` (SNMPv3 USM: key localization, BER, the RFC 3414 §3.2 receiver with HMAC-SHA-2 and AES-128-CFB, the engine cache), `events/tsm.ts` (SNMPv3 over TLS: the certificate-to-security-name table, TLS stream framing, the v0.11 DTLS record check — one record is exactly one message, else dropped — and the TSM receiver with RFC 5343 discovery), `events/syslog-sign.ts` (RFC 5848 signed syslog: the collector's held messages and waiting hashes, Certificate Block assembly and reboot sessions, Signature Block groups, v0.11 gap detection; OpenPGP MPIs, DSA verification on BigInt with FIPS 186 digest truncation, the DSA key of a `C` signer's certificate; the key blob types of a Certificate Block payload — `C`, `K`, the OpenPGP `P` key (v0.11: the KeyID and an OpenPGP certificate framed as RFC 4880 packets, its first a v4 DSA Public-Key packet, the KeyID checked against the SHA-1 V4 fingerprint), `N` (no key sent: the configured key) and `U` (refused `unsupported-key-blob`)) |
 | `alias-transparency` | 140 | `kt/alias-transparency.ts` (alias normalization, with v0.12's `tel:` aliases — a global number, separators removed, E.164 digits, the label `tel:+<digits>`; VrfInput, commitments, prefix and log trees, Configuration, tree head, search tree, ladder), `kt/vrf.ts` (ECVRF-EDWARDS25519-SHA512-TAI verify on BigInt Edwards25519 arithmetic; RFC 9381 Examples 16–18 are vectors) |
-| `pkarr` | 95 | `dht/pkarr.ts` (Pkarr relay payloads for `did:key` hints: BEP 44 signed buffer, RFC 1035 parsing with backward-only compression pointers, `_dsip` TXT endpoints, z-base-32, §8.3 selection; a node's verify-before-store for `PUT /<z32>` (profile §10); publishing: the records carried over with rdata names expanded per RFC 3597 §4, the next `ts`; §9.1 multi-device identities: the identity-signed `_dsip-devices` pointer, each device's own hint and its `_dsip-delegation` record), `envelope.ts` (Ed25519; the §7.4 delegation verifier with revocations) |
+| `key-agreement` | 34 | `key-agreement.ts` (§7.3: verifying a key agreement delegation; the recipient key — document, delegation, key record) |
+| `wake` | 175 | `wake/wake.ts` (Wake Profile draft W§3–W§6: enrolment, registration, the gateway's checks and forward, the sealed hint, wake traces, the hint schedule and the credential bundle it may carry) |
 | `recording` | 79 | `recording/recording.ts` (the counterparty's consent machine for calls: disclosure, acceptance per session and recorder, held answer and media, decline by `reject` or `bye`; the recorder device in conversations; the recording party's checks on its recorder leg) |
 | `tn-binding` | 334 | `tn/binding.ts`, `tn/x509.ts`, `tn/der.ts` (Number Attestation N§3: compact-JWS ES256 binding, I-JSON, PEM chain, X.509 path to the STI-CA list with the pinned parse rules, strict-DER TNAuthList (RFC 8226, EXPLICIT tags) and coverage, time, DID back-reference, status policy, `attested_by`), `tn/claim.ts` (N§4: a caller's `tel` claim carrying a binding, verified against the envelope's signing identity, the number matched, the attested or `(unverified)` line; N§5: the identity-change warning against the address book, with a UTC date; N§6 route 1: a node's verify-before-store, steps 1–5 then the held set of at most 4, one per DID, with eviction; N§6–N§7: the reader's number → DID choice, newest `iat` winning, and the `others` that signal a port or hijack; v0.12 N§6 route 2: the authorities' `.well-known` answers pooled — a 200 with a `bindings` array, strings once each — then the same choice, and `served_by`, the authorities that served the winner), `tn/gateway.ts` (the gateway as a relying party: G§5 verification of an inbound `Identity` header, RFC 8224 §8.3 canonical numbers, the SHAKEN PASSporT's shape, `orig` against `From`, `dest`, freshness, `x5u` against `info`, then N§3.4 steps 2–4 with coverage for `A` only; G§3.2/N§6.1 routing of a dialled number, the operator's table before any binding; N§4.1 assertion toward the PSTN: the first attested claim, the gateway's own chain and coverage, the key against the leaf, and an ES256-signed PASSporT at level `A` with RFC 8225 §9 serialization) |
 
@@ -120,10 +125,21 @@ Stage 6 (`messaging`, the nine trace machines):
 | 25 | The gateway checks (`passport`, `route`, `assert`), written from the README alone, passed every vector and still left five readings to the implementer: where a parameter value starts when it holds `=`, a trailing `;`, the case of `alg`/`ppt` values, an empty `info` URI, and whether a SEC1 `EC PRIVATE KEY` PEM is "a PKCS#8 PEM" (the Python reference would have read it). | README text; five `passport-*`/`assert-*` vectors; the Python reference fixed (spec-gap 110 I). |
 | 26 | Presence admission, audiences and shares (P§6, P§7; spec-gaps 144–147) passed the suite and still split from the Python harness under `fuzz.py` (`presence-admission`, `presence-authority`) three ways the README does not settle: which targets "exist" for the uniform reject before a grant is looked at (an identity of `context.identities` that never bound and has no policy; a target only a capability names); whether a share's end waits for every lapse in the same `advance` or both are one pass in subscription order; and whether the unbind grace, once started, outlives a record that expires during it. Also unwritten: "subscription order" is subscription-id order, not arrival. | Reported as findings; this implementation takes the readings probes showed (`Impl:` notes in `broadcast-state.ts`). |
 
+Stage 7 (the port to 2.0, post-quantum: spec-gaps 197–207). The suite passed from the allowed sources at the first
+complete build; what follows was found by probe vectors (signed with the fixture keys, which the README's seed rule
+reproduces byte for byte) run through this implementation and the Python harness, actual against actual.
+
+| # | Finding | Disposition |
+|---|---|---|
+| 27 | The README's `message` row gave the 1.0 cap ("decoded length > 24,576") where M§5.1 says `MAX_MLS_BYTES` is 131,072, and the `profile-card-send` row 1.0's "4,096 when absent". | README corrected. |
+| 28 | "A DID is compared after lowercasing" read as a rule for every comparison; §7.2 said it of the resolver only, and the harness compared strings everywhere else. | Spec §7.2 and README: lowercased in resolution only (spec-gap 207); vector `envelope/did-case-folded-in-resolution-only`. |
+| 29 | `header-invalid` was "its `dsip_keys` is not an array of at most 4 strings"; the harness read `dsip_keys: null` as absent (`kid-unresolvable`). | README: `null` included; vector `envelope/key-records-null`. |
+| 30 | A JWK `pub` whose last character carries stray bits is not "the unpadded base64url of" its bytes, but the harness read such a `pub` in a document's verification method and in `document_key_agreement`. | README: exactly the unpadded base64url of the key; vectors `envelope/document-key-stray-bits`, `key-agreement/recipient-document-stray-bits-ignored`. |
+| 31 | A delegation *presented* (header, or a bundle's) that names another device or subject, or cannot be read: the README's `signer-mismatch` and `delegation-invalid` rows both applied. The harness answered `signer-mismatch`; this implementation had answered `delegation-invalid` since 1.0. | README: it links nothing and is not looked at further, `signer-mismatch` (spec-gap 207); vector `envelope/delegation-in-header-for-another-device`; this implementation changed (`bind` in `src/envelope.ts`). |
+| 32 | Unsaid and now observed to agree: a delegation whose `capabilities` is not a list is `delegation-capability`, one whose times are not integers `delegation-expired` (the `mls_key` rule before both); an envelope member that is the empty string is `envelope-shape` (the envelope schema); `input.envelope` in compact form is `envelope-shape`, while a revocation is read in either form wherever it is held; a delegation's own `dsip_keys` serve that delegation and never the envelope that presents it; a bundle delegation's capability, time, revocation and `mls_key` rule are judged only when a hint binds through it, after `key-agreement-invalid`. | README candidates. |
+
 Readings this implementation makes that no vector pins yet (found by mutating the code and seeing the suite stay green):
 
-- A delegation *presented* in the protected header that links a different device/identity pair is
-  `delegation-invalid`; one merely held in the verifier's store is ignored (`src/envelope.ts`, `bind`).
 - Order of version failures when several hold at once: core → profile → critical extension.
 - A provenance statement whose `output_variant` the publication does not advertise is accepted (§22.3 constrains only `input_variant`).
 - Category-fallback causes for `identity`, `session`, `media`, `policy`, `transport`, `gateway` (only `user` and `endpoint` are pinned).
@@ -135,3 +151,4 @@ Readings this implementation makes that no vector pins yet (found by mutating th
   certificate is framed as a whole (every packet header read and fitting the bytes, an indeterminate or partial
   length anywhere failing it) while only the first packet's contents are examined; a Public-Key body over 65,535
   bytes does not read.
+- 2.0: a document method whose `pub` is not 1,984 bytes is `kid-unresolvable`, not `signature-invalid`.

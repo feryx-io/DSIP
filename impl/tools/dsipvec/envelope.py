@@ -100,7 +100,8 @@ def jwk_public(jwk: Any, alg: str, length: int) -> bytes | None:
         raw = b64url_decode(jwk["pub"])
     except ValueError:
         return None
-    return raw if len(raw) == length else None
+    # "the unpadded base64url of" the key (§7.2): one spelling, so a last character holding stray bits is not it
+    return raw if len(raw) == length and b64url_encode(raw) == jwk["pub"] else None
 
 
 def record_for(did: str, ctx: Context, presented: list | None = None) -> tuple[bytes, bytes] | None:
@@ -170,8 +171,8 @@ def verify_shape_and_header(envelope: Any) -> tuple[Verdict, tuple | None]:
     if not isinstance(header, dict) or not isinstance(header.get("alg"), str) or not isinstance(header.get("kid"), str):
         return Verdict.reject("header-invalid"), None
     keys = header.get("dsip_keys")
-    if keys is not None and (not isinstance(keys, list) or len(keys) > MAX_DSIP_KEYS
-                             or not all(isinstance(k, str) for k in keys)):
+    if "dsip_keys" in header and (not isinstance(keys, list) or len(keys) > MAX_DSIP_KEYS
+                                  or not all(isinstance(k, str) for k in keys)):
         # §7.2: more than 4 entries is a schema failure; Impl: so is a dsip_keys that is not an array of strings
         return Verdict.reject("header-invalid"), None
     if header["alg"] != ALG:

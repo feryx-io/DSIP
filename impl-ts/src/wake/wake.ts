@@ -3,24 +3,24 @@
  * waker's checks on a registration and on a hint schedule, the sealed hint a woken device opens, the
  * wakes a relay or mailbox sends, and the scheduled hints a waker publishes.
  *
- * Spec: W§3, W§4, W§4.5, W§5, W§6 (`v1.0/dsip-wake-profile-v1.0-draft.md`). Contract:
+ * Spec: W§3, W§4, W§4.5, W§5, W§6 (`v2.0/dsip-wake-profile-v2.0-draft.md`). Contract:
  * `impl/vectors/README.md`, "Kind: `wake`".
  */
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { verifyHint } from "../dht.js";
+import { bundleName, checkBundle, verifyHint, type HintContext } from "../dht.js";
 import type { Json, JsonObject } from "../did.js";
 import { b64urlDecode } from "../encoding.js";
-import { decodePayload, openCredential, type ReceiverContext } from "../envelope.js";
-import { hpkeOpen } from "../hpke.js";
+import { decodePayload, isReject, keySources, openCredential, type ReceiverContext } from "../envelope.js";
+import { HPKE_SEALED_ALG, hpkeOpen } from "../hpke.js";
 import { byCodePoint } from "../recording/recording.js";
 import { SchemaSet } from "../schema.js";
 import { reject, type Reject } from "../verdict.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 
-/** Compiled `v1.0/dsip-wake-schemas-draft/schemas`. Spec: W§2 (schemas are normative for shape). */
-export const wakeSchemas = new SchemaSet(join(REPO, "v1.0", "dsip-wake-schemas-draft", "schemas"));
+/** Compiled `v2.0/dsip-wake-schemas-draft/schemas`. Spec: W§2 (schemas are normative for shape). */
+export const wakeSchemas = new SchemaSet(join(REPO, "v2.0", "dsip-wake-schemas-draft", "schemas"));
 
 /** The longest registration. Spec: W§7 (W-Registration). */
 export const W_REGISTRATION_S = 2_592_000;
@@ -35,7 +35,7 @@ export const SCHEDULE_MAX_HELD = 256;
 /** How far ahead a registration's `issued_at` may be. Spec: W§4.2 step 3 (the §12.9 window). */
 const FUTURE_S = 300;
 /** Spec: W§6 — the hint's suite (M§6.9), its info string and its padded length. */
-const HINT_ALG = "hpke-base-x25519-sha256-aes128gcm";
+const HINT_ALG = HPKE_SEALED_ALG;
 const HINT_INFO = Buffer.from("dsip wake hint v1");
 const HINT_BYTES = 256;
 
@@ -53,8 +53,8 @@ const num = (o: JsonObject, k: string) => o[k] as number;
  *
  * Spec: W§4.1, W§4.2 step 1, §7.4 (the delegation's form).
  */
-export function verifyRegistration(value: Json | undefined): JsonObject | null {
-  const opened = openCredential(value, {});
+export function verifyRegistration(value: Json | undefined, ctx: JsonObject): JsonObject | null {
+  const opened = openCredential(value, keySources(ctx as unknown as ReceiverContext));
   if ("verdict" in opened) return null;
   const p = opened.payload;
   if (!wakeSchemas.valid("wake-registration", p) || opened.signer !== p["key"]) return null;
@@ -79,7 +79,7 @@ export function register(input: JsonObject, ctx: JsonObject): Json {
   const now = num(ctx, "now");
   if (!wakeSchemas.valid("wake-register", p)) return reject("schema-invalid");
   if (p["remove"] === true) return { verdict: "accept", removed: true };
-  const r = verifyRegistration(p["registration"]);
+  const r = verifyRegistration(p["registration"], ctx);
   if (!r) return refuse("wake.registration-invalid");
   if (r["waker"] !== ctx["waker"]) return refuse("wake.waker-mismatch");
   const issued = num(r, "issued_at");
@@ -108,7 +108,7 @@ export function gatewayWake(input: JsonObject, ctx: JsonObject): Json {
   const signer = str(input, "signer");
   if (!wakeSchemas.valid("wake", p)) return reject("schema-invalid");
   const handles = ctx["handles"] as Record<string, JsonObject>;
-  const r = verifyRegistration(p["registration"]);
+  const r = verifyRegistration(p["registration"], ctx);
   const h = r && Object.prototype.hasOwnProperty.call(handles, str(r, "handle")) ? handles[str(r, "handle")]! : null;
   if (!r || !h || r["key"] !== h["key"] || r["waker"] !== signer || r["gateway"] !== ctx["gateway"] || num(r, "expires_at") <= now) {
     return refuse("wake.not-authorized");
@@ -170,7 +170,7 @@ export function verifyScheduledHint(envelope: Json, ctx: JsonObject, coreSchemas
   if (typeof issued !== "number" || !Number.isInteger(issued)) return null;
   const then: JsonObject = { ...ctx, now: issued };
   delete then["seen_ids"];
-  if (verifyHint(envelope, then as unknown as ReceiverContext, coreSchemas).verdict !== "accept") return null;
+  if (verifyHint(envelope, then as unknown as HintContext, coreSchemas).verdict !== "accept") return null;
   return hint;
 }
 
@@ -186,10 +186,19 @@ export function schedule(input: JsonObject, ctx: JsonObject, coreSchemas: Schema
   const replace = p["replace"] === true;
   const hints = p["hints"] as Json[];
   const entries: ScheduleEntry[] = [];
+  // Spec: W§4.5 (2.0, spec-gap 205) — a carried credential bundle is checked as the Hints Profile §2.1 requires,
+  // for the identity the device is bound for; it then counts as one the waker holds.
+  let carried: string | undefined;
+  if (typeof p["credentials"] === "string") {
+    const bytes = Buffer.from(p["credentials"], "utf8");
+    if (isReject(checkBundle(bytes, str(ctx, "identity"), ctx as unknown as ReceiverContext, coreSchemas))) return refuse("wake.schedule-invalid");
+    carried = bundleName(bytes);
+    ctx = { ...ctx, bundles: [...((ctx["bundles"] as Json[] | undefined) ?? []), p["credentials"]] };
+  }
   // Spec: W§4.5 steps 1 and 2 — each hint verifies, is the bound identity's, and follows the one before it.
   for (const env of hints) {
     const hint = verifyScheduledHint(env, ctx, coreSchemas);
-    if (!hint || hint["subject"] !== ctx["identity"]) return refuse("wake.schedule-invalid");
+    if (!hint || typeof hint["subject"] !== "string" || hint["subject"] !== str(ctx, "identity")) return refuse("wake.schedule-invalid");
     const e: ScheduleEntry = { seq: num(hint, "seq"), issued_at: num(hint, "issued_at"), expires_at: num(hint, "expires_at") };
     const prev = entries[entries.length - 1];
     if (prev && !(e.seq > prev.seq && e.issued_at > prev.issued_at)) return refuse("wake.schedule-invalid");
@@ -200,7 +209,9 @@ export function schedule(input: JsonObject, ctx: JsonObject, coreSchemas: Schema
   if (entries.some((e) => e.issued_at > now + W_SCHEDULE_S) || entries.length + held > SCHEDULE_MAX_HELD) {
     return refuse("wake.schedule-too-long");
   }
-  return { verdict: "accept", schedule: { device: input["device"]!, replace, entries: entries as unknown as Json } };
+  const kept: JsonObject = { device: input["device"]!, replace, entries: entries as unknown as Json };
+  if (carried !== undefined) kept["credentials"] = carried;
+  return { verdict: "accept", schedule: kept };
 }
 
 /**

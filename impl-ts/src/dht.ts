@@ -1,41 +1,153 @@
 /**
- * Reachability hints: signed, expiring records that are hints, never authority.
+ * Reachability hints: signed, expiring records that are hints, never authority, each verified through
+ * the credential bundle it names.
  *
  * Spec: §8.3 (conflict rules), §8.5 (DHT status), §8.1 (hints sit last in the authority order),
- * DHT Hints Profile §4 (receiving a hint).
+ * DHT Hints Profile §2 (the record), §2.1 (the credential bundle; 2.0, spec-gap 205), §4 (verification).
+ * The order of the checks is the conformance suite's (`impl/vectors/README.md`, "Kind: `dht`").
  */
-import type { Json, JsonObject } from "./did.js";
+import { createHash } from "node:crypto";
+import { didOf, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
-import { verifyEnvelope, type Envelope, type ReceiverContext } from "./envelope.js";
+import {
+  bindAndWindow, decodeCore, decodePayload, encodedSize, isReject, keySources, openCredential, parseEnvelope, verifySignature,
+  type Envelope, type ReceiverContext,
+} from "./envelope.js";
 import { verifyKeyAgreement } from "./key-agreement.js";
+import { didOfRecord, isKeyRecord, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
-import { reject, type Verdict } from "./verdict.js";
+import { checkPayload } from "./semantic.js";
+import { reject, type Reject, type Verdict } from "./verdict.js";
+
+/** Spec: DHT Hints Profile §2 — a hint's encoded envelope is at most 8,192 bytes. */
+export const MAX_HINT_BYTES = 8192;
+/** Spec: DHT Hints Profile §2.1 — a credential bundle is at most 32,768 bytes. */
+export const MAX_BUNDLE_BYTES = 32768;
+
+/** What a hint's verifier knows: the envelope context and the credential bundles it holds. */
+export interface HintContext extends ReceiverContext {
+  /** Credential bundles held, each a JSON string whose UTF-8 is the bundle's bytes. Spec: DHT Hints Profile §2.1 */
+  bundles?: Json[];
+}
 
 function payloadOf(envelope: Json): JsonObject {
   return JSON.parse(b64urlDecode((envelope as unknown as Envelope).payload)!.toString("utf8"));
 }
 
+/** A bundle's name: the unpadded base64url of SHA-256 of its bytes. Spec: DHT Hints Profile §2.1 ("A bundle is its bytes") */
+export function bundleName(bytes: Uint8Array): string {
+  return createHash("sha256").update(bytes).digest("base64url");
+}
+
+/** A credential bundle that passed its checks: what it presents to a hint's verification. */
+export interface Bundle {
+  records: KeyRecords;
+  /** Its `delegation`, when it has one. */
+  delegation?: Json;
+}
+
+/** The payload an envelope claims, read before anything is verified; `null` when it cannot be read. */
+function claimedPayload(envelope: Json | undefined): JsonObject | null {
+  const payload = envelope && typeof envelope === "object" && !Array.isArray(envelope) ? envelope["payload"] : undefined;
+  const bytes = typeof payload === "string" ? b64urlDecode(payload) : null;
+  const decoded = bytes ? decodePayload(bytes) : null;
+  return decoded?.ok ? decoded.value : null;
+}
+
+/**
+ * Check a credential bundle for `subject`, refusing it whole on the first failure.
+ *
+ * Spec: DHT Hints Profile §2.1 — at most 32,768 bytes, a §10.3 JSON object valid against
+ * `credential-bundle`, its `subject` the hint's, each of `keys` a key record of the subject or of the
+ * device its `delegation` names (`credentials-invalid`); `delegation` a DeviceDelegation of the
+ * subject, signed by a key of the subject (`delegation-invalid`); `key_agreement` a key agreement
+ * delegation of the subject (`key-agreement-invalid`). Expiry is not a bundle check.
+ * Impl: the delegation's capability, time, revocation and `mls_key` rule are judged when a hint binds
+ * through it, with every other §7.4 rule of binding (README: "judged when the hint binds").
+ */
+export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverContext, schemas: SchemaSet): Bundle | Reject {
+  if (bytes.length > MAX_BUNDLE_BYTES) return reject("credentials-invalid");
+  const decoded = decodePayload(bytes);
+  if (!decoded.ok || !schemas.valid("credential-bundle", decoded.value)) return reject("credentials-invalid");
+  const bundle = decoded.value;
+  if (bundle["subject"] !== subject) return reject("credentials-invalid");
+  const delegation = bundle["delegation"];
+  // the device is read from the delegation's payload before the delegation is verified
+  const claimed = delegation === undefined ? null : claimedPayload(delegation);
+  const device = claimed && typeof claimed["device"] === "string" ? claimed["device"] : null;
+  for (const entry of bundle["keys"] as string[]) {
+    const record = b64urlDecode(entry);
+    if (!record || !isKeyRecord(record)) return reject("credentials-invalid");
+    const did = didOfRecord(record);
+    if (did !== subject && !(device !== null && did === device)) return reject("credentials-invalid");
+  }
+  const held = keySources(ctx);
+  const sources: KeySources = { documents: held.documents, records: held.records.with(bundle["keys"]) };
+  if (delegation !== undefined) {
+    const opened = openCredential(delegation, sources); // stages 2–6
+    if (isReject(opened)) return reject("delegation-invalid");
+    const p = opened.payload;
+    const forSubject = p["type"] === "DeviceDelegation" && typeof p["subject"] === "string" && p["subject"] === subject;
+    if (!forSubject || opened.signer !== subject) return reject("delegation-invalid");
+  }
+  if ("key_agreement" in bundle) {
+    const verified = verifyKeyAgreement(bundle["key_agreement"], ctx, schemas, { subject, records: sources.records, atOwnIssuedAt: true });
+    if ("verdict" in verified) return reject("key-agreement-invalid");
+  }
+  return { records: sources.records, ...(delegation !== undefined ? { delegation } : {}) };
+}
+
+/** The held bundle named `name`, as bytes; `undefined` when none is. */
+function heldBundle(name: Json | undefined, bundles: Json[] | undefined): Buffer | undefined {
+  if (typeof name !== "string") return undefined;
+  for (const b of bundles ?? []) {
+    if (typeof b !== "string") continue;
+    const bytes = Buffer.from(b, "utf8");
+    if (bundleName(bytes) === name) return bytes;
+  }
+  return undefined;
+}
+
 /**
  * Verify a hint and decide whether it replaces `existing`, a record accepted earlier for the subject.
  *
- * Spec: §8.3 — the record is verified against the DID before use; its verified identity MUST be
- * its `subject`; higher `seq` wins; a record past expiration is invalid and carries no authority;
- * two live records with the same `seq` and different content are a warning and the existing one is kept.
- * DHT Hints Profile §4 step 2: a `key_agreement` member that does not verify refuses the hint.
+ * Spec: DHT Hints Profile §4 — the header carries no `delegations` and no `dsip_keys`; the envelope is
+ * at most 8,192 bytes; the bundle it names is held and checks out for the hint's subject; the envelope
+ * verifies with the bundle's key records and delegation as the ones presented, the delegation live at
+ * the hint's own time; `from == subject == verified identity`. §8.3 — higher `seq` wins; a record past
+ * expiration is invalid and carries no authority; two live records with the same `seq` and different
+ * content are a warning and the existing one is kept.
  */
-export function verifyHint(envelope: Json, ctx: ReceiverContext, schemas: SchemaSet, existing?: Json): Verdict {
-  const verdict = verifyEnvelope(envelope, ctx, schemas);
-  if (verdict.verdict === "reject") return verdict;
-  const hint = payloadOf(envelope);
-  if (hint["type"] !== "reachability-hint" || hint["subject"] !== verdict["identity"]) {
+export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet, existing?: Json): Verdict {
+  const parsed = parseEnvelope(envelope);
+  if (isReject(parsed)) return parsed;
+  if ("delegations" in parsed.header || "dsip_keys" in parsed.header) return reject("hint-header");
+  // the payload is parsed before the signature here: it names what the signature is checked with
+  const core = decodeCore(parsed.bytes);
+  if (isReject(core)) return core;
+  const hint = core.payload;
+  if (encodedSize(envelope) > MAX_HINT_BYTES) return reject("hint-too-large");
+
+  let sources = keySources(ctx);
+  let presented: Json[] = [];
+  if ("credentials" in hint) {
+    const bytes = heldBundle(hint["credentials"], ctx.bundles);
+    if (!bytes) return reject("credentials-missing");
+    const bundle = checkBundle(bytes, hint["subject"] as string, ctx, schemas);
+    if (isReject(bundle)) return bundle;
+    sources = { documents: sources.documents, records: bundle.records };
+    if (bundle.delegation !== undefined) presented = [bundle.delegation];
+  }
+  const opened = verifySignature(parsed, sources);
+  if (isReject(opened)) return opened;
+  const bound = bindAndWindow(opened, core, ctx, opened.sources, { delegations: presented, delegationNow: core.issued });
+  if (isReject(bound)) return bound;
+  if (core.type !== "reachability-hint" || typeof hint["subject"] !== "string" || hint["subject"] !== bound.identity) {
     return reject("hint-subject-mismatch");
   }
-  // DHT Hints Profile §4 step 2, core §7.3 (spec-gap 179): a `key_agreement` member must verify as a
-  // key agreement delegation of the hint's subject, or the whole hint is refused.
-  // Checked last, after `hint-subject-mismatch` (profile §4 step 1 precedes step 2; vectors README, kind `dht`).
-  if ("key_agreement" in hint && "verdict" in verifyKeyAgreement(hint["key_agreement"], ctx, schemas, hint["subject"] as string)) {
-    return reject("key-agreement-invalid");
-  }
+  const verdict = checkPayload(hint, { ...ctx, signer_kid: opened.kid, encoded_size: ctx.encoded_size ?? encodedSize(envelope) }, schemas);
+  if (verdict.verdict === "reject") return verdict;
+
   let winner = "input";
   let conflict = "none";
   // Impl: the existing record was verified when it was accepted; only its liveness is re-checked.
@@ -50,5 +162,5 @@ export function verifyHint(envelope: Json, ctx: ReceiverContext, schemas: Schema
       [winner, conflict] = ["existing", same ? "none" : "same-seq-live"];
     }
   }
-  return { ...verdict, winner, conflict };
+  return { ...verdict, type: core.type, signer: didOf(opened.kid), identity: bound.identity, winner, conflict };
 }

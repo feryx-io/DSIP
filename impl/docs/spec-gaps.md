@@ -6235,8 +6235,11 @@ Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec
    is verified, a call's included, before `delegation-capability`. Choices were: only where MLS reads it (M§6.2), or
    everywhere. Everywhere, because §7.4 states the MUST and a delegation is one credential.
 7. **A `did:dsip` in upper case** resolves to the same record and is reported as it was written
-   (`envelope/did-case-insensitive`). Open: whether routing and binding tables must fold case too. §7.2 says only
-   "a resolver compares it after lowercasing".
+   (`envelope/did-case-insensitive`). Outside resolution two spellings are two strings: an upper-case `from` under a
+   lower-case `kid` is `signer-mismatch`, and a delegation or bundle naming its subject in another case does not
+   match (`envelope/did-case-folded-in-resolution-only`). Choices were to fold case everywhere or in resolution
+   only; resolution only, so a mixed-case pair fails closed. §7.2 now says a sender writes the DID in lower case.
+   Found by `impl-ts`, which first read the README's sentence as general.
 8. **`hint-schedule` `credentials`** is checked before any hint, and a bad one refuses the message even when the
    hints would verify with a bundle already held.
 9. **Reproducible signatures.** The generator signs with FIPS 204's deterministic ML-DSA (dilithium-py) and
@@ -6250,4 +6253,12 @@ Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec
     The introduction caps in the suite are measured with `dsip_keys` in the protected header, which the 24,576-byte
     cap was sized for.
 
-Until `impl-ts` and dsip-rs are ported, `parity.py` and `parity_ts.py` fail on this branch by design.
+12. **Found by the `impl-ts` port (2026-12-06), each now a vector and a README sentence.** A presented delegation
+    that names another subject or device links nothing: `signer-mismatch`, not `delegation-invalid`
+    (`envelope/delegation-in-header-for-another-device`; `impl-ts` had read it the other way since 1.0, and no vector
+    reached it). `dsip_keys: null` is `header-invalid`; the harness had read it as absent
+    (`envelope/key-records-null`). A JWK `pub` that is not the one unpadded base64url spelling of its key is not a
+    method DSIP reads; the harness had accepted stray trailing bits (`envelope/document-key-stray-bits`,
+    `key-agreement/recipient-document-stray-bits-ignored`).
+
+`impl-ts` passes the suite; until dsip-rs is ported, `parity.py` fails on this branch by design.

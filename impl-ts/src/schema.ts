@@ -2,7 +2,7 @@
  * Payload shape validation against the normative JSON Schemas of the current spec folder.
  *
  * Spec: §10.3 (the schema files are normative for payload shape), §12.12 (`info.data` binding schemas).
- * Impl: schemas are read from `v1.0/…/schemas` at start-up rather than copied, so this
+ * Impl: schemas are read from `v2.0/…/schemas` at start-up rather than copied, so this
  * implementation cannot drift from the spec folder.
  */
 import { readdirSync, readFileSync } from "node:fs";
@@ -13,10 +13,17 @@ import type { ValidateFunction } from "ajv";
 import type { Json } from "./did.js";
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const CORE_SCHEMAS = join(REPO, "v1.0", "dsip-schemas-v1.0", "dsip-schemas", "schemas");
+const CORE_SCHEMAS = join(REPO, "v2.0", "dsip-schemas-v2.0", "dsip-schemas", "schemas");
 
-/** Schema files that are not message types (`key-agreement-delegation` is a credential, §7.3). */
-const NOT_MESSAGES = new Set(["envelope", "message", "webrtc-info-data", "dtmf-info-data", "key-agreement-delegation"]);
+/**
+ * Schema files that are not message types: `key-agreement-delegation` (§7.3) and `device-delegation`
+ * (§7.4) are credentials, `protected-header` is the envelope's header (§10.2), `credential-bundle` is
+ * what a reachability hint names (DHT Hints Profile §2.1).
+ */
+const NOT_MESSAGES = new Set([
+  "envelope", "message", "webrtc-info-data", "dtmf-info-data", "key-agreement-delegation",
+  "device-delegation", "protected-header", "credential-bundle",
+]);
 
 /** `info.about` → the binding schema its `data` must satisfy. Spec: §12.12 */
 const INFO_BINDINGS: Record<string, string> = {

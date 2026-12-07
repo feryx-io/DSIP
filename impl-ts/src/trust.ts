@@ -7,6 +7,7 @@
  * the spec gives the form of each line, not its text.
  */
 import type { JsonObject } from "./did.js";
+import { isDidDsip } from "./pq.js";
 
 /** The name a verifier is shown by: the host of a `did:web`, otherwise the DID itself. */
 function verifierName(did: string): string {
@@ -44,7 +45,7 @@ export function verificationBasis(identity: string, claims: JsonObject[]): strin
         : `STIR attestation ${level} (${tel["verified"] === true ? "verified" : "unverified"})`;
     return `Gateway attested by ${verifierName(tel["verifier"] as string)} · ${attested}`;
   }
-  if (identity.startsWith("did:key:")) return "Self-issued identity";
+  if (isDidDsip(identity)) return "Self-issued identity";
   if (identity.startsWith("did:web:")) return `Domain verified (${identity})`;
   return "Unrecognized identity method";
 }

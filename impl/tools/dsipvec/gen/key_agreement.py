@@ -147,6 +147,9 @@ def vectors() -> list[dict]:
     rv("recipient-document-other-alg-ignored", "A keyAgreement JWK of another `alg` is not a method DSIP reads "
        "(§7.2): the delegation is used.", F.BOB_WEB, [cred(web, "bob", F.web_kid(F.BOB_WEB))], rk("delegation", K2),
        document=jwk(K3, alg="ML-KEM-768"))
+    rv("recipient-document-stray-bits-ignored", "A keyAgreement JWK whose `pub` ends in a character holding stray bits is "
+       "not the unpadded base64url of a key: ignored, and the delegation is used.", F.BOB_WEB,
+       [cred(web, "bob", F.web_kid(F.BOB_WEB))], rk("delegation", K2), document={**jwk(K3), "pub": mb(K3)[:-1] + "B"})
     rv("recipient-document-multibase-ignored", "1.x's multibase X25519 key in the document is not a method DSIP "
        "reads: nothing to seal to.", F.BOB_WEB, [], rk("none"), document=X25519_MULTIBASE)
     rv("recipient-did-web-delegation", "A did:web identity whose document names no keyAgreement, with a delegation.",

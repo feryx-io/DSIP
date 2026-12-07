@@ -3,7 +3,7 @@
  *
  * Spec: M§5.1 (refusal order, 60 s / 10 s lifetimes, MAX_MLS_BYTES), M§5.2 (deposit classes and
  * their fields), M§5.5 (key-packages), M§5.7 / M§4.4 (mailbox modes), §19.4 (a carried
- * introduction keeps its 4,096-byte cap).
+ * introduction keeps its 24,576-byte cap).
  */
 import type { JsonObject } from "../did.js";
 import { reject, type Verdict } from "../verdict.js";
@@ -11,7 +11,7 @@ import { messagingSchemas } from "./schemas.js";
 import { introductionCapCompact } from "../profile-card.js";
 
 /** Spec: M§5.1 */
-export const MAX_MLS_BYTES = 24576;
+export const MAX_MLS_BYTES = 131072;
 const MAX_LIFETIME_S = 60;
 const MAX_EPHEMERAL_LIFETIME_S = 10;
 /** Spec: §19.4 */
@@ -72,7 +72,7 @@ export function checkMessage(payload: JsonObject): Verdict {
       if (typeof value === "string" && decodedLength(value) > MAX_MLS_BYTES) return reject("object-too-large", "mailbox.object-too-large");
     }
     if (typeof payload["envelope"] === "string" && payload["class"] === "introduction") {
-      // §19.4: 4,096 bytes, or 16,384 for one that carries `sealed` and lists profile-card/1.0
+      // §19.4: 24,576 bytes, or 36,864 for one that carries `sealed` and lists profile-card/1.0
       if (Buffer.byteLength(payload["envelope"], "utf8") > introductionCapCompact(payload["envelope"])) {
         return reject("introduction-too-large", "transport.envelope-too-large");
       }

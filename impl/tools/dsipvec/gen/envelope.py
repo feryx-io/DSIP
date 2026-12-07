@@ -392,6 +392,24 @@ def key_record_vectors(inv: dict) -> list[dict]:
                           reject("header-invalid")))
     out.append(env_vector("key-records-not-an-array", "`dsip_keys` that is not an array of strings.", R,
                           signed(inv, "alice-phone", header_extra={"dsip_keys": APH_REC}), reject("header-invalid")))
+    out.append(env_vector("key-records-null", "`dsip_keys: null` is not an array of strings: a schema failure, not an absent "
+                          "member.", R, signed(inv, "alice-phone", header_extra={"dsip_keys": None}), reject("header-invalid")))
+    out.append(env_vector("did-case-folded-in-resolution-only", "`from` in upper case under a lower-case kid: the two spellings "
+                          "are compared as strings outside resolution, so nothing links the signer to `from` (spec-gap 207).",
+                          R, signed({**inv, "from": UP(APH)}, "alice-phone"), reject("signer-mismatch")))
+    stray = F.did_documents()
+    vm = stray[F.BOB_WEB]["verificationMethod"][0]
+    pub = vm["publicKeyJwk"]["pub"]
+    vm["publicKeyJwk"] = {**vm["publicKeyJwk"], "pub": pub[:-1] + {"A": "B", "Q": "R", "g": "h", "w": "x"}[pub[-1]]}
+    prog = session_msg("progress", "prog-stray", inv["id"], F.BOB_WEB, APH, NOW + 1, status="ringing")
+    out.append(env_vector("document-key-stray-bits", "A document's `pub` whose last character holds bits no byte uses decodes "
+                          "to the same key and is not the unpadded base64url of it: not a method DSIP reads.", R,
+                          signed(prog, "bob", kid=F.web_kid(F.BOB_WEB)), reject("kid-unresolvable"),
+                          ctx=default_context(did_documents=stray)))
+    out.append(env_vector("delegation-in-header-for-another-device", "The only delegation presented names alice-laptop, and "
+                          "alice-phone signs: a delegation that does not name the pair links nothing, valid or not.", R + ["§7.4"],
+                          signed({**inv, "from": ALICE}, "alice-phone", header_extra={"delegations": [F.standard_delegations()[1]]}),
+                          reject("signer-mismatch"), ctx=default_context(delegations=[])))
     out.append(env_vector("did-case-insensitive", "A did:dsip is compared after lowercasing: the kid and `from` in upper case "
                           "resolve to the same record.", R,
                           signed({**inv, "from": UP(APH)}, "alice-phone", kid=UP(APH) + "#sig"),

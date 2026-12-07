@@ -8,14 +8,14 @@
  */
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import type { Json, JsonObject } from "../did.js";
-import { b64urlDecode, ed25519FromMultibase, utf8Decode } from "../encoding.js";
+import { b64urlDecode, utf8Decode } from "../encoding.js";
 import { decodePayload, delegationSubject, type ReceiverContext } from "../envelope.js";
 import { reject, type Verdict } from "../verdict.js";
 import { checkConversationExt } from "./message.js";
 import { HPKE_SEALED_ALG, hpkeOpen } from "../hpke.js";
 import { listsProfileCard, takeCard } from "../profile-card.js";
 
-export { hpkeDeriveKeyPair, hpkeOpen, x25519FromEd25519Seed } from "../hpke.js";
+export { hpkeOpen } from "../hpke.js";
 
 /** Spec: M§17 — private-use MLS extension type carrying the leaf's DeviceDelegation. */
 export const DSIP_DELEGATION = 0xf0d1;
@@ -58,14 +58,18 @@ export function checkConversationBytes(data: Buffer): Verdict {
 
 // ---- M§6.2 the DSIP authentication service
 
-/** Spec: M§6.2 — the checks, in the order the profile lists them. */
+/**
+ * Spec: M§6.2 — the checks, in the order the profile lists them. The leaf's signature key is the
+ * ML-DSA-44 key its device's delegation names in `mls_key` (2.0, spec-gap 203; §7.4): the identity's
+ * signature over the delegation is what binds that key to the device.
+ */
 export function checkCredential(
   credential: { credential_type: number; identity_hex: string },
   signatureKey: Buffer,
   extensions: { extension_type: number; data_hex: string }[],
   ctx: ReceiverContext,
 ): Verdict {
-  if (credential.credential_type !== 1) return reject("credential-type"); // `basic` only in 1.0
+  if (credential.credential_type !== 1) return reject("credential-type"); // `basic` only
   const device = utf8Decode(Buffer.from(credential.identity_hex, "hex"));
   if (device === null || !/^did:[a-z0-9]+:\S+$/.test(device)) return reject("credential-identity");
   const delegations = extensions.filter((e) => e.extension_type === DSIP_DELEGATION);
@@ -75,9 +79,9 @@ export function checkCredential(
   const compact = Buffer.from(delegations[0]!.data_hex, "hex").toString("latin1");
   const bound = delegationSubject(compact, device, "dsip.messaging", ctx);
   if ("verdict" in bound) return bound;
-  // one device key signs both DSIP envelopes and MLS leaf operations
-  const deviceKey = device.startsWith("did:key:") ? ed25519FromMultibase(device.slice("did:key:".length)) : null;
-  if (!deviceKey || !deviceKey.equals(signatureKey)) return reject("credential-key-mismatch");
+  // M§6.2 (2.0, spec-gap 203): the leaf's ML-DSA-44 signature key is the key the delegation names in `mls_key`
+  const named = bound.mls_key === undefined ? null : b64urlDecode(bound.mls_key);
+  if (!named || !named.equals(signatureKey)) return reject("credential-key-mismatch");
   return { verdict: "accept", identity: bound.subject, device };
 }
 
