@@ -14,8 +14,8 @@ import type { SchemaSet } from "./schema.js";
 import { checkPayload, type SemanticContext } from "./semantic.js";
 import { reject, type Reject, type Verdict } from "./verdict.js";
 
-/** Spec: §13.2 — a `ws/2.0` text frame is at most 262,144 bytes. */
-export const MAX_FRAME_BYTES = 262144;
+/** Spec: §13.2 (2.0, spec-gap 208) — a `ws/2.0` text frame is at most 524,288 bytes. */
+export const MAX_FRAME_BYTES = 524288;
 /** Spec: §12.9 — replay window, seconds either side of receipt. */
 export const REPLAY_WINDOW_S = 300;
 /** Spec: §20.6 — Impl: tolerance between the ULID timestamp and `issued_at` (spec-gap 6). */
@@ -32,6 +32,8 @@ export const MAX_HEADER_KEY_RECORDS = 4;
 const MLS_KEY = /^[A-Za-z0-9_-]{1749}[AQgw]$/;
 /** Spec: §7.4 — the capability that makes `mls_key` required, and without which it is forbidden. */
 const MESSAGING_CAPABILITY = "dsip.messaging";
+/** The capability stage 7 asks of a delegation. Spec: §7.4 */
+const SIGNALING_CAPABILITY = "dsip.signaling";
 
 /** A DSIP-JOSE envelope as transmitted. Spec: §10.2 */
 export interface Envelope {
@@ -265,8 +267,9 @@ export interface Presented {
  * Bind `device` to `identity` through a delegation; `null` when bound.
  *
  * Spec: §7.4 — a delegation is an envelope signed directly by a key of the subject (no chains),
- * valid when `issued_at ≤ now < expires_at`, carrying `dsip.signaling`; revocation is checked after
- * the signature, capability and validity checks.
+ * valid when `issued_at ≤ now < expires_at`, carrying `capability` (`dsip.signaling` in stage 7;
+ * `dsip.messaging` for a `welcome-origin`, M§14.2); revocation is checked after the signature, capability
+ * and validity checks.
  * A delegation, held or presented (header, or a credential bundle's), that names another pair, cannot
  * be read, or is not an envelope object links nothing and is not looked at further: with no
  * delegation naming this subject and device the verdict is `signer-mismatch` (vectors README, verdict
@@ -275,12 +278,20 @@ export interface Presented {
  * `delegation-capability` → `delegation-expired` → `delegation-revoked`, so the order of the candidates
  * never matters (vectors README, "Stage 7 in detail").
  */
-function bind(device: string, identity: string, header: JsonObject, ctx: ReceiverContext, sources: KeySources, presented: Presented): Reject | null {
+function bind(
+  device: string,
+  identity: string,
+  header: JsonObject,
+  ctx: ReceiverContext,
+  sources: KeySources,
+  presented: Presented,
+  capability: string = SIGNALING_CAPABILITY,
+): Reject | null {
   const inHeader = Array.isArray(header["delegations"]) ? header["delegations"] : [];
   const candidates = [...inHeader, ...(presented.delegations ?? []), ...(ctx.delegations ?? [])];
   let failure: Reject | null = null;
   for (const d of candidates) {
-    const verdict = checkDelegation(d, device, identity, sources, ctx, "dsip.signaling", presented.delegationNow ?? ctx.now);
+    const verdict = checkDelegation(d, device, identity, sources, ctx, capability, presented.delegationNow ?? ctx.now);
     if (verdict === "bound") return null;
     if (verdict === "unrelated") continue;
     if (!failure || DELEGATION_CHECK_ORDER.indexOf(verdict.code) > DELEGATION_CHECK_ORDER.indexOf(failure.code)) failure = verdict;
@@ -402,6 +413,60 @@ export function decodeCore(bytes: Uint8Array): Core | Reject {
 }
 
 /**
+ * Stage 7 alone: bind the signing key to `from` and, with `onBehalfOf` (a `hello`'s binding), `from` to the
+ * payload's `on_behalf_of`; each is direct when the two DIDs are equal and otherwise by a delegation that
+ * carries `capability`.
+ *
+ * Spec: §7.4, §13.2 (vectors README, "Stage 7 in detail": a failure of the first binding is the verdict).
+ */
+function bindSigner(
+  opened: { header: JsonObject; kid: string },
+  core: Core,
+  ctx: ReceiverContext,
+  sources: KeySources,
+  presented: Presented,
+  onBehalfOf: boolean,
+  capability: string = SIGNALING_CAPABILITY,
+): { signer: string; identity: string } | Reject {
+  const signer = didOf(opened.kid);
+  let identity = core.from;
+  let unbound = signer === identity ? null : bind(signer, identity, opened.header, ctx, sources, presented, capability);
+  const behalf = core.payload["on_behalf_of"];
+  if (!unbound && onBehalfOf && typeof behalf === "string") {
+    if (behalf !== identity) unbound = bind(identity, behalf, opened.header, ctx, sources, presented, capability);
+    identity = behalf;
+  }
+  return unbound ?? { signer, identity };
+}
+
+/**
+ * Verify a compact envelope as a credential whose signer is bound as a `hello`'s is: stages 2–6 in full
+ * (core fields included), then `accepts` on the decoded payload, then stage 7 with the `on_behalf_of`
+ * binding, its delegations carrying `capability` and judged at `ctx.now`, revocations included. No later
+ * stage runs: no expiry order, replay window, `expires_at`, dedup, ULID or version check.
+ *
+ * Spec: M§14.2 (2.0, spec-gap 208: a `welcome-origin` "is verified as a credential: the envelope pipeline
+ * through the binding of its signer ... as for a `hello` (§13.2) but by a delegation for `dsip.messaging`"),
+ * §7.2 (the key records its header presents), §7.4, §10.2.
+ */
+export function openBoundCredential(
+  compact: Json | undefined,
+  ctx: ReceiverContext,
+  accepts: (payload: JsonObject) => boolean,
+  capability: string,
+): { payload: JsonObject; device: string; identity: string } | Reject {
+  if (typeof compact !== "string") return reject("envelope-shape");
+  const opened = open(compact, keySources(ctx), true);
+  if (isReject(opened)) return opened;
+  const core = decodeCore(opened.bytes);
+  if (isReject(core)) return core;
+  if (!accepts(core.payload)) return reject("schema-invalid");
+  const bound = bindSigner(opened, core, ctx, opened.sources, {}, true, capability);
+  if (isReject(bound)) return bound;
+  return { payload: core.payload, device: core.from, identity: bound.identity };
+}
+
+/**
  * Stages 7–11b: bind the signer to `from` (and on `hello` to `on_behalf_of`), then the expiry order,
  * the delivery window, deduplication, the ULID check and the hello-first rule.
  *
@@ -414,16 +479,11 @@ export function bindAndWindow(
   sources: KeySources,
   presented: Presented = {},
 ): { signer: string; identity: string } | Reject {
-  const { payload, type, id, from, issued, expires } = core;
+  const { type, id, issued, expires } = core;
   // Stage 7: bind kid → from, and on hello from → on_behalf_of (§7.4, §13.2).
-  const signer = didOf(opened.kid);
-  let identity = from;
-  let unbound = signer === identity ? null : bind(signer, identity, opened.header, ctx, sources, presented);
-  if (!unbound && type === "hello" && typeof payload["on_behalf_of"] === "string") {
-    if (payload["on_behalf_of"] !== identity) unbound = bind(identity, payload["on_behalf_of"], opened.header, ctx, sources, presented);
-    identity = payload["on_behalf_of"];
-  }
-  if (unbound) return type === "hello" ? reject(unbound.code, "transport.hello-rejected") : unbound;
+  const bound = bindSigner(opened, core, ctx, sources, presented, type === "hello");
+  if (isReject(bound)) return type === "hello" ? reject(bound.code, "transport.hello-rejected") : bound;
+  const { signer, identity } = bound;
 
   if (expires <= issued) return reject("expiry-order");
   if (type === "introduction") {

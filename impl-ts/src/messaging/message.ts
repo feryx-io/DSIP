@@ -17,7 +17,7 @@ const MAX_EPHEMERAL_LIFETIME_S = 10;
 /** Spec: §19.4 */
 
 /** Profile message types (the other schemas in the set are content objects and documents). */
-const MESSAGE_TYPES = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put", "mailbox-config"];
+const MESSAGE_TYPES = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put", "mailbox-config", "welcome-origin"];
 
 /** Spec: M§4.4 — registry `dsip-mailbox-mode`. */
 const MODES = ["sync", "queue"];
@@ -30,7 +30,8 @@ const MODES = ["sync", "queue"];
  * `ratchet_tree_blob` wherever a tree travels (M§6.4): commits, welcomes, GroupInfo.
  */
 const CLASS_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
-  handshake: { required: ["group", "mls"], optional: ["welcome", "group_info", "ratchet_tree_blob", "grants", "seq"] },
+  // `origin`: the adder device's `welcome-origin` for the `welcome` beside it (M§14.2; 2.0, spec-gap 208)
+  handshake: { required: ["group", "mls"], optional: ["welcome", "group_info", "ratchet_tree_blob", "grants", "origin", "seq"] },
   application: { required: ["group", "mls"], optional: ["seq", "blobs"] },
   // `seq`: the adding commit's, so the new member knows where it starts counting (spec-gap 83)
   welcome: { required: ["group", "mls", "hub"], optional: ["ratchet_tree_blob", "grants", "origin", "successor_of", "seq"] },

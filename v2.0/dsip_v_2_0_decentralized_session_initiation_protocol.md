@@ -842,7 +842,7 @@ is a 2.x question (spec-gap 197).
 
 **Sizes.** An envelope's own signature is about 4.5 KB encoded. A device's envelope that also presents its delegation
 (§7.4) and the key records of a `did:dsip` subject and device (§7.2) carries about 18 KB of keys and signatures
-besides its payload, within the 262,144-byte cap of `ws/2.0` (§13.2). Caps that 1.0 set close to 1.0's sizes are
+besides its payload, within the 524,288-byte cap of `ws/2.0` (§13.2). Caps that 1.0 set close to 1.0's sizes are
 raised in 2.0: the envelope cap itself, the introduction (§19.4), and the Messaging Profile's MLS cap, which the
 envelope cap bounds (M§5.1). A reachability hint, which is published every hour and scheduled days ahead, carries
 no keys or delegations at all and names a credential bundle published once (DHT Hints Profile §2).
@@ -1319,7 +1319,7 @@ The URI scheme MUST be `wss`. Plaintext `ws` MUST NOT be advertised, offered, or
 #### Framing
 
 - Each WebSocket message carries exactly **one DSIP envelope**, as a text frame containing the UTF-8 JSON envelope (§10.2). No batching, no partial envelopes.
-- Maximum envelope size: **256 KiB (262,144 bytes)** — a fixed binding constant of `ws/2.0`, not a negotiable parameter; changing it requires a new binding version. (2.0, spec-gap 200) `ws/2.0` is that new version: it is 1.0's `ws/1.0` with this constant in place of 65,536, and nothing else changed. It is the binding of Core 2.0, and `ws/1.0` is not a 2.0 binding. The constant was raised because a 2.0 envelope carries about 18 KB of keys and signatures before its payload (§10.2), and the Messaging Profile's MLS values grew with them (M§5.1): at 65,536 bytes most commits would have left the binding. A receiver MUST reject larger envelopes by closing the connection with WebSocket status 1009 or responding with `transport.envelope-too-large`. Profiles carry bulk data outside the signaling binding rather than raising or fragmenting across this cap (the Messaging Profile bounds every MLS value at 131,072 bytes and moves larger payloads to encrypted blobs over HTTPS).
+- Maximum envelope size: **512 KiB (524,288 bytes)** — a fixed binding constant of `ws/2.0`, not a negotiable parameter; changing it requires a new binding version. (2.0, spec-gap 200) `ws/2.0` is that new version: it is 1.0's `ws/1.0` with this constant in place of 65,536, and nothing else changed. It is the binding of Core 2.0, and `ws/1.0` is not a 2.0 binding. The constant was raised because a 2.0 envelope carries about 18 KB of keys and signatures before its payload (§10.2), and the Messaging Profile's MLS values grew with them (M§5.1): at 65,536 bytes most commits would have left the binding. It is 524,288 and not the 262,144 first chosen because a commit travels with the Welcome it produced (M§5.2): measured with the M§6.1 suite, the deposit that creates a two-device direct conversation is about 219,000 bytes, and one that adds three devices about 410,000 (spec-gap 208). A receiver MUST reject larger envelopes by closing the connection with WebSocket status 1009 or responding with `transport.envelope-too-large`. Profiles carry bulk data outside the signaling binding rather than raising or fragmenting across this cap (the Messaging Profile bounds every MLS value at 131,072 bytes and moves larger payloads to encrypted blobs over HTTPS).
 - WebSocket compression extensions (e.g., permessage-deflate) SHOULD NOT be enabled: compressing attacker-influenced plaintext alongside sensitive fields on an encrypted channel creates compression-oracle risk for no meaningful benefit at DSIP message sizes.
 
 #### Connection binding: `hello`
@@ -1361,7 +1361,7 @@ The relay responds with a signed `hello` of its own:
   "in_reply_to": "01J5Y0QBD8EF9GH0JK1MN2PQ3R",
   "from": "did:web:relay.example.com",
   "capabilities": {
-    "max_envelope_bytes": 262144,
+    "max_envelope_bytes": 524288,
     "store_and_forward": true,
     "offline_retention_s": 86400,
     "rate_limit": {
@@ -1810,7 +1810,7 @@ A conformant implementation MUST support:
 - `subscribe`/`notify` per §9.3 is OPTIONAL for interactive endpoints (presence is not required for calling, §9.1) but REQUIRED for any implementation advertising presence and for Verified Broadcast subscription flows; the anti-enumeration response rule is REQUIRED wherever subscription is implemented
 - Version negotiation
 - At least one audio codec
-- The `ws/2.0` signaling binding as client, including `hello`, `in_reply_to` verification, the 256 KiB cap, and reconnection with backoff (§13.2)
+- The `ws/2.0` signaling binding as client, including `hello`, `in_reply_to` verification, the 512 KiB cap, and reconnection with backoff (§13.2)
 - At least one media transport binding
 - Media policy declaration
 - Replay window and invite validity enforcement (§12.9)
@@ -3028,7 +3028,7 @@ machine, messages, reason registry and transport are 1.0's. It is not negotiable
   in the protected header member `dsip_keys`, left out only within one connection or session (§7.2, spec-gap 197). Key agreement keys
   are never derived from signing keys, so 1.0's derived X25519 key and its warning go (§7.3). DID documents carry
   AKP JWKs (§7.2, spec-gap 198). `next_public_key_multibase` is base64url multibase (§7.5).
-- Sizes: the binding is `ws/2.0`, `ws/1.0` with a 262,144-byte envelope cap (§13.2); the introduction caps become
+- Sizes: the binding is `ws/2.0`, `ws/1.0` with a 524,288-byte envelope cap (§13.2); the introduction caps become
   32,768 and 45,056 bytes (§19.4); `MAX_MLS_BYTES` becomes 131,072 (M§5.1) (spec-gap 200).
 - Discovery: Pkarr hints on the Mainline DHT are withdrawn (§8.5; DHT Hints Profile §9, spec-gap 201).
 - Version: `dsip.core` and `dsip.min_core` are `2.0`; a 2.0 receiver rejects anything else (§11.4, spec-gap 202).

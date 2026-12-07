@@ -2,7 +2,7 @@
  * A mailbox's `items` pages: each one fits the `ws/2.0` cap as it goes on the wire, encoded and signed.
  *
  * Spec: M§5.4 ("A mailbox MUST paginate so every `items` envelope fits the transport cap"; spec-gap 180), §13.2
- * (262,144 bytes), M§5.1 (`MAX_MLS_BYTES` makes any one item fit).
+ * (524,288 bytes: `MAX_FRAME_BYTES`), M§5.1 (`MAX_MLS_BYTES` makes any one item fit).
  */
 import { createHash } from "node:crypto";
 import type { Json, JsonObject } from "../did.js";

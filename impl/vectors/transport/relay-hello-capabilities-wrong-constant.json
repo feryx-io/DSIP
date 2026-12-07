@@ -2,7 +2,7 @@
   "vector": "transport/relay-hello-capabilities-wrong-constant",
   "format": 1,
   "kind": "transport",
-  "description": "Relay hello advertising max_envelope_bytes ≠ 262144.",
+  "description": "Relay hello advertising max_envelope_bytes ≠ 524288.",
   "spec_ref": [
     "§13.2"
   ],

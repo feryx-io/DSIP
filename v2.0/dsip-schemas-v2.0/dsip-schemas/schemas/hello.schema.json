@@ -41,7 +41,7 @@
       "type": "object",
       "properties": {
         "max_envelope_bytes": {
-          "const": 262144,
+          "const": 524288,
           "description": "Fixed binding constant of ws/2.0 (spec 13.2; 2.0, spec-gap 200)."
         },
         "store_and_forward": {

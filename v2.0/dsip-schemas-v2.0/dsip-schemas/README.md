@@ -1,6 +1,6 @@
 # DSIP Core 2.0 — JSON Schema Set (draft)
 
-**2.0 (spec-gaps 197–205).** The `$id` base is `…/schema/2.0/`. `hello.capabilities.max_envelope_bytes` is `const: 262144` (`ws/2.0`, §13.2) and `introduction_max_bytes` is at least 32,768. A `reachability-hint` names its credential bundle in `credentials` and has no `key_agreement`; `credential-bundle.schema.json` is the bundle (DHT Hints Profile §2.1). `key-agreement-delegation.key` is an X-Wing key as base64url (§7.3) and `key-rotation.next_public_key_multibase` is multibase base64url (§7.5). Two schemas are new: `device-delegation.schema.json` (§7.4: `mls_key` is required with `dsip.messaging` and refused without it) and `protected-header.schema.json` (§10.2: `alg`, `kid`, `delegations`, and at most 4 `dsip_keys`). `dsip.core` is still a version pattern: a value other than `2.0` is a semantic failure, `session.unsupported-core-version` (§11.4). The text below this paragraph is 1.0's, with its numbers brought to 2.0.
+**2.0 (spec-gaps 197–205).** The `$id` base is `…/schema/2.0/`. `hello.capabilities.max_envelope_bytes` is `const: 524288` (`ws/2.0`, §13.2) and `introduction_max_bytes` is at least 32,768. A `reachability-hint` names its credential bundle in `credentials` and has no `key_agreement`; `credential-bundle.schema.json` is the bundle (DHT Hints Profile §2.1). `key-agreement-delegation.key` is an X-Wing key as base64url (§7.3) and `key-rotation.next_public_key_multibase` is multibase base64url (§7.5). Two schemas are new: `device-delegation.schema.json` (§7.4: `mls_key` is required with `dsip.messaging` and refused without it) and `protected-header.schema.json` (§10.2: `alg`, `kid`, `delegations`, and at most 4 `dsip_keys`). `dsip.core` is still a version pattern: a value other than `2.0` is a semantic failure, `session.unsupported-core-version` (§11.4). The text below this paragraph is 1.0's, with its numbers brought to 2.0.
 
 Changes from the v0.6 set: `provenance` (§22.3) and `key-rotation` (§7.5) are message types; `reachability-hint` (DHT Hints Profile) joins the set; `publish` carries a record-level `integrity` (§22.2); `webrtc-info-data.schema.json` is the WebRTC Media Binding's `info.data` shape and is validated when `info.about` is `transport:webrtc` (check 11). v0.17: `presence` (§9.4, Presence Profile P§3–P§5) joins the set.
 
@@ -55,7 +55,7 @@ schema validation — and that the test-vector suite (next artifact) exercises:
 5. Registry membership: reason tokens, progress statuses, `answered_by`, policy keys/values, codec/transport/profile identifiers. Schemas validate **shape** (e.g. `category.condition`), registries validate **membership**, and category fallback governs unknown conditions (13C.3.1)
 6. One outstanding `update` per session across both directions (13A.4.8)
 7. Relay `hello` `in_reply_to` equals the `id` the client actually sent — the anti-splicing check (13B.2.4)
-8. Encoded envelope ≤ 262,144 bytes on `ws/2.0` (schema sees decoded JSON and cannot measure this)
+8. Encoded envelope ≤ 524,288 bytes on `ws/2.0` (schema sees decoded JSON and cannot measure this)
 9. `answer`/`reject` media selections are subsets of the referenced offer
 10. Wire-format payload rules: UTF-8, no floats, integer timestamps (10.3) — partially schema-enforced, fully enforced at parse
 11. `info` only in ACTIVE, and `info.data` validated against the binding schema named by `about` (`transport:webrtc` → `webrtc-info-data.schema.json`; unknown `about` → ignored, not rejected); introduction encoded-size cap 32,768 bytes (45,056 with a profile card); per-event `expires_in` caps (presence 3,600) answered with `error policy.subscription-lifetime`; grant `session` references a real introduction; anti-enumeration uniform rejects (9.3); a `presence` record's `device`, when present, equals `from` (P§3, `error presence.signer-mismatch`)
@@ -83,7 +83,7 @@ schema validation — and that the test-vector suite (next artifact) exercises:
   than copy-pasted into implementations.
 - **`hello` client/relay forms** are enforced conditionally: `in_reply_to` ⇔
   `capabilities` (relay form), otherwise `bindings` required (client form);
-  `max_envelope_bytes` is `const: 262144` per the fixed binding constant.
+  `max_envelope_bytes` is `const: 524288` per the fixed binding constant.
 - **`subscribe`/`notify` implement the 9.3 subscription protocol**: mandatory
   `events` + `expires_in` (0 terminates; schema ceiling 86,400 with the tighter
   3,600 presence cap as a semantic check), seq-ordered notifies with a terminal

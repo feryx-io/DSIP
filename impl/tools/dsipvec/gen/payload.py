@@ -158,7 +158,7 @@ def vectors() -> list[dict]:
     out.append(pv("hello-relay-valid", "hello", "Relay hello with in_reply_to and capabilities.", ["§13.2"], hr))
     out.append(pv("hello-relay-no-capabilities", "hello", "in_reply_to entails capabilities.", ["§13.2"],
                   {k: v for k, v in hr.items() if k != "capabilities"}, ok=False))
-    out.append(pv("hello-relay-wrong-max-envelope", "hello", "max_envelope_bytes must equal the 262144 binding constant of ws/2.0: 1.0's 65536 is refused.", ["§13.2"],
+    out.append(pv("hello-relay-wrong-max-envelope", "hello", "max_envelope_bytes must equal the 524288 binding constant of ws/2.0: 1.0's 65536 is refused.", ["§13.2"],
                   {**hr, "capabilities": {**hr["capabilities"], "max_envelope_bytes": 65536}}, ok=False))
     out.append(pv("hello-relay-unknown-capability-ok", "hello", "Unknown capability fields MUST be ignored.", ["§13.2"],
                   {**hr, "capabilities": {**hr["capabilities"], "x_future": {"a": 1}}}))

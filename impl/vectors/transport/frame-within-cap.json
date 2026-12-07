@@ -2,7 +2,7 @@
   "vector": "transport/frame-within-cap",
   "format": 1,
   "kind": "transport",
-  "description": "Ordinary invite frame, well under 262,144 bytes.",
+  "description": "Ordinary invite frame, well under 524,288 bytes.",
   "spec_ref": [
     "§13.2"
   ],

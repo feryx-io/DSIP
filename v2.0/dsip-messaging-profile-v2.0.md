@@ -345,10 +345,13 @@ rides in the protected header `delegations` array (§7.4) whenever the receiver 
 (`mailbox.object-too-large`). The decoded length is computed from the base64url text as
 ⌊length × 3 / 4⌋, so decoders that differ on non-canonical trailing bits cannot disagree about the
 limit (the alphabet itself is a schema check).
-Double base64url expansion (value inside payload) keeps every envelope carrying one such value,
-plus a header delegation and the key records of a `did:dsip` subject and device (§7.2), under the
-262,144-byte `ws/2.0` cap (§13.2): 233,017 characters of value and about 18,000 of keys and
-signatures. Anything larger is a blob (M§8.4).
+Double base64url expansion (value inside payload) makes one such value 233,017 characters of an
+envelope, beside about 18,000 of keys and signatures for a header delegation and the key records of
+a `did:dsip` subject and device (§7.2). The 524,288-byte `ws/2.0` cap (§13.2) holds that and more: a
+`handshake` deposit carries a commit and the Welcome it produced, its `origin` and its `grants`
+(M§5.2), and fits while the commit and the Welcome together are at most about 230,000 decoded bytes
+(spec-gap 208). A sender whose deposit would not fit commits fewer adds at a time, or sends the
+Welcome's ratchet tree by blob (M§6.4). Anything larger is a blob (M§8.4).
 
 **Why the constant grew (2.0, spec-gap 200).** Post-quantum keys make MLS values large. With the
 M§6.1 suite and the M§6.2 credential, a LeafNode is about 18 KB and a KeyPackage about 22 KB, and a
@@ -425,8 +428,9 @@ Fields:
   can register the group (M§6.6).
 - `grants` — on a commit that adds identities, and on the resulting `welcome`: the compact
   serialized `grant` envelopes (§19.4) authorizing the adder to add each new identity (M§14.2).
-- `origin` — on hub-forwarded `welcome`: the adder device's original signed `handshake` deposit
-  (compact), so the new member's mailbox can verify who added it (M§14.2).
+- `origin` — on a `handshake` deposit that carries `welcome`, and on the hub-forwarded `welcome`: the adder
+  device's signed `welcome-origin` (compact; M§14.2), which the hub copies unchanged, so the new member's
+  mailbox can verify who added it and that this is the Welcome it made (2.0, spec-gap 208).
 - `successor_of` — on `welcome` for a successor group (M§7.5): the predecessor group id.
 
 **The class field table** (spec-gap 80). Which of these fields a class carries is a refusal every mailbox and hub
@@ -435,7 +439,7 @@ class MAY carry: it is addressing, not class, and a hub's fan-out is an `applica
 
 | class | MUST carry | MAY carry |
 |---|---|---|
-| `handshake` | `group`, `mls` | `welcome`, `group_info`, `ratchet_tree_blob`, `grants`, `seq` |
+| `handshake` | `group`, `mls` | `welcome`, `group_info`, `ratchet_tree_blob`, `grants`, `origin`, `seq` |
 | `application` | `group`, `mls` | `seq`, `blobs` |
 | `welcome` | `group`, `mls`, `hub` | `ratchet_tree_blob`, `grants`, `origin`, `successor_of`, `seq` |
 | `group-info` | `group`, `mls` | `ratchet_tree_blob`, `handover_seq` |
@@ -1039,7 +1043,7 @@ the identity joins it before any other group.
 A direct conversation is created by the first identity to send: it fetches the peer's KeyPackages
 (M§5.5), creates a group with `kind: direct` whose hub is its **own** primary mailbox, adds its own
 other devices and the peer's devices in one commit, and deposits the commit with `welcome`,
-`group_info`, and `grants`.
+`origin` (M§14.2), `group_info`, and `grants`.
 
 **Duplicate direct conversations** (spec-gap 42). If both identities create a direct conversation
 concurrently, two exist for one identity pair. Each client MUST converge on the one with the
@@ -1784,17 +1788,50 @@ membership for its owner, when **any** of the following holds:
 
 For a hub-forwarded `welcome`, the mailbox MUST verify:
 
-- `origin`: the adder device's signed deposit, with a valid delegation, whose `issued_at` is no later
-  than the hub deposit's `issued_at` plus 300 s and no earlier than it by more than `pending_group_ttl`
-  (M§6.6)
+- `origin`: the adder device's signed `welcome-origin` (below), bound to the adder identity by a valid delegation
+  that carries `dsip.messaging` (an identity that signs with its own key needs none), whose `issued_at`
+  is no later than the hub deposit's `issued_at` plus 300 s and no earlier than it by more than
+  `pending_group_ttl` (M§6.6)
 - that the grant's `to` equals the adder's identity
 
-(spec-gap 46) `origin` is verified as a credential (its own replay window does not apply; the age
-bound above replaces it). It MUST be a `handshake` deposit for the same `group`, and the adder is the
-identity its header delegation proves; nothing else in the welcome or on the hub's connection names
-the adder. A hub-forwarded `welcome` whose `origin` is absent, unverifiable, for another group, or
-outside the age bound is refused with `policy.blocked`; one whose proven adder holds no
-authorization is refused with `policy.first-contact-required`, as for any other welcome. (spec-gap 118)
+**`welcome-origin`** (2.0, spec-gap 208). The device that commits an add signs, for the Welcome that commit
+produced, a message of its own, and deposits it compact in `origin` of the `handshake` deposit beside `welcome`:
+
+```json
+{
+  "dsip": { "core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": [] },
+  "type": "welcome-origin",
+  "id": "<ULID>",
+  "from": "<the adder device's DID>",
+  "on_behalf_of": "<the adder identity's DID>",
+  "to": "<the hub's DID>",
+  "group": "<base64url group id>",
+  "welcome_sha256": "<lowercase hex SHA-256 of the Welcome's bytes>",
+  "issued_at": 1790000000,
+  "expires_at": 1790000030
+}
+```
+
+Its protected header presents what any envelope of that device presents: the delegation that binds the device to
+its identity, and the key records of a `did:dsip` device and subject (§7.2, §7.4). `welcome_sha256` is the SHA-256
+of the bytes the `welcome` value decodes to, which are the bytes the forwarded deposit's `mls` decodes to. The hub
+copies `origin` unchanged onto every `welcome` it forwards for that commit and need not verify it. A device that
+deposits `welcome` MUST deposit `origin` with it: a hub has nothing else to prove the adder with.
+
+1.0 carried the adder's whole `handshake` deposit here. With 2.0's keys that deposit is about 219,000 bytes for the
+smallest group, the forwarded welcome that wrapped it was over 400,000, and it grew by three bytes for every byte
+of Welcome; a `welcome-origin` is about 29,000 bytes whatever the group, nearly all of it the credentials in its header. 1.0's `origin` also said nothing of which
+Welcome it vouched for, and this one names it.
+
+(spec-gap 46) `origin` is verified as a credential: the envelope pipeline through the binding of its signer
+(vectors README, stages 2 to 7), which binds the signing key to `from` and `from` to `on_behalf_of` as for a
+`hello` (§13.2) but by a delegation for `dsip.messaging` (M§6.2), judged at the time of the check, revocations included; its own replay window and `expires_at` do not
+apply, and the age bound above replaces them. Its payload MUST be a `welcome-origin` for the same `group` whose
+`welcome_sha256` is that of the deposit's `mls`, and the adder is its `on_behalf_of`; nothing else in the welcome or
+on the hub's connection names the adder. A hub-forwarded
+`welcome` whose `origin` is absent, unverifiable, for another group, for another Welcome, or outside the age bound
+is refused with `policy.blocked`; one whose proven adder holds no authorization is refused with
+`policy.first-contact-required`, as for any other welcome. (spec-gap 118)
 The bound is one of age, not skew: the hub re-signs the `welcome` at every retry (M§6.5 rule 5), so a
 welcome delivered after an outage carries an `origin` as old as the outage; a welcome is held for
 `pending_group_ttl` anyway, and an `origin` of that age proves the same thing. The 300 s on the future
@@ -1913,7 +1950,7 @@ Existing tokens used unchanged: `policy.first-contact-required`, `policy.blocked
 
 - `dsip-profile`: `messaging/2.0`.
 - Message types (profile, not the §12.1 session set): `deposit`, `accepted`, `sync`, `items`,
-  `key-packages`, `key-package-fetch`, `blob-put`, `mailbox-config`.
+  `key-packages`, `key-package-fetch`, `blob-put`, `mailbox-config`, `welcome-origin`.
 - `dsip-grant-scope`: `dsip.message`.
 - Delegation capability `dsip.messaging` in the core `dsip-delegation-capability` registry (§7.4, v0.8;
   spec-gap 39).
@@ -2030,8 +2067,8 @@ MLS itself is tested with the IETF MLS interoperability test vectors, not re-spe
 3. Carol's phone sends `key-package-fetch` to Bob's mailbox with the grant and receives one
    KeyPackage for each of Bob's three devices.
 4. Carol's phone creates a `direct` group hubbed at Carol's mailbox and deposits one commit to it.
-   The commit adds Carol's laptop and Bob's three devices and carries `welcome`, `group_info`, and
-   the grant.
+   The commit adds Carol's laptop and Bob's three devices and carries `welcome`, its `origin`,
+   `group_info`, and the grant.
 5. The hub accepts (seq 1). It deposits a `welcome` (with `origin` and the grant) to Bob's mailbox,
    which verifies M§14.2 and registers the group as pending. It also deposits one to Carol's
    mailbox for her laptop.
@@ -2165,5 +2202,6 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | spec-gap | where | what |
 |---|---|---|
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
+| 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
-| 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (262,144-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
+| 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |

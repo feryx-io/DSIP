@@ -276,7 +276,7 @@ export class Mailbox implements Machine {
     if (!this.ctx.serves.includes(w["recipient"] as string)) return this.error(from, id, "transport.unknown-recipient");
     let adder = w["adder_identity"] as string | undefined;
     if (w["via_hub"] === true) {
-      // spec-gap 46: only `origin` — the adder's own signed handshake deposit — names the adder
+      // spec-gap 46: only `origin` — the adder device's signed `welcome-origin` (2.0, spec-gap 208) — names the adder
       const origin = w["origin"] as JsonObject | undefined;
       const age = origin ? (w["issued_at"] as number) - (origin["issued_at"] as number) : NaN;
       const fresh = origin !== undefined && age >= -ORIGIN_SKEW_S && age <= this.ctx.pending_group_ttl;

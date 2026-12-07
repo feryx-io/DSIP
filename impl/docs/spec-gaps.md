@@ -6293,3 +6293,45 @@ Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec
       Chosen: one parse; such a payload names nothing (`envelope/delegation-with-float-names-nothing`).
 
 `impl-ts` passes the suite; until dsip-rs is ported, `parity.py` fails on this branch by design.
+
+## 208. M§14.2, M§5.1, §13.2 — a forwarded welcome that carries its adder's whole deposit does not fit, and nor does much else
+
+**Found** 2026-12-07, by dsip-rs's mailbox tests after the 2.0 port: creating a direct conversation between two
+`did:dsip` identities failed. **Decided (2026-12-07, user).**
+
+Measured with the M§6.1 suite, each identity with one device: the commit is 43,851 bytes and the Welcome 41,757
+(58,588 and 55,842 characters), a grant is 28,648 characters, and the adder's `handshake` deposit is 219,466 bytes
+of the 262,144 `ws/2.0` then allowed. The hub-forwarded `welcome` carried that whole deposit as `origin` beside the
+Welcome and the grant: 416,527 bytes. A KeyPackage is 21,845 bytes, so a commit grows by about 22,000 for each
+device it adds and a Welcome by about 19,000 for each leaf of the tree: adding three devices to a one-device
+group is a commit of 88,766 and a Welcome of 82,010.
+
+Two separate problems:
+
+1. **`origin` nests the whole deposit.** The mailbox reads three things from it (who signed, for which group,
+   when) and the forwarded welcome pays for the commit, the Welcome and the grants a second time, base64url'd
+   again: about three bytes for each byte of Welcome. Choices: (a) drop the duplicate `mls` and `grants` from the
+   forwarded welcome and read them from `origin`: still about 310,000 bytes, since the commit rides along;
+   (b) raise the cap until it fits: it then fails again at the next device; (c) the adder signs a small message
+   of its own for the Welcome, and the hub forwards that. **Chosen: (c)**, the message `welcome-origin`
+   `{from, on_behalf_of, to, group, welcome_sha256}`, about 29,000 bytes with its credentials. It also binds the
+   proof to the Welcome by hash, which 1.0's `origin` did not: a hub could attach any deposit of that adder for
+   that group. The binding of its signer is a `hello`'s (kid → `from` → `on_behalf_of`), so the adder identity is
+   stated and no rule is needed for which header delegation names it. Found by the `impl-ts` port and decided
+   with it: the delegation that binds is one for `dsip.messaging`, not `dsip.signaling` (the adder is an MLS
+   member, and a device may be delegated for messaging alone); revocations apply as at stage 7; an origin that is
+   not a string, and an `mls` that is not base64url, are refused (`origin-invalid`, `origin-welcome`); the check
+   judges neither `to` nor the origin's own lifetime.
+2. **The envelope cap leaves a commit no room for its Welcome.** 262,144 was sized for one MLS value at
+   `MAX_MLS_BYTES`; a `handshake` deposit carries two, with grants. At 219,466 bytes for the smallest group, one
+   more device on either side passed the cap. **Raised to 524,288** (§13.2), which holds a three-device add (about
+   405,000 bytes with its `origin`) and a commit and Welcome of about 230,000 decoded bytes together. Past that a
+   sender adds fewer devices in a commit or sends the Welcome's ratchet tree by blob (M§6.4); `MAX_MLS_BYTES` is
+   unchanged, and a Welcome passes it at about seven leaves, where the tree must go by blob in any case.
+
+Vectors: `messaging/welcome-origin-*` (the check `welcome-origin`, kind `messaging`),
+`messaging/deposit-handshake-with-origin-valid`, `messaging/deposit-application-with-origin-refused`; the
+`transport/frame-*` and `payload/hello-relay-*` vectors at the new constant. The `mailbox-trace` vectors are
+unchanged: they take the proven `origin {identity, group, issued_at}` and judge its group and age.
+
+Not decided here: dsip-rs sends a Welcome's ratchet tree inline whatever its size.

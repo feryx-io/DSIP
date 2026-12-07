@@ -218,6 +218,13 @@ MESSAGES = {
                          "description": "The dead group a successor is being created for: authorizes the fetch when that group is "
                                         "registered for the target (M§7.5, spec-gap 61)."},
     }, ["target"], "Request a target identity's KeyPackages (M§5.5); authorization per M§14.2."),
+    "welcome-origin": envelope_payload("welcome-origin", {
+        "on_behalf_of": {"$ref": "#/$defs/did"},
+        "group": {"$ref": "#/$defs/b64url"},
+        "welcome_sha256": {"$ref": "#/$defs/sha256"},
+    }, ["on_behalf_of", "group", "welcome_sha256"],
+        "The adder device's proof for a Welcome it made (M§14.2; 2.0, spec-gap 208): carried compact in `origin` of its "
+        "handshake deposit and of the welcome a hub forwards. welcome_sha256 is the SHA-256 of the Welcome's bytes."),
     "blob-put": envelope_payload("blob-put", {
         "sha256": {"$ref": "#/$defs/sha256"},
         "size": {"type": "integer", "minimum": 1},

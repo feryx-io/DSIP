@@ -4,7 +4,7 @@ DSIP JSON Schema generator.
 
 Generates the DSIP Core 2.0 message schema set (draft 2020-12) from one
 source of truth. 2.0 (spec-gaps 197-205): the `$id` base is `.../schema/2.0/`; `hello`'s `max_envelope_bytes` is
-262144 (`ws/2.0`, 13.2); a `reachability-hint` names a credential bundle in `credentials` and has no
+524288 (`ws/2.0`, 13.2); a `reachability-hint` names a credential bundle in `credentials` and has no
 `key_agreement` (DHT Hints Profile 2, 2.1), and `credential-bundle` is that bundle's schema;
 `key-agreement-delegation.key` is an X-Wing key as base64url (7.3); `key-rotation.next_public_key_multibase` is
 multibase base64url (7.5); `device-delegation` (7.4, with `mls_key`) and `protected-header` (10.2, with
@@ -315,7 +315,7 @@ schemas["hello"] = base(
         "capabilities": {
             "type": "object",
             "properties": {
-                "max_envelope_bytes": {"const": 262144,
+                "max_envelope_bytes": {"const": 524288,
                                        "description": "Fixed binding constant of ws/2.0 (spec 13.2; 2.0, spec-gap 200)."},
                 "store_and_forward": {"type": "boolean"},
                 "offline_retention_s": {"type": "integer", "minimum": 0},

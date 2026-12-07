@@ -130,6 +130,10 @@ def message_vectors():
       deposit(cls="ephemeral", ttl=10, sealed="c2VhbGVk", mls=MLS), reject("deposit-fields"))
     m("deposit-application-with-archive-refused", "An application deposit may not carry archive fields.", ["M§5.2"],
       deposit(archive="YXJjaGl2ZQ"), reject("deposit-fields"))
+    m("deposit-handshake-with-origin-valid", "A commit that adds carries the Welcome and the origin its device signed for it (spec-gap 208).",
+      ["M§5.2", "M§14.2"], deposit(cls="handshake", welcome=MLS, origin="eyJ.origin.sig"), accept())
+    m("deposit-application-with-origin-refused", "origin belongs to a handshake and to the welcome forwarded from it.", ["M§5.2"],
+      deposit(origin="eyJ.origin.sig"), reject("deposit-fields"))
     m("deposit-welcome-missing-hub", "A welcome must name the group's hub so the mailbox can register it.", ["M§5.2", "M§6.6"],
       deposit(cls="welcome"), reject("deposit-fields"))
     m("deposit-welcome-valid", "Hub-forwarded welcome with hub, grant and origin.", ["M§5.2", "M§14.2"],
@@ -2106,6 +2110,83 @@ def mls_layer_vectors():
     sv("open-too-short", "Sealed data shorter than nonce plus tag.", ["M§8.4"],
        {"check": "open", "use": "archive", "key_hex": key.hex(), "group_hex": group.hex(), "seq": 1, "sealed_hex": bytes(27).hex()},
        reject("sealed-too-short"))
+
+    # --- a hub-forwarded welcome's origin (M§14.2; 2.0, spec-gap 208): the adder device's signed welcome-origin
+    from .common import signed
+    WELCOME = b"\x00\x01mls-welcome"
+    W64 = b64url_encode(WELCOME)
+    WSHA = hashlib.sha256(WELCOME).hexdigest()
+    AL = F.did("alice")
+
+    def worigin(label="wo", frm=APH, obo=AL, at=NOW - 2, **over):
+        p = msg("welcome-origin", label, frm, HUB_A, at=at, on_behalf_of=obo, group=GROUP, welcome_sha256=WSHA)
+        p.update(over)
+        return {k: v for k, v in p.items() if v is not None}
+
+    # the mailbox holds alice-phone's delegation for messaging beside the standard one, which is for calls only
+    octx = default_context(delegations=F.standard_delegations() + [F.make_delegation(F.KEYS["alice"], AL, APH, capabilities=msg_caps)])
+
+    def wo(vid, desc, origin, expect, group=GROUP, mls=W64, ctx=octx):
+        out.append(mv(f"welcome-origin-{vid}", desc, ["M§14.2", "M§5.2"],
+                      {"check": "welcome-origin", "origin": origin, "group": group, "mls": mls}, expect, ctx=ctx))
+
+    good_o = compact(signed(worigin(), "alice-phone"))
+    proven = accept(identity=AL, device=APH, issued_at=NOW - 2)
+    wo("valid", "The adder device's welcome-origin for this group and this Welcome proves the adder: the identity it acts for.",
+       good_o, proven)
+    carol_deleg = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=msg_caps,
+                                    header_extra={"dsip_keys": F.key_records("carol")})
+    wo("presents-its-credentials",
+       "A mailbox that holds nothing of the adder verifies the origin from what its header presents: the device's key record and its delegation, which carries the identity's.",
+       compact(signed(worigin("wo-c", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [carol_deleg]})),
+       accept(identity=F.did("carol"), device=CPH, issued_at=NOW - 2), ctx={"now": NOW})
+    wo("identity-signs-for-itself", "An identity that signs with its own key is its own adder: from and on_behalf_of are the same DID.",
+       compact(signed(worigin("wo-self", frm=AL, obo=AL), "alice")), accept(identity=AL, device=AL, issued_at=NOW - 2))
+    wo("after-an-outage", "An origin is a credential: its own replay window and expires_at do not apply (the mailbox bounds its age against the hub deposit).",
+       compact(signed(worigin("wo-old", at=NOW - 3600), "alice-phone")), accept(identity=AL, device=APH, issued_at=NOW - 3600))
+    head, pay, sig = good_o.split(".")
+    wo("signature-invalid", "An origin whose signature does not verify proves nothing.",
+       f"{head}.{pay}.{sig[:-8]}AAAAAAAA", reject("origin-invalid"))
+    wo("not-compact", "An origin that is not a three-part compact envelope.", f"{head}.{pay}", reject("origin-invalid"))
+    wo("handshake-deposit-refused", "1.0's origin, the adder's whole handshake deposit, is not a welcome-origin.",
+       compact(signed(msg("deposit", "wo-dep", APH, HUB_A, at=NOW - 2, **{"class": "handshake"}, group=GROUP, mls=MLS, welcome=W64), "alice-phone")),
+       reject("origin-invalid"))
+    wo("missing-welcome-sha256", "A welcome-origin names its Welcome.",
+       compact(signed(worigin("wo-nosha", welcome_sha256=None), "alice-phone")), reject("origin-invalid"))
+    wo("uppercase-sha256", "welcome_sha256 is lowercase hex.",
+       compact(signed(worigin("wo-upper", welcome_sha256=WSHA.upper()), "alice-phone")), reject("origin-invalid"))
+    wo("device-not-delegated", "The signing device holds no delegation from the identity it names: nothing binds it to the adder.",
+       compact(signed(worigin("wo-mal", frm=MPH, obo=AL), "mallory")), reject("origin-invalid"))
+    old_deleg = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=msg_caps, issued_at=NOW - 86400 * 10,
+                                  expires_at=NOW - 1, header_extra={"dsip_keys": F.key_records("carol")})
+    wo("delegation-expired", "The delegation is judged at the time of the check: one that has expired binds nothing.",
+       compact(signed(worigin("wo-exp", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [old_deleg]})),
+       reject("origin-invalid"), ctx={"now": NOW})
+    calls_only = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, header_extra={"dsip_keys": F.key_records("carol")})
+    wo("held-delegation-for-calls-only", "The standard context holds alice-phone's delegation for calls and none for messaging.",
+       good_o, reject("origin-invalid"), ctx=ctx)
+    wo("delegation-for-calls-only", "The adder is an MLS member: a delegation without dsip.messaging does not bind its device (M§6.2).",
+       compact(signed(worigin("wo-calls", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [calls_only]})),
+       reject("origin-invalid"), ctx={"now": NOW})
+    msg_only = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=("dsip.messaging",),
+                                 header_extra={"dsip_keys": F.key_records("carol")})
+    wo("delegation-for-messaging-only", "A device delegated for messaging and not for calls is bound: dsip.signaling is not what an origin needs.",
+       compact(signed(worigin("wo-msg", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [msg_only]})),
+       accept(identity=F.did("carol"), device=CPH, issued_at=NOW - 2), ctx={"now": NOW})
+    wo("delegation-revoked", "A revocation the mailbox holds applies as at stage 7: the origin of a revoked device proves nothing, though it was signed before.",
+       good_o, reject("origin-invalid"), ctx={**octx, "revocations": [rev()]})
+    wo("not-a-string", "An origin is the compact text, not an envelope object.", signed(worigin(), "alice-phone"), reject("origin-invalid"))
+    wo("welcome-not-base64url", "An mls value that decodes to no bytes is no Welcome an origin could name.", good_o, reject("origin-welcome"), mls="!!!!")
+    wo("other-group", "An origin for another group cannot vouch for this welcome.", good_o, reject("origin-group"), group=GROUP2)
+    wo("other-welcome", "An origin that names another Welcome: the hub cannot attach an adder's proof to bytes the adder did not make.",
+       good_o, reject("origin-welcome"), mls=b64url_encode(b"\x00\x01another-welcome"))
+    wo("other-group-and-welcome", "The group is checked before the Welcome.", good_o, reject("origin-group"), group=GROUP2,
+       mls=b64url_encode(b"\x00\x01another-welcome"))
+    out.append(mv("welcome-origin-message-valid", "A welcome-origin is a profile message with a schema of its own.", ["M§14.2", "M§5.1"],
+                  {"check": "message", "payload": worigin()}, accept()))
+    out.append(mv("welcome-origin-message-missing-on-behalf-of", "It names the identity its device acts for.", ["M§14.2", "M§5.1"],
+                  {"check": "message", "payload": worigin(on_behalf_of=None)}, reject("schema-invalid")))
+
     return out
 
 

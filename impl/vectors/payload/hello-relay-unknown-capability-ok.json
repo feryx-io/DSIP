@@ -22,7 +22,7 @@
       "from": "did:web:relay.example.com",
       "in_reply_to": "01K742SG00KJJXKH2T8EM4GAEX",
       "capabilities": {
-        "max_envelope_bytes": 262144,
+        "max_envelope_bytes": 524288,
         "store_and_forward": true,
         "rate_limit": {
           "envelopes_per_minute": 120,

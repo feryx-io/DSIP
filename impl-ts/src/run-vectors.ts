@@ -198,6 +198,8 @@ function messaging(v: Vector): Json | undefined {
       return mcrypto.checkConversationBytes(hex(i["data_hex"]));
     case "mls-credential":
       return mcrypto.checkCredential(i["credential"] as never, hex(i["signature_key_hex"]), i["extensions"] as never, v.context as unknown as ReceiverContext);
+    case "welcome-origin":
+      return mcrypto.checkWelcomeOrigin(i["origin"], i["group"], i["mls"], v.context as unknown as ReceiverContext);
     case "seal":
       return { sealed_hex: mcrypto.seal(i as never, hex(i["key_hex"]), hex(i["nonce_hex"]), hex(i["plaintext_hex"])).toString("hex") };
     case "open":

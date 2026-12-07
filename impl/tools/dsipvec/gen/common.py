@@ -55,7 +55,7 @@ def hello_client(label="hello", frm=None, on_behalf_of=None, at=NOW, **kw) -> di
 
 
 def hello_relay(in_reply_to: str, label="relay-hello", at=NOW + 1, **caps) -> dict:
-    capabilities = {"max_envelope_bytes": 262144, "store_and_forward": True,
+    capabilities = {"max_envelope_bytes": 524288, "store_and_forward": True,
                     "rate_limit": {"envelopes_per_minute": 120, "invites_per_minute": 10}}
     capabilities.update(caps)
     return base("hello", label, F.RELAY_WEB, at, version=F.VERSION_TRANSPORT,

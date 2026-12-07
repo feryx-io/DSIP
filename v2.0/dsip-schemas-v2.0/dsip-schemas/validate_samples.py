@@ -118,7 +118,7 @@ cases.append(("hello", {
 cases.append(("hello", {
     "dsip": {**DSIP, "profiles": []}, "type": "hello", "id": U["rhel"],
     "from": "did:web:relay.example.com", "in_reply_to": U["hel"],
-    "capabilities": {"max_envelope_bytes": 262144, "store_and_forward": True,
+    "capabilities": {"max_envelope_bytes": 524288, "store_and_forward": True,
                      "rate_limit": {"envelopes_per_minute": 120, "invites_per_minute": 10},
                      "push_wake": ["apns", "fcm"]},
     "issued_at": NOW + 1, "expires_at": NOW + 31,
@@ -135,7 +135,7 @@ cases.append(("hello", {
     "from": "did:web:relay.example.com", "in_reply_to": U["hel"],
     "capabilities": {"max_envelope_bytes": 65536},
     "issued_at": NOW + 1, "expires_at": NOW + 31,
-}, False, "capabilities with 1.0's max_envelope_bytes (the ws/2.0 constant is 262144)"))
+}, False, "capabilities with 1.0's max_envelope_bytes (the ws/2.0 constant is 524288)"))
 
 cases.append(("bye", {
     "dsip": DSIP, "type": "bye", "id": U["upd"], "session": U["inv"],

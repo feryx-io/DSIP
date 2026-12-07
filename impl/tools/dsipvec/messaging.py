@@ -41,7 +41,7 @@ ORIGIN_SKEW_S = 300            # M§14.2 (spec-gap 118): origin issued_at no lat
 HANDOVER_WAIT_S = 300          # M§7.4 (spec-gap 71): how long a mailbox holds a new hub off for the old hub's last items
 
 MESSAGE_SCHEMAS = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put",
-                   "mailbox-config"]
+                   "mailbox-config", "welcome-origin"]
 OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "call-event", "archive-record", "recording-acceptance",
                   "call-record", "profile-card"]
 MESSAGING_PROFILE = "messaging/2.0"
@@ -74,7 +74,7 @@ DEPOSIT_REQUIRED = {
     "grant": {"envelope"},
 }
 DEPOSIT_ALLOWED = {
-    "handshake": {"mls", "seq", "welcome", "group_info", "ratchet_tree_blob", "grants"},
+    "handshake": {"mls", "seq", "welcome", "group_info", "ratchet_tree_blob", "grants", "origin"},
     "application": {"mls", "seq", "blobs"},
     # `seq`: the adding commit's, so the new member knows where it starts counting the group (spec-gap 83)
     "welcome": {"mls", "hub", "grants", "origin", "successor_of", "ratchet_tree_blob", "seq"},
@@ -2005,6 +2005,42 @@ def check_mls_credential(inp: dict, ctx: dict) -> dict:
     return accept(identity=names[0], device=device)
 
 
+def check_welcome_origin(inp: dict, ctx: dict) -> dict:
+    """M§14.2 (2.0, spec-gap 208): a hub-forwarded welcome's `origin`, verified as a credential. Stages 2–7 of the
+    envelope pipeline with a hello's binding (kid → from → on_behalf_of), no replay window and no expiry; then the
+    payload is a `welcome-origin`, for this group, for this Welcome."""
+    import hashlib
+    from dataclasses import replace
+    from . import envelope as E
+    from .crypto import b64url_decode
+    o = inp.get("origin")
+    parts = o.split(".") if isinstance(o, str) else []
+    if len(parts) != 3:
+        return reject("origin-invalid")
+    c = E.Context.from_vector(ctx)
+    v, ver = E.verify_raw({"protected": parts[0], "payload": parts[1], "signature": parts[2]}, c)
+    if not v.ok:
+        return reject("origin-invalid")
+    p = ver.payload
+    if p["type"] != "welcome-origin" or not schema_ok("welcome-origin", p):
+        return reject("origin-invalid")
+    c = replace(c, key_records=list(c.key_records) + list(ver.header.get("dsip_keys") or []))
+    presented = list(c.delegations) + [d for d in (ver.header.get("delegations") or []) if isinstance(d, dict)]
+    # the adder is an MLS member: its delegation is one for messaging (M§6.2), not for calls
+    if not E.check_binding(p["from"], ver.signer_did, presented, c, capability=MESSAGING_CAPABILITY).ok:
+        return reject("origin-invalid")
+    if not E.check_binding(p["on_behalf_of"], p["from"], presented, c, capability=MESSAGING_CAPABILITY).ok:
+        return reject("origin-invalid")
+    if p["group"] != inp.get("group"):
+        return reject("origin-group")
+    mls = inp.get("mls")
+    if not isinstance(mls, str) or not re.fullmatch(r"[A-Za-z0-9_-]*", mls) or len(mls) % 4 == 1:
+        return reject("origin-welcome")  # no bytes, so no Welcome it could name
+    if hashlib.sha256(b64url_decode(mls)).hexdigest() != p["welcome_sha256"]:
+        return reject("origin-welcome")
+    return accept(identity=p["on_behalf_of"], device=p["from"], issued_at=p["issued_at"])
+
+
 def check_conversation_bytes(data: bytes) -> dict:
     """M§6.3: dsip_conversation extension data is UTF-8 JSON under §10.3, then the schema."""
     try:
@@ -2395,6 +2431,8 @@ def run(v: dict) -> dict:
         return decode_extension(bytes.fromhex(inp["hex"]))
     if check == "mls-credential":
         return check_mls_credential(inp, v["context"])
+    if check == "welcome-origin":
+        return check_welcome_origin(inp, v["context"])
     if check == "mls-conversation-bytes":
         return check_conversation_bytes(bytes.fromhex(inp["data_hex"]))
     if check == "seal":

@@ -2,7 +2,7 @@
   "vector": "payload/hello-relay-wrong-max-envelope",
   "format": 1,
   "kind": "payload",
-  "description": "max_envelope_bytes must equal the 262144 binding constant of ws/2.0: 1.0's 65536 is refused.",
+  "description": "max_envelope_bytes must equal the 524288 binding constant of ws/2.0: 1.0's 65536 is refused.",
   "spec_ref": [
     "§13.2"
   ],

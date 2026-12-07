@@ -12,7 +12,7 @@ what 2.0 changes, with spec-gaps 197–207. `../v1.0/` stays as it is: 1.0 is fi
 | Sealing (§10.4) | HPKE X25519 / HKDF-SHA256 / AES-128-GCM | HPKE X-Wing / HKDF-SHA256 / AES-256-GCM (`hpke-base-xwing-sha256-aes256gcm`) |
 | Self-certifying DID (§7.2) | `did:key` (Ed25519, X25519 derived from it) | `did:dsip`: SHA-256 of a key record holding a signing key, an independent X-Wing key and a commitment to a successor (unused in 2.0), presented in `dsip_keys` |
 | MLS (M§6.1) | `0x0001` (X25519, Ed25519) | X-Wing + ML-DSA-44 (`0x0020`, draft-ietf-mls-pq-ciphersuites-08), leaf key named by the delegation's `mls_key` |
-| Signaling binding (§13.2) | `ws/1.0`, 65,536-byte envelopes | `ws/2.0`, 262,144-byte envelopes; `MAX_MLS_BYTES` 131,072 (was 24,576) |
+| Signaling binding (§13.2) | `ws/1.0`, 65,536-byte envelopes | `ws/2.0`, 524,288-byte envelopes; `MAX_MLS_BYTES` 131,072 (was 24,576) |
 | Introduction cap (§19.4) | 4,096 / 16,384 bytes | 32,768 / 45,056 bytes |
 | Hints (DHT Hints §2, §3, §9) | overlay `/dsip/hints/0.6` + Pkarr; a hint carries its delegations | overlay `/dsip/hints/2.0`; a hint names a credential bundle published once; Pkarr withdrawn |
 | `dsip.core` (§11.4) | `1.0` | `2.0`, and nothing else is accepted |
@@ -36,14 +36,14 @@ what 2.0 changes, with spec-gaps 197–207. `../v1.0/` stays as it is: 1.0 is fi
 | `dsip-device-events-profile-v2.0.md` | Device Events Profile 1.0 | normative, unchanged |
 
 **Schemas: done.** The three generators in `v2.0/` are at 2.0 and their schemas are regenerated: `$id`
-`…/schema/2.0/…` and `…/schema/messaging/2.0/…`; `max_envelope_bytes` 262144; the hint's `credentials` in place of
+`…/schema/2.0/…` and `…/schema/messaging/2.0/…`; `max_envelope_bytes` 524288; the hint's `credentials` in place of
 `key_agreement`, and `credential-bundle`; `KeyAgreementDelegation.key` and `next_public_key_multibase` as base64url;
 the new `device-delegation` (with `mls_key`) and `protected-header` (with `dsip_keys`); `hint-schedule` `credentials`,
 an X-Wing `seal_key` and a `did:dsip` wake key; `key-packages` `remaining`. `dsip.core` `2.0` is a semantic check,
 not a schema one (§11.4). Nothing reads the two new schemas yet: where they sit in the verdict pipeline is settled
 with the vectors.
 
-**Vectors and `impl-ts`: done** (2,700 vectors; spec-gaps 206, 207). `impl/tools` signs and verifies 2.0,
+**Vectors and `impl-ts`: done** (2,724 vectors; spec-gaps 206, 207, 208). `impl/tools` signs and verifies 2.0,
 `impl/vectors` is regenerated, and `impl-ts` agrees with the Python harness on every vector
 (`parity_ts.py --require-all`). What the suite had to decide is spec-gap 207.
 
@@ -53,5 +53,5 @@ with the vectors.
    `kid-unresolvable`, `sealed-alg-unsupported` and the `pkarr` kind change meaning or go
    (`impl/vectors/README.md`).
 2. (done) `impl-ts`.
-3. dsip-rs: all three agree on the 2,700 vectors at the pinned commit (branch `pq-crypto-2.0` of dsip-rs). Its own
+3. dsip-rs: all three agree on the 2,724 vectors at the pinned commit (branch `pq-crypto-2.0` of dsip-rs). Its own
    test suites, lints and the browser client are not moved yet; `poc-v2.0` is tagged when they are.

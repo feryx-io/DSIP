@@ -21,7 +21,7 @@
       "id": "01K742SGZ8PXCM5NP8G0AGW3TF",
       "from": "did:web:relay.example.com",
       "capabilities": {
-        "max_envelope_bytes": 262144,
+        "max_envelope_bytes": 524288,
         "store_and_forward": true,
         "rate_limit": {
           "envelopes_per_minute": 120,

@@ -21,7 +21,7 @@ ULID_TOLERANCE_S = 300         # §20.6, Impl: tolerance = replay window (spec-g
 INTRODUCTION_MAX_VALIDITY_S = 604800  # §19.4; Impl: enforced at stage 9 (spec-gap 31)
 HINT_MAX_VALIDITY_S = 3600  # §12.9, DHT profile §2 (v0.8, spec-gap 96)
 PRESENCE_MAX_VALIDITY_S = 3600  # §12.9, Presence Profile P§3 (v0.17, spec-gap 134)
-WS_MAX_ENVELOPE_BYTES = 262144  # §13.2, ws/2.0 (spec-gap 200)
+WS_MAX_ENVELOPE_BYTES = 524288  # §13.2, ws/2.0 (spec-gap 200)
 ALG = pq.ALG  # §10.2, the one algorithm
 MAX_DSIP_KEYS = 4  # §7.2
 SIGNALING_CAPABILITY = "dsip.signaling"
@@ -288,7 +288,8 @@ def revokes(rev: dict, subject: str, device: str, delegation_issued_at: int, ctx
             and delegation_issued_at <= p["revoked_at"])
 
 
-def check_binding(subject: str, device: str, presented: list, ctx: Context) -> Verdict:
+def check_binding(subject: str, device: str, presented: list, ctx: Context,
+                  capability: str = SIGNALING_CAPABILITY) -> Verdict:
     """Is `device` authorized to act for `subject`? Direct when equal; else via a presented delegation."""
     if subject == device:
         return Verdict.accept()
@@ -299,7 +300,7 @@ def check_binding(subject: str, device: str, presented: list, ctx: Context) -> V
     # that got furthest through §7.4's checks, so neither the order of a store nor a forged candidate decides it
     furthest = None
     for d in candidates:
-        v = verify_delegation(d, subject, device, ctx)
+        v = verify_delegation(d, subject, device, ctx, capability=capability)
         if v.ok:
             return v
         if furthest is None or DELEGATION_FAILURE_ORDER.index(v.code) > DELEGATION_FAILURE_ORDER.index(furthest.code):
