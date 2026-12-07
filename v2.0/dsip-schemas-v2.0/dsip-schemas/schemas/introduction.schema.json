@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dsip.org/schema/2.0/introduction.schema.json",
   "title": "DSIP introduction payload",
-  "description": "First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 24,576 bytes, 36,864 with a profile card (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
+  "description": "First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 32,768 bytes, 45,056 with a profile card (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
   "type": "object",
   "properties": {
     "dsip": {

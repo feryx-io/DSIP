@@ -2,7 +2,7 @@
   "vector": "semantic/introduction-size-from-context",
   "format": 1,
   "kind": "semantic",
-  "description": "Encoded size supplied by context exceeds 24,576.",
+  "description": "Encoded size supplied by context exceeds 32,768.",
   "spec_ref": [
     "§19.4"
   ],
@@ -16,7 +16,7 @@
       ],
       "extensions": []
     },
-    "encoded_size": 24577
+    "encoded_size": 32769
   },
   "input": {
     "payload": {

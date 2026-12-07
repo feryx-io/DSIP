@@ -2,7 +2,7 @@
   "vector": "messaging/profile-card-send-introduction-over-service-default",
   "format": 1,
   "kind": "messaging",
-  "description": "An introduction over 24,576 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
+  "description": "An introduction over 32,768 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
   "spec_ref": [
     "§19.4",
     "§11.4"
@@ -19,7 +19,7 @@
         "profile-card/1.0"
       ]
     },
-    "encoded_size": 30000
+    "encoded_size": 40000
   },
   "expect": {
     "card": false,

@@ -2,7 +2,7 @@
   "vector": "semantic/introduction-card-size-over-cap",
   "format": 1,
   "kind": "semantic",
-  "description": "36,865 is not.",
+  "description": "45,057 is not.",
   "spec_ref": [
     "§19.4"
   ],
@@ -16,7 +16,7 @@
       ],
       "extensions": []
     },
-    "encoded_size": 36865
+    "encoded_size": 45057
   },
   "input": {
     "payload": {

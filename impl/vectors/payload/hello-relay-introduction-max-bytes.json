@@ -29,7 +29,7 @@
           "envelopes_per_minute": 120,
           "invites_per_minute": 10
         },
-        "introduction_max_bytes": 36864
+        "introduction_max_bytes": 45056
       },
       "issued_at": 1760000001,
       "expires_at": 1760000031

@@ -328,8 +328,8 @@ schemas["hello"] = base(
                     "additionalProperties": True,
                 },
                 "push_wake": {"type": "array", "items": {"type": "string"}},
-                "introduction_max_bytes": {"type": "integer", "minimum": 24576,
-                                           "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 24,576."},
+                "introduction_max_bytes": {"type": "integer", "minimum": 32768,
+                                           "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 32,768."},
             },
             "required": ["max_envelope_bytes"],
             "additionalProperties": True,
@@ -556,7 +556,7 @@ schemas["info"] = base(
 
 schemas["introduction"] = base(
     "introduction", session_scoped=False,
-    description="First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 24,576 bytes, 36,864 with a profile card (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
+    description="First-contact request (spec 19.4): media-less, session-less, encoded envelope capped at 32,768 bytes, 45,056 with a profile card (semantic check), validity up to 7 days. purpose and identity fields are claims. Never rendered as a call.",
     extra_props={
         "identity": {"$ref": "#/$defs/identityInfo"},
         "purpose": {"type": "string", "maxLength": 280,

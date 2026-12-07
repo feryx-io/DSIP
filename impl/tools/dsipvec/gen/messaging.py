@@ -2584,14 +2584,14 @@ def first_contact_vectors():
     ps("profile-card-send-out-of-band", "The identity said so itself with the address it gave: a did:dsip has no document.", yes,
        carrier="introduction", oob=[EXT], size=3000)
     ps("profile-card-send-introduction-over-service-default",
-       "An introduction over 24,576 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
-       no("service-cap"), carrier="introduction", oob=[EXT], size=30000)
+       "An introduction over 32,768 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
+       no("service-cap"), carrier="introduction", oob=[EXT], size=40000)
     ps("profile-card-send-introduction-over-service-cap", "Nor to one that advertises less than the envelope.", no("service-cap"),
-       carrier="introduction", oob=[EXT], size=30000, cap=28000)
+       carrier="introduction", oob=[EXT], size=40000, cap=36000)
     ps("profile-card-send-introduction-at-service-cap", "An envelope of exactly the advertised size is handed over.", yes,
-       carrier="introduction", oob=[EXT], size=36864, cap=36864)
-    ps("profile-card-send-introduction-within-service-cap", "A service that advertises 36,864 takes it.", yes,
-       carrier="introduction", oob=[EXT], size=30000, cap=36864)
+       carrier="introduction", oob=[EXT], size=45056, cap=45056)
+    ps("profile-card-send-introduction-within-service-cap", "A service that advertises 45,056 takes it.", yes,
+       carrier="introduction", oob=[EXT], size=40000, cap=45056)
     ps("profile-card-send-grant-not-capped", "The introduction cap is the introduction's: a grant is bounded by the transport only.", yes,
        listed=[EXT], size=30000)
 
@@ -2614,10 +2614,10 @@ def first_contact_vectors():
       fc("introduction", "dig", recipient=BOB, envelope=env, group=GROUP), reject("schema-invalid"))
     m("deposit-introduction-without-recipient-refused", "A first-contact deposit names its recipient.",
       fc("introduction", "dir", envelope=env), reject("schema-invalid"))
-    m("deposit-introduction-over-cap-refused", "The carried introduction is still capped at 24,576 bytes (§19.4).",
-      fc("introduction", "dic", recipient=BOB, envelope="e" * 24577), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-at-cap-accepted", "Exactly 24,576 bytes is allowed.",
-      fc("introduction", "dia", recipient=BOB, envelope="e" * 24576), accept())
+    m("deposit-introduction-over-cap-refused", "The carried introduction is still capped at 32,768 bytes (§19.4).",
+      fc("introduction", "dic", recipient=BOB, envelope="e" * 32769), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-at-cap-accepted", "Exactly 32,768 bytes is allowed.",
+      fc("introduction", "dia", recipient=BOB, envelope="e" * 32768), accept())
 
     # the larger cap of profile-card/1.0 (spec-gap 186): the mailbox reads the carried payload for `sealed` and the extension
     def compact(total, ext=True, seal=True):
@@ -2630,16 +2630,16 @@ def first_contact_vectors():
         assert len(head) < total, (len(head), total)
         return head + "s" * (total - len(head))
     m("deposit-introduction-card-over-core-cap-accepted",
-      "An introduction that carries sealed and lists profile-card/1.0 may be up to 36,864 bytes.",
-      fc("introduction", "dpc", recipient=BOB, envelope=compact(30000)), accept())
-    m("deposit-introduction-card-at-cap-accepted", "Exactly 36,864 bytes is allowed.",
-      fc("introduction", "dpa", recipient=BOB, envelope=compact(36864)), accept())
-    m("deposit-introduction-card-over-cap-refused", "36,865 bytes is not.",
-      fc("introduction", "dpo", recipient=BOB, envelope=compact(36865)), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-sealed-unlisted-over-core-cap-refused", "sealed without the extension stays at 24,576.",
-      fc("introduction", "dpu", recipient=BOB, envelope=compact(24577, ext=False)), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-listed-unsealed-over-core-cap-refused", "The extension without sealed stays at 24,576.",
-      fc("introduction", "dpn", recipient=BOB, envelope=compact(24577, seal=False)), reject("introduction-too-large", "transport.envelope-too-large"))
+      "An introduction that carries sealed and lists profile-card/1.0 may be up to 45,056 bytes.",
+      fc("introduction", "dpc", recipient=BOB, envelope=compact(40000)), accept())
+    m("deposit-introduction-card-at-cap-accepted", "Exactly 45,056 bytes is allowed.",
+      fc("introduction", "dpa", recipient=BOB, envelope=compact(45056)), accept())
+    m("deposit-introduction-card-over-cap-refused", "45,057 bytes is not.",
+      fc("introduction", "dpo", recipient=BOB, envelope=compact(45057)), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-sealed-unlisted-over-core-cap-refused", "sealed without the extension stays at 32,768.",
+      fc("introduction", "dpu", recipient=BOB, envelope=compact(32769, ext=False)), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-listed-unsealed-over-core-cap-refused", "The extension without sealed stays at 32,768.",
+      fc("introduction", "dpn", recipient=BOB, envelope=compact(32769, seal=False)), reject("introduction-too-large", "transport.envelope-too-large"))
 
     # mailbox rules (spec-gap 54, §19.4 carried to mailboxes)
     T = "mailbox-trace"

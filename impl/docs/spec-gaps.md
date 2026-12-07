@@ -6095,7 +6095,14 @@ Vectors: `sealed-alg-unsupported` now names the 2.0 `alg`; `messaging/hpke-*` re
 **Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
 
 - Introductions: 4,096 / 16,384 bytes cannot hold a 4.5 KB signature, a delegation and two key records. **Raised to
-  24,576 / 36,864**, the 1.0 caps plus 20,480 bytes for keys and signatures.
+  24,576 / 36,864**, the 1.0 caps plus 20,480 bytes for keys and signatures. **Revised 2026-12-07 to 32,768 /
+  45,056** (the 1.0 caps plus 28,672): 24,576 was an estimate made before an implementation sent one. Measured in
+  dsip-rs, the plain introduction of a delegated `did:dsip` device is 25,468 bytes, and 28,632 when it also
+  presents its messaging delegation (M§6.2, whose payload carries the 1,312-byte `mls_key`). Choices: (a) raise the
+  cap; (b) have an introduction name a credential bundle by hash as a reachability hint does, which makes a
+  stranger's first contact unverifiable from the mailbox alone; (c) drop the messaging delegation from an
+  introduction, which still leaves it over. **Chosen: (a).** The card's cap rises by the same amount, so a card's
+  4,096-byte picture still fits beside the larger credentials.
 - The envelope cap and `MAX_MLS_BYTES`. First decided: keep 65,536 and 24,576 and send larger MLS values by blob
   (`mls_blob`, `welcome_blob`, `group_info_blob`), one KeyPackage a message. **Revised 2026-12-05 (user: "go with
   all recommendations"): the binding becomes `ws/2.0`, `ws/1.0` with a 262,144-byte cap, and `MAX_MLS_BYTES`
@@ -6250,7 +6257,7 @@ Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec
     `x25519-key-agreement`, `key-agreement/recipient-derived`, `presence/audience-tag-from-clamped-secret`.
 11. **Not yet moved:** `did-webvh/` documents still carry Ed25519 `Multikey` methods. The log proofs are the
     method's own (§7.2), but the documents those vectors return hold no key a 2.0 verifier reads; they test the log.
-    The introduction caps in the suite are measured with `dsip_keys` in the protected header, which the 24,576-byte
+    The introduction caps in the suite are measured with `dsip_keys` in the protected header, which the 32,768-byte
     cap was sized for.
 
 12. **Found by the `impl-ts` port (2026-12-06), each now a vector and a README sentence.** A presented delegation

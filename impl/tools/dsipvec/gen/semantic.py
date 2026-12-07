@@ -222,24 +222,24 @@ def vectors() -> list[dict]:
                   follow, reject("grant-unknown-introduction"), ctx={"known_introductions": [intro_id], "held_grants": [uid("grant-other")]}))
     intro = {"dsip": F.VERSION, "type": "introduction", "id": intro_id, "from": F.did("carol-phone"), "to": F.BOB_WEB,
              "identity": {"display_name": "Carol Nguyen", "claims": []}, "purpose": "Hello.", "issued_at": NOW, "expires_at": NOW + 604800}
-    out.append(sv("introduction-size-from-context", "Encoded size supplied by context exceeds 24,576.", ["§19.4"],
-                  intro, reject("introduction-too-large"), ctx={"encoded_size": 24577}))
-    out.append(sv("introduction-size-at-cap", "Encoded size exactly 24,576 is allowed.", ["§19.4"],
-                  intro, accept(), ctx={"encoded_size": 24576}))
-    # profile-card/1.0 (spec-gaps 186, 200): 36,864 for an introduction that carries sealed and lists the extension
+    out.append(sv("introduction-size-from-context", "Encoded size supplied by context exceeds 32,768.", ["§19.4"],
+                  intro, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-size-at-cap", "Encoded size exactly 32,768 is allowed.", ["§19.4"],
+                  intro, accept(), ctx={"encoded_size": 32768}))
+    # profile-card/1.0 (spec-gaps 186, 200): 45,056 for an introduction that carries sealed and lists the extension
     carded = {k: v for k, v in intro.items() if k != "purpose"}
     carded = {**carded, "dsip": {**F.VERSION, "extensions": ["profile-card/1.0"]},
               "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                          "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}}
-    out.append(sv("introduction-card-size-over-core-cap", "An introduction that carries sealed and lists profile-card/1.0 may exceed 24,576.",
-                  ["§19.4"], carded, accept(), ctx={"encoded_size": 24577}))
-    out.append(sv("introduction-card-size-at-cap", "Exactly 36,864 is allowed.", ["§19.4"], carded, accept(), ctx={"encoded_size": 36864}))
-    out.append(sv("introduction-card-size-over-cap", "36,865 is not.", ["§19.4"], carded, reject("introduction-too-large"),
-                  ctx={"encoded_size": 36865}))
-    out.append(sv("introduction-sealed-unlisted-size-over-core-cap", "sealed without the extension stays at 24,576.", ["§19.4"],
-                  {**carded, "dsip": F.VERSION}, reject("introduction-too-large"), ctx={"encoded_size": 24577}))
-    out.append(sv("introduction-listed-unsealed-size-over-core-cap", "The extension without sealed stays at 24,576.", ["§19.4"],
-                  {**intro, "dsip": carded["dsip"]}, reject("introduction-too-large"), ctx={"encoded_size": 24577}))
+    out.append(sv("introduction-card-size-over-core-cap", "An introduction that carries sealed and lists profile-card/1.0 may exceed 32,768.",
+                  ["§19.4"], carded, accept(), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-card-size-at-cap", "Exactly 45,056 is allowed.", ["§19.4"], carded, accept(), ctx={"encoded_size": 45056}))
+    out.append(sv("introduction-card-size-over-cap", "45,057 is not.", ["§19.4"], carded, reject("introduction-too-large"),
+                  ctx={"encoded_size": 45057}))
+    out.append(sv("introduction-sealed-unlisted-size-over-core-cap", "sealed without the extension stays at 32,768.", ["§19.4"],
+                  {**carded, "dsip": F.VERSION}, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-listed-unsealed-size-over-core-cap", "The extension without sealed stays at 32,768.", ["§19.4"],
+                  {**intro, "dsip": carded["dsip"]}, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
     from .presence_vectors import semantic_vectors
     from . import presence_sealed
     out.extend(semantic_vectors())

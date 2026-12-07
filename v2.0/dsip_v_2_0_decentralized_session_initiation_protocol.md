@@ -1806,7 +1806,7 @@ A conformant implementation MUST support:
 - The screening pattern (§14.4): screening answer, escalation update, and screening-mode indication to the caller
 - Registered reason tokens with category fallback (§15)
 - `info` receive for the implemented media transport binding, ignoring unrecognized `about` values silently; `info` send as required by that binding's candidate exchange (§12.12)
-- The `introduction`/`grant` first-contact exchange (§19.4): send and receive introductions, issue and honor grants, enforce the 24,576-byte introduction cap, and render introductions outside the call surface
+- The `introduction`/`grant` first-contact exchange (§19.4): send and receive introductions, issue and honor grants, enforce the 32,768-byte introduction cap, and render introductions outside the call surface
 - `subscribe`/`notify` per §9.3 is OPTIONAL for interactive endpoints (presence is not required for calling, §9.1) but REQUIRED for any implementation advertising presence and for Verified Broadcast subscription flows; the anti-enumeration response rule is REQUIRED wherever subscription is implemented
 - Version negotiation
 - At least one audio codec
@@ -2034,7 +2034,7 @@ An `introduction` is a constrained, media-less, session-less request for permiss
 
 Constraints that keep the request channel spam-bounded:
 
-- **Size:** the encoded introduction envelope MUST NOT exceed 24,576 bytes (a core constant, deliberately well below the transport cap). An introduction that carries a profile card (below; extension `profile-card/1.0`, spec-gap 186) MAY be up to 36,864 bytes. (2.0, spec-gap 200) 1.0's 4,096 and 16,384 bytes cannot hold a 2.0 introduction: its signature alone is 4.5 KB, a first contact presents the key records of a `did:dsip` introducer and its device (§7.2) and a delegation, and a sealed purpose carries a 1,120-byte X-Wing `enc`. The caps grow by the 20,480 bytes that keys and signatures need and leave the request itself as small as in 1.0. `purpose` is limited to 280 characters and is a claim like any display field (§18.2) — clients render it attributed and unverified.
+- **Size:** the encoded introduction envelope MUST NOT exceed 32,768 bytes (a core constant, deliberately well below the transport cap). An introduction that carries `sealed` and lists the extension `profile-card/1.0` (below; spec-gap 186), as one that carries a profile card does, MAY be up to 45,056 bytes. (2.0, spec-gap 200) 1.0's 4,096 and 16,384 bytes cannot hold a 2.0 introduction: its signature alone is 4.5 KB, a first contact presents the key records of a `did:dsip` introducer and its device (§7.2) and its delegations, each with a signature of its own, and a sealed purpose carries a 1,120-byte X-Wing `enc`. The caps grow by the 28,672 bytes that keys and signatures need and leave the request itself as small as in 1.0: the plain introduction of a delegated `did:dsip` device that also presents its messaging delegation (M§6.2) measures about 28,700 bytes, which the 24,576 first chosen did not hold (spec-gap 200). `purpose` is limited to 280 characters and is a claim like any display field (§18.2) — clients render it attributed and unverified.
 - **No media, no session:** an introduction cannot become a call. It carries no media offer and creates no session state beyond the pending request.
 - **Validity:** `expires_at − issued_at` MAY be up to 604,800 seconds (7 days), because introductions are store-and-forward friendly by design — the recipient may be offline for days.
 - **Rate limits are mandatory:** relays MUST rate-limit introductions per sender identity and per recipient inbox, with tier-aware defaults (§19.1) — e.g., self-issued identities a few per day, credential-backed identities more. Exceeded limits return `policy.rate-limited` with `retry_after`.
@@ -2105,7 +2105,7 @@ An `invite` from an identity holding no grant (and matching no other allow polic
 - `picture` (optional): an object of exactly `content_type`, which is `image/jpeg` or `image/png`, and `data`, the unpadded base64url of the image, which is at least 1 and at most **4,096 bytes** before encoding. The bound is what the introduction cap leaves: a card is encoded once in the sealed plaintext, again as ciphertext and again in the envelope, so 4,096 bytes of picture are about 9,700 bytes of envelope.
 - A receiver ignores card members it does not know.
 
-**On an introduction.** The card is the member `profile` of the `sealed` plaintext, beside `purpose`: `{"purpose": "…", "profile": {…}}`. An introduction that carries a card therefore seals its purpose (the empty string when it states none), and it lists `profile-card/1.0` in `dsip.extensions`. An introduction that carries `sealed` and lists the extension MAY be up to **36,864** encoded bytes; every other introduction stays at 24,576. A holder cannot see whether a sealed plaintext holds a card, so the larger cap is the extension's, not the card's.
+**On an introduction.** The card is the member `profile` of the `sealed` plaintext, beside `purpose`: `{"purpose": "…", "profile": {…}}`. An introduction that carries a card therefore seals its purpose (the empty string when it states none), and it lists `profile-card/1.0` in `dsip.extensions`. An introduction that carries `sealed` and lists the extension MAY be up to **45,056** encoded bytes; every other introduction stays at 32,768. A holder cannot see whether a sealed plaintext holds a card, so the larger cap is the extension's, not the card's.
 
 **On a grant.** The card is the member `profile`: `{alg, enc, ct}`, HPKE as for a sealed purpose (`alg` `hpke-base-xwing-sha256-aes256gcm`, §10.4), to the key agreement key of the grant's `to` (the grantee identity, so each of its devices opens it), `info` `dsip profile card v1`, AAD `id ‖ 0x00 ‖ from ‖ 0x00 ‖ to` of the grant. The plaintext is the JSON object `{"profile": {…}}`. A grant that carries `profile` lists `profile-card/1.0` in `dsip.extensions`.
 
@@ -2121,7 +2121,7 @@ Where the two share a direct conversation of the Messaging Profile, or can make 
 
 A `did:dsip` identity has no document, so the first and the last apply to it; its hint is how one that the sender never met says so.
 
-An introduction over 24,576 bytes is also refused by a holder that does not implement the extension. A relay, mailbox or other service that accepts such introductions says so in its `hello` `capabilities` (§13.2) with `introduction_max_bytes` (an integer of at least 24,576; absent means 24,576), and a sender MUST NOT hand an introduction to a service whose advertised value is smaller than the encoded envelope. A holder that implements the extension reads the payload of an introduction it holds or carries for `sealed` and the extension, applies the cap above and every other rule of this section unchanged: the rate limits and the bound of 16 held per inbox count a larger introduction as one.
+An introduction over 32,768 bytes is also refused by a holder that does not implement the extension. A relay, mailbox or other service that accepts such introductions says so in its `hello` `capabilities` (§13.2) with `introduction_max_bytes` (an integer of at least 32,768; absent means 32,768), and a sender MUST NOT hand an introduction to a service whose advertised value is smaller than the encoded envelope. A holder that implements the extension reads the payload of an introduction it holds or carries for `sealed` and the extension, applies the cap above and every other rule of this section unchanged: the rate limits and the bound of 16 held per inbox count a larger introduction as one.
 
 A sender that may not send its card sends the introduction or the grant without it.
 
@@ -3029,7 +3029,7 @@ machine, messages, reason registry and transport are 1.0's. It is not negotiable
   are never derived from signing keys, so 1.0's derived X25519 key and its warning go (§7.3). DID documents carry
   AKP JWKs (§7.2, spec-gap 198). `next_public_key_multibase` is base64url multibase (§7.5).
 - Sizes: the binding is `ws/2.0`, `ws/1.0` with a 262,144-byte envelope cap (§13.2); the introduction caps become
-  24,576 and 36,864 bytes (§19.4); `MAX_MLS_BYTES` becomes 131,072 (M§5.1) (spec-gap 200).
+  32,768 and 45,056 bytes (§19.4); `MAX_MLS_BYTES` becomes 131,072 (M§5.1) (spec-gap 200).
 - Discovery: Pkarr hints on the Mainline DHT are withdrawn (§8.5; DHT Hints Profile §9, spec-gap 201).
 - Version: `dsip.core` and `dsip.min_core` are `2.0`; a 2.0 receiver rejects anything else (§11.4, spec-gap 202).
 - Threat model: §20.4 and the new §20.9.

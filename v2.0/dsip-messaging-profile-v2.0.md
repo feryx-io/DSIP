@@ -1731,7 +1731,7 @@ and content into one conversation timeline by peer identity.
 
 A stranger who wants to message reuses §19.4 unchanged in structure:
 
-- The stranger sends an `introduction`. It remains ≤ 24,576 bytes (36,864 when it carries a profile card,
+- The stranger sends an `introduction`. It remains ≤ 32,768 bytes (45,056 when it carries `sealed` and lists `profile-card/1.0`, as one that carries a profile card does,
   §19.4 `profile-card/1.0`, spec-gaps 186, 200), rate-limited, never ringing, and shown on the requests surface.
 - The recipient answers with a `grant` whose `scope` includes **`dsip.message`** (new
   `dsip-grant-scope` value), or rejects, or stays silent.
@@ -1757,7 +1757,7 @@ A stranger who wants to message reuses §19.4 unchanged in structure:
 introduction to it is deposited at the recipient's mailbox as `class: introduction` with the signed
 envelope in `envelope` and the recipient in `recipient`, and the answering `grant` is deposited the
 same way at the requester's mailbox. The mailbox applies §19.4's relay rules: it verifies the envelope
-when deposited (signature, delegation, the 24,576-byte cap, or 36,864 bytes for an introduction that carries `sealed`
+when deposited (signature, delegation, the 32,768-byte cap, or 45,056 bytes for an introduction that carries `sealed`
 and lists `profile-card/1.0` when the mailbox's `hello` advertises `introduction_max_bytes`, §19.4; validity), rate-limits per sender identity
 and per recipient inbox (`policy.rate-limited` with `retry_after`), accepts an introduction for an
 identity it does not serve — or beyond its bounded inbox — exactly as it accepts a held one and then
@@ -2166,4 +2166,4 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 |---|---|---|
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
-| 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (262,144-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 24,576 / 36,864 |
+| 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (262,144-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |

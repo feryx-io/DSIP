@@ -84,8 +84,8 @@ DEPOSIT_ALLOWED = {
     "introduction": {"envelope"},
     "grant": {"envelope"},
 }
-INTRODUCTION_MAX_BYTES = 24576   # §19.4 (2.0, spec-gap 200)
-INTRODUCTION_CARD_MAX_BYTES = 36864  # §19.4, profile-card/1.0 (spec-gap 186)
+INTRODUCTION_MAX_BYTES = 32768   # §19.4 (2.0, spec-gap 200)
+INTRODUCTION_CARD_MAX_BYTES = 45056  # §19.4, profile-card/1.0 (spec-gap 186)
 PROFILE_CARD_EXT = "profile-card/1.0"
 SIZED_FIELDS = ("mls", "welcome", "group_info", "sealed", "archive")
 
@@ -150,8 +150,8 @@ def check_message(p: dict) -> dict:
 
 
 def introduction_cap(payload) -> int:
-    """§19.4 (profile-card/1.0; spec-gaps 186, 200): 36,864 for an introduction that carries `sealed` and lists the
-    extension, 24,576 for every other."""
+    """§19.4 (profile-card/1.0; spec-gaps 186, 200): 45,056 for an introduction that carries `sealed` and lists the
+    extension, 32,768 for every other."""
     d = payload.get("dsip") if isinstance(payload, dict) else None
     exts = d.get("extensions") if isinstance(d, dict) else None
     if "sealed" in payload and isinstance(exts, list) and PROFILE_CARD_EXT in exts:
@@ -161,7 +161,7 @@ def introduction_cap(payload) -> int:
 
 def introduction_cap_compact(envelope: str) -> int:
     """The cap of a carried compact envelope: its payload is read for `sealed` and the extension; one that cannot be
-    read as a JSON object stays at 24,576."""
+    read as a JSON object stays at 32,768."""
     parts = envelope.split(".")
     if len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]+", parts[1]) or len(parts[1]) % 4 == 1:
         return INTRODUCTION_MAX_BYTES

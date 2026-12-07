@@ -2,7 +2,7 @@
   "vector": "semantic/introduction-listed-unsealed-size-over-core-cap",
   "format": 1,
   "kind": "semantic",
-  "description": "The extension without sealed stays at 24,576.",
+  "description": "The extension without sealed stays at 32,768.",
   "spec_ref": [
     "§19.4"
   ],
@@ -16,7 +16,7 @@
       ],
       "extensions": []
     },
-    "encoded_size": 24577
+    "encoded_size": 32769
   },
   "input": {
     "payload": {

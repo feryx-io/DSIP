@@ -73,8 +73,8 @@
         },
         "introduction_max_bytes": {
           "type": "integer",
-          "minimum": 24576,
-          "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 24,576."
+          "minimum": 32768,
+          "description": "The largest encoded introduction this service accepts (spec 19.4, profile-card/1.0; spec-gaps 186, 200). Absent means 32,768."
         }
       },
       "required": [

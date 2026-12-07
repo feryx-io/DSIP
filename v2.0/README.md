@@ -13,7 +13,7 @@ what 2.0 changes, with spec-gaps 197–207. `../v1.0/` stays as it is: 1.0 is fi
 | Self-certifying DID (§7.2) | `did:key` (Ed25519, X25519 derived from it) | `did:dsip`: SHA-256 of a key record holding a signing key, an independent X-Wing key and a commitment to a successor (unused in 2.0), presented in `dsip_keys` |
 | MLS (M§6.1) | `0x0001` (X25519, Ed25519) | X-Wing + ML-DSA-44 (`0x0020`, draft-ietf-mls-pq-ciphersuites-08), leaf key named by the delegation's `mls_key` |
 | Signaling binding (§13.2) | `ws/1.0`, 65,536-byte envelopes | `ws/2.0`, 262,144-byte envelopes; `MAX_MLS_BYTES` 131,072 (was 24,576) |
-| Introduction cap (§19.4) | 4,096 / 16,384 bytes | 24,576 / 36,864 bytes |
+| Introduction cap (§19.4) | 4,096 / 16,384 bytes | 32,768 / 45,056 bytes |
 | Hints (DHT Hints §2, §3, §9) | overlay `/dsip/hints/0.6` + Pkarr; a hint carries its delegations | overlay `/dsip/hints/2.0`; a hint names a credential bundle published once; Pkarr withdrawn |
 | `dsip.core` (§11.4) | `1.0` | `2.0`, and nothing else is accepted |
 

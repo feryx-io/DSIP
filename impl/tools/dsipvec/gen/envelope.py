@@ -334,21 +334,21 @@ def vectors() -> list[dict]:
                           "Introduction validity one second over the 604,800 s cap is rejected: the cap bounds how long "
                           "its id stays replay-tracked (Impl: spec-gap 31).", ["§19.4", "§12.9"],
                           signed(over, "carol-phone"), reject("introduction-validity")))
-    big = {**intro, "identity": {"display_name": "Carol", "claims": [{"blob": "x" * 24000}]}}
-    out.append(env_vector("introduction-too-large", "Encoded introduction envelope exceeds the 24,576-byte core constant.", ["§19.4"],
+    big = {**intro, "identity": {"display_name": "Carol", "claims": [{"blob": "x" * 32000}]}}
+    out.append(env_vector("introduction-too-large", "Encoded introduction envelope exceeds the 32,768-byte core constant.", ["§19.4"],
                           signed(big, "carol-phone"), reject("introduction-too-large")))
-    # profile-card/1.0 (spec-gap 186): a sealed introduction listing the extension, up to 36,864 bytes
+    # profile-card/1.0 (spec-gap 186): a sealed introduction listing the extension, up to 45,056 bytes
     carded = lambda n: {**{k: v for k, v in intro.items() if k != "purpose"}, "id": uid(f"intro-card-{n}"),
                         "dsip": {**F.VERSION, "extensions": ["profile-card/1.0"]},
                         "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                                    "ct": "c" * n}}
     out.append(env_vector("introduction-card-over-core-cap-accepted",
-                          "A sealed introduction that lists profile-card/1.0 is accepted over 24,576 bytes: about 34,000 here.", ["§19.4"],
-                          signed(carded(16000), "carol-phone"), accept(type="introduction", signer=F.did("carol-phone"), identity=F.did("carol-phone"))))
-    out.append(env_vector("introduction-card-too-large", "Over 36,864 bytes it is refused, extension or not.", ["§19.4"],
-                          signed(carded(22000), "carol-phone"), reject("introduction-too-large")))
-    out.append(env_vector("introduction-sealed-unlisted-too-large", "The same sealed body without the extension is held to 24,576.", ["§19.4"],
-                          signed({**carded(16000), "id": uid("intro-card-unlisted"), "dsip": F.VERSION}, "carol-phone"),
+                          "A sealed introduction that lists profile-card/1.0 is accepted over 32,768 bytes: about 42,000 here.", ["§19.4"],
+                          signed(carded(22000), "carol-phone"), accept(type="introduction", signer=F.did("carol-phone"), identity=F.did("carol-phone"))))
+    out.append(env_vector("introduction-card-too-large", "Over 45,056 bytes it is refused, extension or not.", ["§19.4"],
+                          signed(carded(30000), "carol-phone"), reject("introduction-too-large")))
+    out.append(env_vector("introduction-sealed-unlisted-too-large", "The same sealed body without the extension is held to 32,768.", ["§19.4"],
+                          signed({**carded(22000), "id": uid("intro-card-unlisted"), "dsip": F.VERSION}, "carol-phone"),
                           reject("introduction-too-large")))
     out += delegation_edge_vectors(inv)
     from .presence_vectors import envelope_vectors

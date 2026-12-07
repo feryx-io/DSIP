@@ -204,7 +204,7 @@ export function checkSemantics(payload: JsonObject, ctx: SemanticContext): Verdi
   if (type === "introduction") {
     if ("purpose" in payload && "sealed" in payload) return reject("introduction-purpose-and-sealed"); // §19.4
     if (ctx.encoded_size !== undefined && ctx.encoded_size > introductionCap(payload)) {
-      return reject("introduction-too-large"); // §19.4: 24,576, or 36,864 with `sealed` and profile-card/1.0
+      return reject("introduction-too-large"); // §19.4: 32,768, or 45,056 with `sealed` and profile-card/1.0
     }
   }
   if (type === "grant" && ctx.known_introductions && !ctx.known_introductions.includes(payload["session"] as string)

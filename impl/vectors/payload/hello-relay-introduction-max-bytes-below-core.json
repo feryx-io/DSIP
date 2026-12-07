@@ -2,7 +2,7 @@
   "vector": "payload/hello-relay-introduction-max-bytes-below-core",
   "format": 1,
   "kind": "payload",
-  "description": "introduction_max_bytes is never below the core 24,576.",
+  "description": "introduction_max_bytes is never below the core 32,768.",
   "spec_ref": [
     "§13.2",
     "§19.4"
@@ -29,7 +29,7 @@
           "envelopes_per_minute": 120,
           "invites_per_minute": 10
         },
-        "introduction_max_bytes": 24575
+        "introduction_max_bytes": 32767
       },
       "issued_at": 1760000001,
       "expires_at": 1760000031

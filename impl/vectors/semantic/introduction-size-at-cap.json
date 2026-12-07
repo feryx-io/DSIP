@@ -2,7 +2,7 @@
   "vector": "semantic/introduction-size-at-cap",
   "format": 1,
   "kind": "semantic",
-  "description": "Encoded size exactly 24,576 is allowed.",
+  "description": "Encoded size exactly 32,768 is allowed.",
   "spec_ref": [
     "§19.4"
   ],
@@ -16,7 +16,7 @@
       ],
       "extensions": []
     },
-    "encoded_size": 24576
+    "encoded_size": 32768
   },
   "input": {
     "payload": {

@@ -13,8 +13,8 @@ from .registry import (resolve_reason, effective_answered_by, effective_progress
 from .schema import schema_errors, dispatch_type
 from .verdict import Verdict
 
-INTRODUCTION_MAX_BYTES = 24576  # §19.4 (2.0, spec-gap 200)
-INTRODUCTION_CARD_MAX_BYTES = 36864  # §19.4, profile-card/1.0 (spec-gap 186)
+INTRODUCTION_MAX_BYTES = 32768  # §19.4 (2.0, spec-gap 200)
+INTRODUCTION_CARD_MAX_BYTES = 45056  # §19.4, profile-card/1.0 (spec-gap 186)
 PROFILE_CARD_EXT = "profile-card/1.0"
 DIRECTION_ANSWERS = {         # Impl (spec-gap 9): SDP-style offer→answer direction compatibility
     "sendrecv": {"sendrecv", "sendonly", "recvonly", "inactive"},

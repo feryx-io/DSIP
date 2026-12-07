@@ -2,7 +2,7 @@
   "vector": "semantic/introduction-card-size-at-cap",
   "format": 1,
   "kind": "semantic",
-  "description": "Exactly 36,864 is allowed.",
+  "description": "Exactly 45,056 is allowed.",
   "spec_ref": [
     "§19.4"
   ],
@@ -16,7 +16,7 @@
       ],
       "extensions": []
     },
-    "encoded_size": 36864
+    "encoded_size": 45056
   },
   "input": {
     "payload": {

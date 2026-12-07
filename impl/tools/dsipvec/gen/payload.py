@@ -164,11 +164,11 @@ def vectors() -> list[dict]:
                   {**hr, "capabilities": {**hr["capabilities"], "x_future": {"a": 1}}}))
     out.append(pv("hello-relay-introduction-max-bytes", "hello", "A service that accepts larger introductions says so "
                   "(profile-card/1.0, spec-gap 186).", ["§13.2", "§19.4"],
-                  {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 36864}}))
-    out.append(pv("hello-relay-introduction-max-bytes-below-core", "hello", "introduction_max_bytes is never below the core 24,576.",
-                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 24575}}, ok=False))
+                  {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 45056}}))
+    out.append(pv("hello-relay-introduction-max-bytes-below-core", "hello", "introduction_max_bytes is never below the core 32,768.",
+                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": 32767}}, ok=False))
     out.append(pv("hello-relay-introduction-max-bytes-not-integer", "hello", "introduction_max_bytes is an integer.",
-                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": "36864"}}, ok=False))
+                  ["§13.2", "§19.4"], {**hr, "capabilities": {**hr["capabilities"], "introduction_max_bytes": "45056"}}, ok=False))
     out.append(pv("hello-capabilities-without-in-reply-to", "hello", "capabilities entails in_reply_to.", ["§13.2"],
                   {k: v for k, v in hr.items() if k != "in_reply_to"}, ok=False))
 
