@@ -4359,6 +4359,35 @@ def blob_replication_vectors():
                   refs + ["M§5.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [SHA], "manifest": [entry, other]},
                   {"blobs": [{**entry, "uri": f"{OWN}/{SHA}"}, other]}))
 
+    # spec-gap 210: the ratchet tree a welcome or group-info names is replicated and renamed as a manifest blob is
+    tree = {"uri": ORIGIN, "sha256": SHA, "size": 172985}
+    out.append(mv("blob-replicate-ratchet-tree-fetch",
+                  "A sync-mode member mailbox fetches the ratchet tree a welcome it stored names: entry is the item's ratchet_tree_blob (spec-gap 210).",
+                  refs + ["M§6.4"], {"check": "blob-replicate", **base, "entry": tree}, {"action": "fetch"}))
+    out.append(mv("items-blobs-ratchet-tree-held-rewritten",
+                  "In items, a ratchet_tree_blob the mailbox holds is named at its own blob endpoint: manifest is that one reference (spec-gap 210).",
+                  refs + ["M§5.4", "M§6.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [SHA], "manifest": [tree]},
+                  {"blobs": [{**tree, "uri": f"{OWN}/{SHA}"}]}))
+    out.append(mv("items-blobs-ratchet-tree-not-held-unchanged",
+                  "A ratchet_tree_blob the mailbox has not replicated keeps the committer's uri (spec-gap 210).",
+                  refs + ["M§5.4", "M§6.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [], "manifest": [tree]},
+                  {"blobs": [tree]}))
+
+    # spec-gap 211: how long a mailbox keeps a ratchet tree
+    def tr(vid, desc, inp, keep):
+        out.append(mv(vid, desc, refs + ["M§6.4"], {"check": "tree-retain", **inp}, {"keep": keep}))
+    T0 = 1790000000
+    tr("tree-retain-named-by-stored-item-kept", "A tree a stored item names is kept however old: a quiet group's latest group-info may be older than blob_retention_s.",
+       {"now": T0 + 9000000, "named_at": T0, "named_by_item": True}, True)
+    tr("tree-retain-within-retention-kept", "A tree no stored item names is kept until blob_retention_s after it was last named.",
+       {"now": T0 + 2591999, "named_at": T0, "named_by_item": False}, True)
+    tr("tree-retain-at-retention-may-go", "At exactly blob_retention_s since it was last named, the mailbox has kept it long enough.",
+       {"now": T0 + 2592000, "named_at": T0, "named_by_item": False}, False)
+    tr("tree-retain-operator-retention", "The operator's blob_retention_s is the bound when it sets one.",
+       {"now": T0 + 86400, "named_at": T0, "named_by_item": False, "blob_retention_s": 86400}, False)
+    tr("tree-retain-named-again-kept", "The bound runs from the last deposit or item that named the tree, not from its upload.",
+       {"now": T0 + 3000000, "named_at": T0 + 1000000, "named_by_item": False}, True)
+
     blob = {"uri": ORIGIN, "sha256": SHA, "size": 482220, "key": "k" * 43, "alg": "A256GCM", "content_type": "audio/ogg"}
 
     def bs(vid, desc, manifest, expect):

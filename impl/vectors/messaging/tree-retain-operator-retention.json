@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/tree-retain-operator-retention",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The operator's blob_retention_s is the bound when it sets one.",
+  "spec_ref": [
+    "M§8.4",
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "tree-retain",
+    "now": 1790086400,
+    "named_at": 1790000000,
+    "named_by_item": false,
+    "blob_retention_s": 86400
+  },
+  "expect": {
+    "keep": false
+  }
+}

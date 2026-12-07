@@ -769,6 +769,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `blob-fetch` | `blob {sha256, size}` (the content's), `tried [{uri, status, sha256?, size?}]` (each source's result, in the order tried), `attempt?` (default 1), `max_attempts?` (default 5) | the first `tried` with status 200 and matching `sha256` and `size` → `{action: play, source: uri}`; otherwise, if any `tried` has a status other than 200, or `tried` is empty → `{action: retry, reason: unavailable}` while `attempt < max_attempts`, else `{action: give-up, reason: unavailable}`; otherwise (every source served other bytes) → `{action: give-up, reason: mismatch}` (M§8.4 "Fetching", spec-gap 106) |
 | `items-blobs` | `blob_endpoint`, `stored`, `manifest` | `{blobs}` with held entries at the mailbox's endpoint (spec-gap 65) |
 | `blob-sources` | `blob` (content), `manifest` | `{sources: [uri]}` in fetch order (M§8.4 rules 6–7, spec-gap 65) |
+| `tree-retain` | `now`, `named_at` (when a deposit or item this mailbox handled last named the ratchet tree in `ratchet_tree_blob`), `named_by_item` (whether an item it stores names it), `blob_retention_s?` (default 2,592,000) | `{keep: true}` when `named_by_item`, or while `now - named_at < blob_retention_s`; otherwise `{keep: false}`: the mailbox may delete the tree (M§8.4, spec-gap 211) |
 | `call-event` | `alerted`, `answered_here`, `ended_by` (`local`\|`remote`), `reason` | `{send, outcome?}` (M§13.3, spec-gap 63) |
 | `peer-timeline` | `content: [{id, at}]` (seq order), `calls: [{session, at, outcome}]` (seq order) | `{timeline: [content:id\|call:session], collapsed}` (M§13.3, spec-gap 63) |
 | `external-join` | `kind`, `owner?`, `roster` (identities), `joiner {identity, device}`, `adds`, `removes` | `accept`, or `external-join-adds` / `external-join-not-member` / `external-join-removes-other` (M§6.8, spec-gap 62) |
@@ -843,7 +844,7 @@ bytes `data` encodes are counted as ⌊3n/4⌋ for its n characters: the string 
 are not looked at, and the image is not parsed. `{}` is a card.
 
 `external-join` checks run `external-join-adds` → `external-join-not-member` → `external-join-removes-other`;
-`blob-replicate` skips run `mode` → `stored` → `too-large` → `not-https`, and `attempt` defaults to 1 of `max_attempts` 5.
+`blob-replicate` skips run `mode` → `stored` → `too-large` → `not-https`, and `attempt` defaults to 1 of `max_attempts` 5. The `ratchet_tree_blob` of a `welcome` or `group-info` item is replicated and renamed by the same two checks (spec-gap 210): it is the `entry` of `blob-replicate`, and the one-entry `manifest` of `items-blobs`.
 
 **All messaging traces** keep expectations in `expect.steps[i]` = `{emit, state}`, parallel to `input.steps[i].event`;
 `state` is compared in full.

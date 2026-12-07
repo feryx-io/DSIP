@@ -109,3 +109,19 @@ export function blobSources(blob: ManifestEntry, manifest: ManifestEntry[] | nul
     .map((e) => e.uri);
   return { sources: [...copies, blob.uri] };
 }
+
+/** Spec: M§8.4 rule 8 — the RECOMMENDED `blob_retention_s`, 30 days, used when the operator sets none. */
+const DEFAULT_BLOB_RETENTION_S = 2_592_000;
+
+/**
+ * Spec: M§8.4 ("How long a ratchet tree is kept", spec-gap 211) — a tree is a blob: rule 8 holds for it,
+ * counted from the last deposit or item the mailbox handled that named it, and beyond that it is kept
+ * while a stored item names it. A tree no stored item names, and that `blob_retention_s` has run out
+ * for, may be deleted: retention has run out at exactly `blob_retention_s`.
+ */
+export function treeRetain(i: {
+  now: number; named_at: number; named_by_item: boolean; blob_retention_s?: number;
+}): JsonObject {
+  const retention = i.blob_retention_s ?? DEFAULT_BLOB_RETENTION_S;
+  return { keep: i.named_by_item || i.now - i.named_at < retention };
+}

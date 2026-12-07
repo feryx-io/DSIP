@@ -43,7 +43,7 @@ an X-Wing `seal_key` and a `did:dsip` wake key; `key-packages` `remaining`. `dsi
 not a schema one (§11.4). Nothing reads the two new schemas yet: where they sit in the verdict pipeline is settled
 with the vectors.
 
-**Vectors and `impl-ts`: done** (2,725 vectors; spec-gaps 206, 207, 208, 209). `impl/tools` signs and verifies 2.0,
+**Vectors and `impl-ts`: done** (2,733 vectors; spec-gaps 206–212). `impl/tools` signs and verifies 2.0,
 `impl/vectors` is regenerated, and `impl-ts` agrees with the Python harness on every vector
 (`parity_ts.py --require-all`). What the suite had to decide is spec-gap 207.
 
@@ -53,5 +53,5 @@ with the vectors.
    `kid-unresolvable`, `sealed-alg-unsupported` and the `pkarr` kind change meaning or go
    (`impl/vectors/README.md`).
 2. (done) `impl-ts`.
-3. dsip-rs: all three agree on the 2,725 vectors at the pinned commit (branch `pq-crypto-2.0` of dsip-rs). Its own
+3. dsip-rs: all three agree on the 2,733 vectors at the pinned commit (branch `pq-crypto-2.0` of dsip-rs). Its own
    test suites, lints and the browser client are not moved yet; `poc-v2.0` is tagged when they are.

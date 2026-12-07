@@ -36,7 +36,7 @@ python3 ../impl/tools/parity_ts.py       # Python harness vs this implementation
 
 ## Coverage
 
-**Every vector: 2725 of 2725**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
+**Every vector: 2733 of 2733**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
 
 | Kind | Vectors | Modules |
 |---|---|---|
@@ -46,7 +46,7 @@ python3 ../impl/tools/parity_ts.py       # Python harness vs this implementation
 | `presence` | 60 | `presence/presence.ts` (Presence Profile draft P§4–P§5: the subscriber's combining rule), `presence/sealed.ts` (P§12: keys, sealing and opening a record, a grant's keys, the subscriber's view); the authority's side is `broadcast-state.ts` |
 | `broadcast`, `trust`, `media-binding` | 21, 17, 47 | `broadcast.ts`, `trust.ts`, `binding.ts` |
 | `gateway` | 69 | `gateway.ts` |
-| `messaging` | 717 | `hpke.ts` (HPKE base mode, X-Wing / HKDF-SHA256 / AES-256-GCM), `profile-card.ts`, `messaging/`: `message`, `object`, `rules`, `blobs`, `crypto` (stateless; 2.0: the MLS leaf key is the delegation's `mls_key`), `pages` (signs `items` envelopes with the fixture's composite key); `device`, `sync`, `client`, `hub`, `mailbox`, `enrolment` (the trace machines) |
+| `messaging` | 725 | `hpke.ts` (HPKE base mode, X-Wing / HKDF-SHA256 / AES-256-GCM), `profile-card.ts`, `messaging/`: `message`, `object`, `rules`, `blobs`, `crypto` (stateless; 2.0: the MLS leaf key is the delegation's `mls_key`), `pages` (signs `items` envelopes with the fixture's composite key); `device`, `sync`, `client`, `hub`, `mailbox`, `enrolment` (the trace machines) |
 | `did-webvh` | 67 | `did/webvh.ts` (log verification, restricted JCS, I-JSON), `encoding.ts` |
 | `device-events` | 330 | `events/device-events.ts` (trap translation, syslog table, rule mapping; the alarm-list and escalation machine; inform deduplication; the clear hold-down), `events/syslog.ts` (RFC 5424 / RFC 3164 datagram parsing, syslog rules), `events/usm.ts` (SNMPv3 USM: key localization, BER, the RFC 3414 §3.2 receiver with HMAC-SHA-2 and AES-128-CFB, the engine cache), `events/tsm.ts` (SNMPv3 over TLS: the certificate-to-security-name table, TLS stream framing, the v0.11 DTLS record check — one record is exactly one message, else dropped — and the TSM receiver with RFC 5343 discovery), `events/syslog-sign.ts` (RFC 5848 signed syslog: the collector's held messages and waiting hashes, Certificate Block assembly and reboot sessions, Signature Block groups, v0.11 gap detection; OpenPGP MPIs, DSA verification on BigInt with FIPS 186 digest truncation, the DSA key of a `C` signer's certificate; the key blob types of a Certificate Block payload — `C`, `K`, the OpenPGP `P` key (v0.11: the KeyID and an OpenPGP certificate framed as RFC 4880 packets, its first a v4 DSA Public-Key packet, the KeyID checked against the SHA-1 V4 fingerprint), `N` (no key sent: the configured key) and `U` (refused `unsupported-key-blob`)) |
 | `alias-transparency` | 140 | `kt/alias-transparency.ts` (alias normalization, with v0.12's `tel:` aliases — a global number, separators removed, E.164 digits, the label `tel:+<digits>`; VrfInput, commitments, prefix and log trees, Configuration, tree head, search tree, ladder), `kt/vrf.ts` (ECVRF-EDWARDS25519-SHA512-TAI verify on BigInt Edwards25519 arithmetic; RFC 9381 Examples 16–18 are vectors) |

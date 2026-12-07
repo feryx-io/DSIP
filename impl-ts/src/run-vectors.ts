@@ -188,6 +188,8 @@ function messaging(v: Vector): Json | undefined {
       return itemsPages(v.context as unknown as JsonObject, i as never);
     case "items-blobs":
       return blobs.itemsBlobs(i["blob_endpoint"] as string, i["stored"] as string[], i["manifest"] as never);
+    case "tree-retain":
+      return blobs.treeRetain(i as never);
     case "blob-sources":
       return blobs.blobSources(i["blob"] as never, i["manifest"] as never);
     case "mls-extension-encode":

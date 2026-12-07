@@ -6366,7 +6366,7 @@ choice, so none has a vector; each carries an `Impl:` line in dsip-rs.
 7. **The member's mailbox does not replicate the tree.** M§5.4 has the item carry the reference unchanged, so the
    device fetches from the committer's mailbox, which then sees the device's address: at odds with M§5.2
    ("forwarding keeps device IP addresses away from foreign hubs"). The alternative is to replicate it like a
-   `blobs` manifest entry (M§8.4 rule 6) and rewrite the `uri`. **Open; replication is the better rule.**
+   `blobs` manifest entry (M§8.4 rule 6) and rewrite the `uri`. **Decided: replicated, spec-gap 210.**
 8. **Items behind a welcome that waits for its tree.** dsip-rs acknowledges them, keeps them in device state and
    processes them in order once joined. When the tree is given up (the last retry, or a mismatch) the welcome and
    what waited behind it are dropped as unprocessable (as spec-gap 138); the device is then a leaf that never
@@ -6374,10 +6374,81 @@ choice, so none has a vector; each carries an `Impl:` line in dsip-rs.
 9. **A sibling's welcome** needs no tree: a device fetches only for a welcome holding one of its KeyPackages.
 10. **How long a tree blob lives.** A large group uploads one tree per commit that adds, and one per GroupInfo
     epoch, to the committer's mailbox; they count against its quota and go only with the owner (spec-gap 130).
-    **Open:** a lifetime, or deletion by the uploader once the epoch has passed.
+    **Decided: spec-gap 211.**
 11. **The tree is not the only limit on a group's growth.** A commit carries each added KeyPackage (21,845 bytes):
     five identities added in one commit made `mls` 133,703 bytes, over `MAX_MLS_BYTES`; four with their grants made
     a 602,167-byte envelope, over the 524,288 of `ws/2.0`. So a group is made with at most about three others and
-    grows a commit at a time. **Open:** say so in M§7.2, or raise `MAX_MLS_BYTES` for a commit.
+    grows a commit at a time. **Decided: spec-gap 212.**
 
 Vector: `messaging/items-welcome-with-ratchet-tree-blob-valid`.
+
+## 210. M§8.4, M§5.4 — a ratchet tree by blob is fetched from the committer's mailbox, which then sees the joiner
+
+**Found** 2026-12-07 (spec-gap 209 point 7). **Decided (2026-12-07).**
+
+M§5.4 had a `welcome` or `group-info` item carry `ratchet_tree_blob` unchanged, so the device fetched the tree from
+the mailbox of whoever committed, and that mailbox saw the device's address. M§15.1 promises the opposite for
+content ("blob replication keeps recipient devices' IP addresses away from the sender's mailbox"), and M§5.2 for
+deposits.
+
+Choices: (a) leave it, and say in M§15.1 that a join discloses the joiner's address to the adder's mailbox; (b) the
+member's mailbox replicates the tree as it does a manifest blob (M§8.4 rule 6) and names its own copy in `items`;
+(c) the hub holds the tree and every mailbox fetches it from the hub. **Chosen: (b)**: it is the rule content blobs
+already follow, with the same conditions (a `sync`-mode owner, the blob limit, https), the same check of the body
+and the same retries, and it puts the tree beside the welcome that needs it, so a join no longer depends on the
+committer's mailbox being up later. (c) would make the hub a blob store, which it is not.
+
+As with a content blob, an item delivered before the replication is done still names the committer's `uri`, and a
+`queue`-mode owner's mailbox does not replicate at all: the device then fetches from the committer's mailbox. The
+reference is not inside MLS, so unlike a content blob there is no second source once the `uri` is rewritten; the
+mailbox rewrites it only for a tree it holds.
+
+No new check: the reference is the `entry` of `blob-replicate` and the one-entry `manifest` of `items-blobs`.
+Vectors: `messaging/blob-replicate-ratchet-tree-fetch`, `messaging/items-blobs-ratchet-tree-held-rewritten`,
+`messaging/items-blobs-ratchet-tree-not-held-unchanged`.
+
+## 211. M§8.4 — nothing ends a ratchet tree blob
+
+**Found** 2026-12-07 (spec-gap 209 point 10). **Decided (2026-12-07).**
+
+A group past the inline limit uploads a tree with every commit that adds and every GroupInfo, about 20 KB a leaf.
+Each is superseded at the next epoch, yet a mailbox kept them all, against the committer's quota, until the owner
+left (spec-gap 130).
+
+Choices: (a) an expiry the uploader states on `blob-put`; (b) a delete request by the uploader once the epoch has
+passed; (c) no new wire: rule 8 already lets a mailbox drop a blob after `blob_retention_s`, and the mailbox sees
+which blobs are trees, since `ratchet_tree_blob` is in the clear on every deposit and item it handles.
+**Chosen: (c).** (a) and (b) trust the uploader to know who still needs the tree, and it does not: a welcome may
+wait in a member's mailbox for `mls_retention_s`, and a quiet group's latest GroupInfo may be far older than that.
+The mailbox that stores those items does know.
+
+The rule: a mailbox keeps a tree while an item it stores names it, and otherwise for `blob_retention_s` from the
+last deposit or item it handled that named it; then it may delete it and stop counting it against the quota.
+Content blobs are not touched: rule 8 for them is as it was.
+
+Check `tree-retain`. Vectors: `messaging/tree-retain-*` (5).
+
+## 212. M§7.2, M§7.3 — "in one commit" does not fit in one commit
+
+**Found** 2026-12-07 (spec-gap 209 point 11). **Decided (2026-12-07).**
+
+M§7.2 has a conversation created by adding the creator's other devices and the peer's devices "in one commit", and
+M§7.3 creates a group "like a direct one, with any number of identities". In 2.0 a KeyPackage is 21,845 bytes and a
+grant about 28,600 characters. Measured: a commit adding five devices has `mls` of 133,703 bytes, over
+`MAX_MLS_BYTES` (131,072); a deposit adding four identities with their grants is a 602,167-byte envelope, over the
+524,288 of `ws/2.0`. So a group could be created with about three others, and an identity with five devices could
+not be added at all.
+
+Choices: (a) raise `MAX_MLS_BYTES` for commits and the frame again; (b) the committer splits the adds over as many
+commits as it takes; (c) both. **Chosen: (b).** Any limit is met at some size, so the splitting is needed whatever
+the numbers are, and the frame was raised once already (spec-gap 208).
+
+Whole identities go into a commit while they fit. The hard case is one identity whose devices alone do not fit:
+`roster-adds-other-devices` (spec-gap 126) forbids the adder from adding the rest once that identity is a member.
+Choices: relax that rule for an adder finishing its own add; or leave the rest to the added identity. **Chosen:
+the latter.** The identity's devices already add their siblings and join by external commit (M§6.8); a device that
+did not fit is in the position of one enrolled the next day. Relaxing the rule would let any member add devices to
+another identity on the claim of an unfinished add, which nothing on the wire can check.
+
+No vector: the limits are vectored where they are enforced (`mailbox.object-too-large`, the `ws/2.0` frame), and
+how a committer divides its adds is not on the wire.

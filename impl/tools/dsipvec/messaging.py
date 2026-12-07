@@ -2327,6 +2327,7 @@ def blob_replicate(inp: dict) -> dict:
 
 
 BLOB_REPLICATION_ATTEMPTS = 5   # spec-gap 67
+BLOB_RETENTION_S = 2592000      # M§8.4 rule 8 RECOMMENDED: 30 days
 
 
 def blob_fetch(inp: dict) -> dict:
@@ -2357,6 +2358,15 @@ def items_blobs(inp: dict) -> dict:
             e["uri"] = inp["blob_endpoint"].rstrip("/") + "/" + e["sha256"]
         out.append(e)
     return {"blobs": out}
+
+
+def tree_retain(inp: dict) -> dict:
+    """M§8.4 (2.0, spec-gap 211): whether a mailbox still has to keep a ratchet tree it holds. It keeps one that an
+    item it stores names (a welcome not yet gone, a group's latest group-info), and any tree until `blob_retention_s`
+    has passed since a deposit or item it handled last named it; after that it may delete it."""
+    if inp.get("named_by_item"):
+        return {"keep": True}
+    return {"keep": inp["now"] - inp["named_at"] < inp.get("blob_retention_s", BLOB_RETENTION_S)}
 
 
 def blob_sources(inp: dict) -> dict:
@@ -2465,6 +2475,8 @@ def run(v: dict) -> dict:
         return items_blobs(inp)
     if check == "blob-sources":
         return blob_sources(inp)
+    if check == "tree-retain":
+        return tree_retain(inp)
     if check == "blob-get":
         return blob_get(inp)
     if check == "voicemail-offer":

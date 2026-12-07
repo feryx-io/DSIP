@@ -550,8 +550,9 @@ The mailbox answers with one or more `items`:
   of its choosing), and MUST NOT send the same `sync` again unchanged at once. At a `limit` of 1
   the mailbox is at fault (`MAX_MLS_BYTES`): the device repeats the `sync` only after the §13.2
   reconnection backoff. The reduced `limit` holds until the device restarts (spec-gap 180).
-- A `welcome` or `group-info` item whose deposit carried `ratchet_tree_blob` (M§6.4) carries it unchanged: without
-  it the device has a Welcome or a GroupInfo it cannot use (2.0, spec-gap 209).
+- A `welcome` or `group-info` item whose deposit carried `ratchet_tree_blob` (M§6.4) carries it: without
+  it the device has a Welcome or a GroupInfo it cannot use (2.0, spec-gap 209). Its `sha256` and `size` never
+  change; its `uri` names the mailbox's own copy once the mailbox has replicated the tree (M§8.4, spec-gap 210).
 - A pushed `items` (live) has no `in_reply_to`.
 - A pushed `ephemeral` item (M§11.2, spec-gap 49) is not stored, so it has no `cursor` or `stored_at`:
   it is `{ "class": "ephemeral", "group", "source", "sealed", "expires_at" }`, where `expires_at` is
@@ -1054,6 +1055,22 @@ A direct conversation is created by the first identity to send: it fetches the p
 other devices and the peer's devices in one commit, and deposits the commit with `welcome`,
 `origin` (M§14.2), `group_info`, and `grants`.
 
+**What one commit can add** (2.0, spec-gap 212). A commit carries the KeyPackage of every device it adds, about
+22 KB each, and its deposit carries their grants and the Welcome besides: a commit's `mls` is bounded by
+`MAX_MLS_BYTES` and its deposit by the frame its binding allows (§13.2). "One commit" above therefore means as many
+as it takes. A committer adds what fits and commits again for the rest:
+
+- It adds identities whole, in the order it was given them, each commit taking as many as fit; the first commit
+  creates the conversation and the later ones are ordinary adds (M§7.3), each with its own `welcome`, `origin` and
+  `grants`.
+- When one identity's devices do not fit a commit together, it adds the first that do, in the order of
+  `check: "add-devices"`. The others are devices the group lacks, as any device enrolled later is: a device of
+  their own identity adds them, or they join by external commit (M§6.8). A member of another identity cannot add
+  them afterwards (M§7.3, `roster-adds-other-devices`).
+- The committer's own other devices that did not fit it adds itself, in further commits.
+
+Nothing on the wire says a group is still being filled: a member sees the adds as they come.
+
 **Duplicate direct conversations** (spec-gap 42). If both identities create a direct conversation
 concurrently, two exist for one identity pair. Each client MUST converge on the one with the
 **lower `conversation` ULID**: it renders both histories as one thread, sends new content only to
@@ -1322,6 +1339,16 @@ it allows fits: 180 s at 1 Mbit/s, video and audio together, is about 22.5 MB. I
   `blob` at a different `uri` (its mailbox's copy) first, then the content's `uri`. The manifest is not
   encrypted and only reorders sources: whichever source answers, the device verifies against the content's
   `sha256` and `size` (rule 7) and moves on to the next source on a mismatch.
+- **A ratchet tree** (2.0, spec-gap 210). The `ratchet_tree_blob` of a `welcome` or `group-info` item (M§6.4) is
+  replicated as a manifest blob is: on the same conditions, with the same check of the body and the same retries.
+  In `items` its `uri` is `{blob_endpoint}/{sha256}` of the member's mailbox once that mailbox holds the tree, and
+  the committer's `uri` until then. The device fetches the `uri` its item carries, so after replication it fetches
+  its own mailbox and the committer's mailbox does not see it.
+- **How long a ratchet tree is kept** (2.0, spec-gap 211). A tree is a blob and rule 8 holds for it, counted from
+  the last deposit or item the mailbox handled that named it. Beyond that, a mailbox that holds a tree, uploaded or
+  replicated, MUST keep it while it stores an item that names it: a `welcome` until that item goes (M§4.4), a
+  `group-info` while it is the group's latest. A tree no stored item names, and that `blob_retention_s` has run out
+  for (at exactly `blob_retention_s` it has), MAY be deleted, and then no longer counts against its owner's quota (`check: "tree-retain"`).
 - **A device trying again** (spec-gap 106). If no source served the blob, the content stays shown and its media is
   fetched again later. That happens when some source had nothing to serve: the replication not yet done, or the
   origin down. Retries use the same backoff and bound as a mailbox's replication (RECOMMENDED 5 attempts), across
@@ -1881,7 +1908,8 @@ End-to-end encryption hides content, not metadata. What each party learns:
 | recipient's mailbox | hub DIDs and group ids its owner belongs to, item times and sizes, blob hashes and sizes |
 | other members | everything a member sees, including roster changes |
 
-Blob replication (M§8.4) keeps recipient devices' IP addresses away from the sender's mailbox.
+Blob replication (M§8.4) keeps recipient devices' IP addresses away from the sender's mailbox, and a joining
+device's away from the mailbox of the member that added it (the ratchet tree, M§6.4).
 Mailbox-to-hub forwarding (M§5.2) keeps sender devices' IP addresses away from foreign hubs.
 Sealed-sender carriage, which would hide the sender identity from hubs and mailboxes, is not in
 1.0. It conflicts with per-identity rate limiting (§19.4, M§14.3) and is reserved (M§19).
