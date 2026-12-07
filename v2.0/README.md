@@ -53,4 +53,5 @@ with the vectors.
    `kid-unresolvable`, `sealed-alg-unsupported` and the `pkarr` kind change meaning or go
    (`impl/vectors/README.md`).
 2. (done) `impl-ts`.
-3. dsip-rs, until all three agree; then tag `poc-v2.0`.
+3. dsip-rs: all three agree on the 2,699 vectors at the pinned commit (branch `pq-crypto-2.0` of dsip-rs). Its own
+   test suites, lints and the browser client are not moved yet; `poc-v2.0` is tagged when they are.
