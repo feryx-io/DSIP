@@ -5960,6 +5960,14 @@ sent again, so the identity's next device found no personal group to join (M§6.
 none: delivered to itself, and not cached. The proposed sentence would read "neither a document entry nor a verified
 hint that names a mailbox".
 
+*Narrowed the same day.* The same in-between hint is signed by a device on its way to another mailbox, and then
+delivering to itself is wrong: a welcome for the identity was accepted at the mailbox it had just left and never
+reached it (dsip-rs's browser test `messaging-hub-move`, Firefox, once). What a hub sends again — anything with a
+`seq`, and a welcome — loses nothing by waiting for the hint that names a mailbox; only what it sends once does. So
+on a verified hint that names no mailbox dsip-rs delivers to itself only what the hub does not send again, and leaves
+the rest to the hub's retry, which resolves anew. For the proposed sentence: "…nor a verified hint that names a
+mailbox delivers to itself; on a verified hint that names none, only what it would not send again."
+
 **(ii) Everyone else.** A hub at another mailbox, and a caller's relay or device, still find nothing. Decided
 (2026-11-30, user): **the identity's mailbox keeps the hint alive while its devices sleep**, rather than services
 remembering an expired location (contradicts Hints Profile §4 rule 4, and mis-routes an identity that moved) or a
