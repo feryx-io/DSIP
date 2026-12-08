@@ -18,7 +18,7 @@
       "object": "recording-acceptance",
       "conversation": "01K742SG00ZSRJ9GDPGPFQEDHG",
       "recorders": [
-        "did:key:z6MkBobRecorder"
+        "did:dsip:bobrecorderaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
       ],
       "accepted_at": 1760000000
     }

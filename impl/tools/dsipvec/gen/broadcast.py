@@ -8,7 +8,7 @@ from .common import NOW, signed, default_context, vector, accept, reject, uid
 
 BOB, BPH, CAROL, CPH, ALICE = F.did("bob"), F.did("bob-phone"), F.did("carol"), F.did("carol-phone"), F.did("alice")
 STREAM = BOB + ":radio:main"
-BCAST = {"core": "1.0", "min_core": "1.0", "profiles": ["verified-broadcast/1.0"], "extensions": [], "critical": []}
+BCAST = {"core": "2.0", "min_core": "2.0", "profiles": ["verified-broadcast/1.0"], "extensions": [], "critical": []}
 VARIANTS = [
     {"id": "main-opus", "media": ["audio"], "codec": "codec:audio/opus", "transport": "transport:webrtc",
      "uri": "wss://live.bob.example/dsip/webrtc/main"},

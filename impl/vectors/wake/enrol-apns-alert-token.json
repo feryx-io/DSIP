@@ -26,8 +26,8 @@
     "check": "enrol",
     "enrol": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "wake/0.1"
         ],
@@ -36,7 +36,7 @@
       },
       "type": "wake-enrol",
       "id": "01K742SG00FB6NXGV9EVQ9AGJR",
-      "from": "did:key:z6Mkko2Nuhd1jFnZHPTiB4Ud9wP2p5neKYhPE242iW3GrGXM",
+      "from": "did:dsip:6knbc4tucwbkqiwm7dbdqarr5g7z6afpluhdsi2wnjxveew3ijkq",
       "to": "did:web:push.dsip.example",
       "provider": "apns",
       "app": "org.dsip.app",
@@ -48,7 +48,7 @@
   "expect": {
     "verdict": "accept",
     "enrolment": {
-      "key": "did:key:z6Mkko2Nuhd1jFnZHPTiB4Ud9wP2p5neKYhPE242iW3GrGXM",
+      "key": "did:dsip:6knbc4tucwbkqiwm7dbdqarr5g7z6afpluhdsi2wnjxveew3ijkq",
       "provider": "apns",
       "app": "org.dsip.app",
       "token": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de",

@@ -11,10 +11,10 @@ from .. import fixtures as F
 from ..crypto import b64url_encode
 from .common import NOW, uid, vector, accept, reject
 
-VERSION = {"core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": []}
+VERSION = {"core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": []}
 ALICE, BOB, CAROL, MALLORY = "did:web:alice.example", F.BOB_WEB, "did:web:carol.example", "did:web:mallory.example"
 APH, ALA, BPH, BLA = F.did("alice-phone"), F.did("alice-laptop"), F.did("bob-phone"), F.did("bob-laptop")
-BTAB, CPH, MPH = "did:key:z6MkBobTablet", F.did("carol-phone"), F.did("mallory")
+BTAB, CPH, MPH = "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", F.did("carol-phone"), F.did("mallory")
 HUB_A, MBX_B = "did:web:mbx.alice.example", "did:web:mbx.bob.example"
 GROUP = b64url_encode(uid("group-1").encode())
 GROUP2 = b64url_encode(uid("group-2").encode())
@@ -130,6 +130,10 @@ def message_vectors():
       deposit(cls="ephemeral", ttl=10, sealed="c2VhbGVk", mls=MLS), reject("deposit-fields"))
     m("deposit-application-with-archive-refused", "An application deposit may not carry archive fields.", ["M§5.2"],
       deposit(archive="YXJjaGl2ZQ"), reject("deposit-fields"))
+    m("deposit-handshake-with-origin-valid", "A commit that adds carries the Welcome and the origin its device signed for it (spec-gap 208).",
+      ["M§5.2", "M§14.2"], deposit(cls="handshake", welcome=MLS, origin="eyJ.origin.sig"), accept())
+    m("deposit-application-with-origin-refused", "origin belongs to a handshake and to the welcome forwarded from it.", ["M§5.2"],
+      deposit(origin="eyJ.origin.sig"), reject("deposit-fields"))
     m("deposit-welcome-missing-hub", "A welcome must name the group's hub so the mailbox can register it.", ["M§5.2", "M§6.6"],
       deposit(cls="welcome"), reject("deposit-fields"))
     m("deposit-welcome-valid", "Hub-forwarded welcome with hub, grant and origin.", ["M§5.2", "M§14.2"],
@@ -157,10 +161,10 @@ def message_vectors():
     m("deposit-archive-missing-akid", "An archive item without its archive key id cannot be decrypted later.", ["M§5.2", "M§12.2"],
       msg("deposit", "arch2", BPH, MBX_B, group=GROUP, **{"class": "archive"}, archive="YXJjaGl2ZQ",
           ref_group=GROUP, ref_seq=42), reject("deposit-fields"))
-    m("deposit-mls-at-cap-accepted", "An MLS value of exactly 24,576 decoded bytes fits.", ["M§5.1"],
-      deposit(mls=b64url_encode(b"\x00" * 24576)), accept())
-    m("deposit-mls-over-cap-refused", "An MLS value one byte over 24,576 decoded bytes must go by blob.", ["M§5.1", "M§8.3"],
-      deposit(mls=b64url_encode(b"\x00" * 24577)), reject("object-too-large", "mailbox.object-too-large"))
+    m("deposit-mls-at-cap-accepted", "An MLS value of exactly 131,072 decoded bytes fits.", ["M§5.1"],
+      deposit(mls=b64url_encode(b"\x00" * 131072)), accept())
+    m("deposit-mls-over-cap-refused", "An MLS value one byte over 131,072 decoded bytes is refused.", ["M§5.1", "M§8.3"],
+      deposit(mls=b64url_encode(b"\x00" * 131073)), reject("object-too-large", "mailbox.object-too-large"))
     m("sync-valid", "Sync from a cursor with an acknowledgement and live push.", ["M§5.4"],
       msg("sync", "sync", BPH, MBX_B, since=c(3), ack_through=c(3), limit=200, live=True), accept())
     m("sync-limit-over-1000", "sync.limit is capped at 1000.", ["M§5.4"],
@@ -168,6 +172,13 @@ def message_vectors():
     m("items-valid", "Items response with one application item.", ["M§5.4"],
       msg("items", "items", MBX_B, BPH, in_reply_to=uid("sync"), next=None,
           items=[{"cursor": c(4), "stored_at": NOW, "class": "application", "source": HUB_A, "group": GROUP, "seq": 42, "mls": MLS}]),
+      accept())
+    m("items-welcome-with-ratchet-tree-blob-valid", "A welcome item hands the device the ratchet_tree_blob its deposit named (spec-gap 209).",
+      ["M§5.4", "M§6.4"],
+      msg("items", "items-tree", MBX_B, BPH, in_reply_to=uid("sync"), next=None,
+          items=[{"cursor": c(5), "stored_at": NOW, "class": "welcome", "source": HUB_A, "group": GROUP, "seq": 1, "mls": MLS,
+                  "hub": {"did": HUB_A, "uri": "wss://mbx.alice.example/dsip"},
+                  "ratchet_tree_blob": {"uri": f"https://mbx.alice.example/blobs/{SHA}", "sha256": SHA, "size": 172985}}]),
       accept())
     eph = {"class": "ephemeral", "source": HUB_A, "group": GROUP, "sealed": MLS, "expires_at": NOW + 10}
     m("items-ephemeral-push-valid", "A pushed ephemeral item: sealed activity with the originating expires_at, no cursor.",
@@ -327,7 +338,7 @@ def object_vectors():
       ctx={**OBJ_CTX, "conversation_kind": "personal"})
     o("archive-key-outside-personal-group-refused", "An archive key in a direct conversation would disclose it to the peer.",
       ["M§12.1"], ak, reject("personal-group-only"))
-    ra = {"object": "recording-acceptance", "conversation": uid("rec-conv"), "recorders": ["did:key:z6MkBobRecorder"], "accepted_at": NOW}
+    ra = {"object": "recording-acceptance", "conversation": uid("rec-conv"), "recorders": ["did:dsip:bobrecorderaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "accepted_at": NOW}
     o("recording-acceptance-in-personal-group", "A recording acceptance travels in the personal group, to the identity's "
       "other devices (Recording Profile C§5).", ["C§5", "M§8.1"], ra, accept(), ctx={**OBJ_CTX, "conversation_kind": "personal"})
     o("recording-acceptance-outside-personal-group-refused", "A recording acceptance outside the personal group is refused.",
@@ -335,8 +346,8 @@ def object_vectors():
     o("recording-acceptance-no-recorders", "An acceptance must name at least one recorder.", ["C§5"],
       {**ra, "recorders": []}, reject("schema-invalid"), ctx={**OBJ_CTX, "conversation_kind": "personal"})
     # Recording Profile C§9 (v0.13, spec-gap 121): a call record, in the direct conversation with the record-keeper
-    rc_ctx = {**OBJ_CTX, "leaf_device": "did:key:z6MkAlicePhone"}
-    rc = {"object": "call-record", "session": uid("rec-call"), "device": "did:key:z6MkAlicePhone", "direction": "outbound",
+    rc_ctx = {**OBJ_CTX, "leaf_device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+    rc = {"object": "call-record", "session": uid("rec-call"), "device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "direction": "outbound",
           "peer": CAROL, "relay": "did:web:relay.alice.example", "invited_at": NOW, "answered_at": NOW + 4,
           "ended_at": NOW + 310, "outcome": "answered", "ended_by": "remote", "reason": "user.hangup", "media": ["audio"],
           "recording": {"state": "off"}, "evidence": ["a" * 64, "0123456789abcdef" * 4]}
@@ -346,17 +357,17 @@ def object_vectors():
       "rendered (C§9).", ["C§9", "M§8.1"], rc, stored, ctx=rc_ctx)
     o("call-record-minimal", "Only session, device, direction, peer, the invite and end times, outcome and ended_by are "
       "required; a missed leg has no answered_at.", ["C§9"],
-      {"object": "call-record", "session": uid("rec-call"), "device": "did:key:z6MkAlicePhone", "direction": "inbound",
+      {"object": "call-record", "session": uid("rec-call"), "device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "direction": "inbound",
        "peer": CAROL, "invited_at": NOW, "ended_at": NOW + 30, "outcome": "missed", "ended_by": "remote"}, stored, ctx=rc_ctx)
     o("call-record-times-equal", "invited_at, answered_at and ended_at may be equal: they only never decrease.", ["C§9"],
       {**rc, "answered_at": NOW, "ended_at": NOW}, stored, ctx=rc_ctx)
     o("call-record-unknown-outcome-kept", "An outcome outside the registry is kept as given (C§7: open registry).",
       ["C§9", "C§7"], {**unanswered, "outcome": "forwarded"}, stored, ctx=rc_ctx)
     o("call-record-device-not-sender-leaf", "A record's device must be the MLS sender leaf's device: a device cannot "
-      "file another's records.", ["C§9", "M§6.2"], {**rc, "device": "did:key:z6MkAliceLaptop"}, reject("sender-mismatch"),
+      "file another's records.", ["C§9", "M§6.2"], {**rc, "device": "did:dsip:alicelaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, reject("sender-mismatch"),
       ctx=rc_ctx)
     o("call-record-sender-checked-before-conversation", "Both wrong: the sender is checked first.", ["C§9"],
-      {**rc, "device": "did:key:z6MkAliceLaptop"}, reject("sender-mismatch"), ctx={**rc_ctx, "conversation_kind": "personal"})
+      {**rc, "device": "did:dsip:alicelaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}, reject("sender-mismatch"), ctx={**rc_ctx, "conversation_kind": "personal"})
     o("call-record-in-personal-group-refused", "Call records go to the record-keeper's direct conversation, never the "
       "personal group.", ["C§9"], rc, reject("recorder-conversation-only"), ctx={**rc_ctx, "conversation_kind": "personal"})
     o("call-record-in-group-conversation-refused", "Nor a group conversation, whose other members would see them.",
@@ -505,6 +516,13 @@ def hub_vectors():
                          (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
                           hs(1, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
+    out.append(trace("hub-roster-given-unsorted",
+                     "The hub is started with a member's devices in descending order: the device lists of the state it "
+                     "reports are sorted all the same, touched by a commit or not (found by the fuzzer on 2.0's DIDs).",
+                     refs + ["M§9.1"], "hub-trace", hub_ctx(roster={ALICE: sorted([ALA, APH], reverse=True), BOB: [BPH]}), [
+                         (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
+                          hs(1, 2, {ALICE: sorted([ALA, APH]), BOB: [BPH]}, {ALICE: [1], BOB: [1]})),
+                     ]))
     out.append(trace("hub-commit-conflict",
                      "The first valid commit for an epoch wins; a second commit for the same epoch is refused.",
                      refs, "hub-trace", hub_ctx(), [
@@ -559,7 +577,7 @@ def hub_vectors():
                          (dep("add-bla", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BLA}], "removes": []}),
                           [acc(BPH, "add-bla", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"),
                            fan(BOB, 1, "welcome")],
-                          hs(2, 2, {ALICE: [ALA, APH], BOB: [BLA, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                          hs(2, 2, {ALICE: [ALA, APH], BOB: sorted([BLA, BPH])}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
                      ]))
     RC = {ALICE: [ALA, APH], BOB: [BPH], CAROL: [CPH]}
     addc = dep("add-carol", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": CAROL, "device": CPH}], "removes": []})
@@ -638,7 +656,7 @@ def hub_vectors():
                          ({"restart": {}}, [fan(ALICE, 2), fan(BOB, 1, "handshake"), fan(CAROL, 1, "welcome")],
                           hs(2, 3, RC, {ALICE: [2], BOB: [1, 2], CAROL: [2]}, welcomes={CAROL: [1]})),
                      ]))
-    RB = {ALICE: [ALA, APH], BOB: [BLA, BPH]}
+    RB = {ALICE: [ALA, APH], BOB: sorted([BLA, BPH])}
     selfadd = dep("add-bob-laptop", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BLA}], "removes": []})
     out.append(trace("hub-member-adding-its-own-device-is-not-held-behind-the-welcome",
                      "The hold behind an unacknowledged welcome is for an identity the commit brought in (no registration yet, M§6.6). "
@@ -680,7 +698,7 @@ def hub_vectors():
                          (dep("add-bla", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BLA}], "removes": []}),
                           [err(APH, "add-bla", "policy.blocked")], hs(1, 1, R)),
                      ]))
-    RB2 = {ALICE: [ALA, APH], BOB: [BLA, BPH]}
+    RB2 = {ALICE: [ALA, APH], BOB: sorted([BLA, BPH])}
     out.append(trace("hub-remove-whole-identity-allowed",
                      "Any member may remove another identity entirely; the removed identity still receives the commit.",
                      ["M§7.3", "M§6.5"], "hub-trace", hub_ctx(kind="group", roster=RB2), [
@@ -1889,7 +1907,7 @@ def compact(env: dict) -> str:
 
 
 def items_pages_vectors():
-    """M§5.4: every `items` envelope fits the `ws/1.0` cap as encoded and signed (§13.2, spec-gap 180). Each vector holds
+    """M§5.4: every `items` envelope fits the `ws/2.0` cap as encoded and signed (§13.2, spec-gap 180). Each vector holds
     items whose `mls` is `mls_bytes` long; the mailbox pages them however it likes, and what is expected is what every
     conforming paging shares: all cursors in order, every page within the cap and the limit, `next` chained."""
     out = []
@@ -1903,16 +1921,16 @@ def items_pages_vectors():
     def ok(n):
         return {"cursors": [c(i + 1) for i in range(n)], "fit": True, "within_limit": True, "next_chain": True}
 
-    M = 24576  # MAX_MLS_BYTES, M§5.1
+    M = 131072  # MAX_MLS_BYTES, M§5.1 (2.0, spec-gap 200)
     out.append(mv("items-pages-fit-the-cap",
-                  "Five items at MAX_MLS_BYTES under a limit of 200: one envelope would be about 170 KB, so the mailbox sends "
+                  "Five items at MAX_MLS_BYTES under a limit of 200: one envelope would be about 875 KB, so the mailbox sends "
                   "several, each within the cap, and the device reaches every item by following next (spec-gap 180). Paging "
                   "by count alone sends one envelope the device must refuse.",
                   refs + ["M§5.1"], {"check": "items-pages", "limit": 200, "items": items(*[M] * 5)}, ok(5), ctx=ctx))
     out.append(mv("items-pages-many-small-items",
-                  "Fifty-four items of 600 bytes each, the store that looped a phone: under the count limit, over the cap as "
+                  "Fifty-four items of 4,000 bytes each: under the count limit, over the cap as "
                   "one envelope (spec-gap 180).",
-                  refs, {"check": "items-pages", "limit": 200, "items": items(*[600] * 54)}, ok(54), ctx=ctx))
+                  refs, {"check": "items-pages", "limit": 200, "items": items(*[4000] * 54)}, ok(54), ctx=ctx))
     out.append(mv("items-pages-mixed-sizes",
                   "Small items between large ones: every page fits and none is empty, wherever the mailbox splits (spec-gap 180).",
                   refs, {"check": "items-pages", "limit": 200, "items": items(100, M, 100, M, M, 100, 100, M)}, ok(8), ctx=ctx))
@@ -1964,7 +1982,7 @@ def mls_layer_vectors():
     msg_caps = ("dsip.signaling", "dsip.messaging")
     ctx = default_context()
 
-    def cred(vid, desc, device_did, sig_pub_hex, delegation, expect, credential_type=1, identity_hex=None, extra_ext=None):
+    def cred(vid, desc, device_did, sig_pub_hex, delegation, expect, credential_type=1, identity_hex=None, extra_ext=None, ctx=ctx):
         exts = [] if delegation is None else [{"extension_type": EXT_DELEG, "data_hex": delegation}]
         exts += extra_ext or []
         inp = {"check": "mls-credential",
@@ -1972,10 +1990,12 @@ def mls_layer_vectors():
                "signature_key_hex": sig_pub_hex, "extensions": exts}
         out.append(mv(f"mls-credential-{vid}", desc, ["M§6.2", "§7.4"], inp, expect, ctx=ctx))
 
-    pub = lambda n: F.KEYS[n].public.hex()
+    pub = lambda n: F.KEYS[n].mls_public.hex()   # the leaf signature key: the device's ML-DSA-44 MLS key
     hx = lambda env: compact(env).encode().hex()
     good = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps)
-    cred("valid-did-key-subject", "Basic credential naming alice-phone, its Ed25519 key, and a dsip.messaging delegation from alice.",
+    carried = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps,
+                                header_extra={"dsip_keys": F.key_records("alice")})
+    cred("valid-did-dsip-subject", "Basic credential naming alice-phone, and a dsip.messaging delegation from alice whose `mls_key` is the leaf's ML-DSA-44 signature key.",
          APH, pub("alice-phone"), hx(good), accept(identity=F.did("alice"), device=APH))
     web = F.make_delegation(F.KEYS["bob"], F.BOB_WEB, BPH, capabilities=msg_caps, signer_kid=F.web_kid(F.BOB_WEB))
     cred("valid-did-web-subject", "A did:web identity's delegation, verified through its DID document.", BPH, pub("bob-phone"), hx(web),
@@ -1986,19 +2006,45 @@ def mls_layer_vectors():
     expired = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps, issued_at=NOW - 86400 * 10, expires_at=NOW - 1)
     cred("expired-delegation", "An expired delegation makes the leaf unauthenticated.", APH, pub("alice-phone"), hx(expired),
          reject("delegation-expired"))
+    from .. import envelope as E
+    rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),
+                               "from": F.did("alice"), "subject": F.did("alice"), "device": APH, "revoked_at": NOW - 60,
+                               "reason": "lost", "issued_at": NOW - 60, "expires_at": NOW + 240},
+                              F.KEYS["alice"], F.kid("alice"), **kw)
+    cred("delegation-revoked", "A revocation the verifier holds covers the leaf's delegation: revocation is the last of "
+         "§7.4's checks on a leaf as on an envelope.", APH, pub("alice-phone"), hx(good), reject("delegation-revoked"),
+         ctx=default_context(revocations=[rev()]))
     other = F.make_delegation(F.KEYS["alice"], F.did("alice"), ALA, capabilities=msg_caps)
     cred("delegation-for-other-device", "The delegation names alice-laptop but the credential names alice-phone.",
          APH, pub("alice-phone"), hx(other), reject("delegation-invalid"))
     forged = F.make_delegation(F.KEYS["mallory"], F.did("alice"), APH, capabilities=msg_caps, signer_kid=F.KEYS["mallory"].kid)
     cred("delegation-not-signed-by-subject", "mallory signs a delegation claiming alice as subject.", APH, pub("alice-phone"), hx(forged),
          reject("delegation-invalid"))
-    cred("signature-key-mismatch", "The leaf signature key is not the key alice-phone's DID names.", APH, pub("alice-laptop"), hx(good),
+    cred("signature-key-mismatch", "The leaf signature key is another device's MLS key, not the one the delegation names.", APH, pub("alice-laptop"), hx(good),
          reject("credential-key-mismatch"))
+    cred("signature-key-is-the-dsip-key", "The leaf signature key is not the device's DSIP signing key: no MLS suite signs "
+         "with the composite, and its ML-DSA-65 half is not used on its own.", APH, F.KEYS["alice-phone"].public[:1952].hex(), hx(good),
+         reject("credential-key-mismatch"))
+    no_key = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps, mls=None)
+    cred("delegation-without-mls-key", "A dsip.messaging delegation that names no `mls_key` is not a delegation (§7.4).",
+         APH, pub("alice-phone"), hx(no_key), reject("delegation-invalid"))
+    stray = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, mls=F.mls_key(APH))
+    cred("mls-key-without-messaging", "A delegation without dsip.messaging MUST NOT carry `mls_key`: refused as invalid, "
+         "before its missing capability is looked at.", APH, pub("alice-phone"), hx(stray), reject("delegation-invalid"))
+    short = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps, mls=b64url_encode(bytes(32)))
+    cred("mls-key-not-ml-dsa-44", "`mls_key` that is not the base64url of 1,312 bytes (here 32, an Ed25519 key's length).",
+         APH, bytes(32).hex(), hx(short), reject("delegation-invalid"))
+    cred("delegation-carries-subject-record", "The verifier holds no key record of alice; the delegation's own protected "
+         "header carries it in `dsip_keys` (M§6.2).", APH, pub("alice-phone"), hx(carried),
+         accept(identity=F.did("alice"), device=APH), ctx=default_context(key_records=[]))
+    cred("delegation-subject-record-missing", "The same delegation without the record, to that verifier: its signature "
+         "cannot be checked.", APH, pub("alice-phone"), hx(good), reject("delegation-invalid"),
+         ctx=default_context(key_records=[]))
     cred("delegation-missing", "A leaf without dsip_delegation cannot be authenticated.", APH, pub("alice-phone"), None,
          reject("delegation-missing"))
     cred("delegation-not-compact", "dsip_delegation data must be the compact envelope, not JSON.", APH, pub("alice-phone"),
          json.dumps(good).encode().hex(), reject("delegation-invalid"))
-    cred("x509-credential", "Only the basic credential type is used in 1.0.", APH, pub("alice-phone"), hx(good), reject("credential-type"),
+    cred("x509-credential", "Only the basic credential type is used in 2.0.", APH, pub("alice-phone"), hx(good), reject("credential-type"),
          credential_type=2)
     cred("identity-not-utf8", "The credential identity must be UTF-8.", APH, pub("alice-phone"), hx(good), reject("credential-identity"),
          identity_hex="ff" + APH.encode().hex())
@@ -2071,6 +2117,83 @@ def mls_layer_vectors():
     sv("open-too-short", "Sealed data shorter than nonce plus tag.", ["M§8.4"],
        {"check": "open", "use": "archive", "key_hex": key.hex(), "group_hex": group.hex(), "seq": 1, "sealed_hex": bytes(27).hex()},
        reject("sealed-too-short"))
+
+    # --- a hub-forwarded welcome's origin (M§14.2; 2.0, spec-gap 208): the adder device's signed welcome-origin
+    from .common import signed
+    WELCOME = b"\x00\x01mls-welcome"
+    W64 = b64url_encode(WELCOME)
+    WSHA = hashlib.sha256(WELCOME).hexdigest()
+    AL = F.did("alice")
+
+    def worigin(label="wo", frm=APH, obo=AL, at=NOW - 2, **over):
+        p = msg("welcome-origin", label, frm, HUB_A, at=at, on_behalf_of=obo, group=GROUP, welcome_sha256=WSHA)
+        p.update(over)
+        return {k: v for k, v in p.items() if v is not None}
+
+    # the mailbox holds alice-phone's delegation for messaging beside the standard one, which is for calls only
+    octx = default_context(delegations=F.standard_delegations() + [F.make_delegation(F.KEYS["alice"], AL, APH, capabilities=msg_caps)])
+
+    def wo(vid, desc, origin, expect, group=GROUP, mls=W64, ctx=octx):
+        out.append(mv(f"welcome-origin-{vid}", desc, ["M§14.2", "M§5.2"],
+                      {"check": "welcome-origin", "origin": origin, "group": group, "mls": mls}, expect, ctx=ctx))
+
+    good_o = compact(signed(worigin(), "alice-phone"))
+    proven = accept(identity=AL, device=APH, issued_at=NOW - 2)
+    wo("valid", "The adder device's welcome-origin for this group and this Welcome proves the adder: the identity it acts for.",
+       good_o, proven)
+    carol_deleg = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=msg_caps,
+                                    header_extra={"dsip_keys": F.key_records("carol")})
+    wo("presents-its-credentials",
+       "A mailbox that holds nothing of the adder verifies the origin from what its header presents: the device's key record and its delegation, which carries the identity's.",
+       compact(signed(worigin("wo-c", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [carol_deleg]})),
+       accept(identity=F.did("carol"), device=CPH, issued_at=NOW - 2), ctx={"now": NOW})
+    wo("identity-signs-for-itself", "An identity that signs with its own key is its own adder: from and on_behalf_of are the same DID.",
+       compact(signed(worigin("wo-self", frm=AL, obo=AL), "alice")), accept(identity=AL, device=AL, issued_at=NOW - 2))
+    wo("after-an-outage", "An origin is a credential: its own replay window and expires_at do not apply (the mailbox bounds its age against the hub deposit).",
+       compact(signed(worigin("wo-old", at=NOW - 3600), "alice-phone")), accept(identity=AL, device=APH, issued_at=NOW - 3600))
+    head, pay, sig = good_o.split(".")
+    wo("signature-invalid", "An origin whose signature does not verify proves nothing.",
+       f"{head}.{pay}.{sig[:-8]}AAAAAAAA", reject("origin-invalid"))
+    wo("not-compact", "An origin that is not a three-part compact envelope.", f"{head}.{pay}", reject("origin-invalid"))
+    wo("handshake-deposit-refused", "1.0's origin, the adder's whole handshake deposit, is not a welcome-origin.",
+       compact(signed(msg("deposit", "wo-dep", APH, HUB_A, at=NOW - 2, **{"class": "handshake"}, group=GROUP, mls=MLS, welcome=W64), "alice-phone")),
+       reject("origin-invalid"))
+    wo("missing-welcome-sha256", "A welcome-origin names its Welcome.",
+       compact(signed(worigin("wo-nosha", welcome_sha256=None), "alice-phone")), reject("origin-invalid"))
+    wo("uppercase-sha256", "welcome_sha256 is lowercase hex.",
+       compact(signed(worigin("wo-upper", welcome_sha256=WSHA.upper()), "alice-phone")), reject("origin-invalid"))
+    wo("device-not-delegated", "The signing device holds no delegation from the identity it names: nothing binds it to the adder.",
+       compact(signed(worigin("wo-mal", frm=MPH, obo=AL), "mallory")), reject("origin-invalid"))
+    old_deleg = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=msg_caps, issued_at=NOW - 86400 * 10,
+                                  expires_at=NOW - 1, header_extra={"dsip_keys": F.key_records("carol")})
+    wo("delegation-expired", "The delegation is judged at the time of the check: one that has expired binds nothing.",
+       compact(signed(worigin("wo-exp", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [old_deleg]})),
+       reject("origin-invalid"), ctx={"now": NOW})
+    calls_only = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, header_extra={"dsip_keys": F.key_records("carol")})
+    wo("held-delegation-for-calls-only", "The standard context holds alice-phone's delegation for calls and none for messaging.",
+       good_o, reject("origin-invalid"), ctx=ctx)
+    wo("delegation-for-calls-only", "The adder is an MLS member: a delegation without dsip.messaging does not bind its device (M§6.2).",
+       compact(signed(worigin("wo-calls", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [calls_only]})),
+       reject("origin-invalid"), ctx={"now": NOW})
+    msg_only = F.make_delegation(F.KEYS["carol"], F.did("carol"), CPH, capabilities=("dsip.messaging",),
+                                 header_extra={"dsip_keys": F.key_records("carol")})
+    wo("delegation-for-messaging-only", "A device delegated for messaging and not for calls is bound: dsip.signaling is not what an origin needs.",
+       compact(signed(worigin("wo-msg", frm=CPH, obo=F.did("carol")), "carol-phone", header_extra={"delegations": [msg_only]})),
+       accept(identity=F.did("carol"), device=CPH, issued_at=NOW - 2), ctx={"now": NOW})
+    wo("delegation-revoked", "A revocation the mailbox holds applies as at stage 7: the origin of a revoked device proves nothing, though it was signed before.",
+       good_o, reject("origin-invalid"), ctx={**octx, "revocations": [rev()]})
+    wo("not-a-string", "An origin is the compact text, not an envelope object.", signed(worigin(), "alice-phone"), reject("origin-invalid"))
+    wo("welcome-not-base64url", "An mls value that decodes to no bytes is no Welcome an origin could name.", good_o, reject("origin-welcome"), mls="!!!!")
+    wo("other-group", "An origin for another group cannot vouch for this welcome.", good_o, reject("origin-group"), group=GROUP2)
+    wo("other-welcome", "An origin that names another Welcome: the hub cannot attach an adder's proof to bytes the adder did not make.",
+       good_o, reject("origin-welcome"), mls=b64url_encode(b"\x00\x01another-welcome"))
+    wo("other-group-and-welcome", "The group is checked before the Welcome.", good_o, reject("origin-group"), group=GROUP2,
+       mls=b64url_encode(b"\x00\x01another-welcome"))
+    out.append(mv("welcome-origin-message-valid", "A welcome-origin is a profile message with a schema of its own.", ["M§14.2", "M§5.1"],
+                  {"check": "message", "payload": worigin()}, accept()))
+    out.append(mv("welcome-origin-message-missing-on-behalf-of", "It names the identity its device acts for.", ["M§14.2", "M§5.1"],
+                  {"check": "message", "payload": worigin(on_behalf_of=None)}, reject("schema-invalid")))
+
     return out
 
 
@@ -2079,8 +2202,8 @@ def mls_layer_vectors():
 MBX_A2 = "did:web:mbx2.bob.example"
 
 
-def entry(mailbox=MBX_B, uri=None, priority=None, profiles=("messaging/1.0",), **over):
-    e = {"uri": uri or f"wss://{mailbox.split(':')[-1]}/dsip", "bindings": ["ws/1.0"], "mailbox": mailbox}
+def entry(mailbox=MBX_B, uri=None, priority=None, profiles=("messaging/2.0",), **over):
+    e = {"uri": uri or f"wss://{mailbox.split(':')[-1]}/dsip", "bindings": ["ws/2.0"], "mailbox": mailbox}
     if priority is not None:
         e["priority"] = priority
     if profiles is not None:
@@ -2114,14 +2237,14 @@ def discovery_vectors():
         {"document_entries": [plain, secondary]},
         {"source": "did-document", "selected": MBX_A2, "order": [MBX_A2], "sync_targets": [MBX_A2],
          "discarded": ["ws://mbx2.bob.example/dsip"]})
-    no_did = {"uri": "wss://mbx3.bob.example/dsip", "bindings": ["ws/1.0"], "profiles": ["messaging/1.0"]}
+    no_did = {"uri": "wss://mbx3.bob.example/dsip", "bindings": ["ws/2.0"], "profiles": ["messaging/2.0"]}
     sel("entry-without-mailbox-did-discarded",
         "Without the mailbox DID a client cannot check whose hello it got, so the entry is unusable.",
         {"document_entries": [no_did, primary]},
         {"source": "did-document", "selected": MBX_B, "order": [MBX_B], "sync_targets": [MBX_B],
          "discarded": ["wss://mbx3.bob.example/dsip"]})
     other_profile = entry(MBX_A2, priority=0, profiles=("verified-broadcast/1.0",))
-    sel("profile-mismatch-discarded", "A service that does not advertise messaging/1.0 cannot serve the profile.",
+    sel("profile-mismatch-discarded", "A service that does not advertise messaging/2.0 cannot serve the profile.",
         {"document_entries": [other_profile, secondary]},
         {"source": "did-document", "selected": MBX_A2, "order": [MBX_A2], "sync_targets": [MBX_A2],
          "discarded": ["wss://mbx2.bob.example/dsip"]})
@@ -2321,62 +2444,61 @@ def removal_registration_vectors():
 
 # ---------------------------------------------------------------- first contact (M§6.9, M§14.1; spec-gaps 36, 54, 55)
 
-# RFC 9180 Appendix A.1.1 — DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM, base mode, sequence 0.
-RFC9180_A1 = {
-    "info": "4f6465206f6e2061204772656369616e2055726e",
-    "ikmE": "7268600d403fce431561aef583ee1613527cff655c1343f29812e66706df3234",
-    "skEm": "52c4a758a802cd8b936eceea314432798d5baf2d7e9235dc084ab1b9cfa2f736",
-    "pkEm": "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431",
-    "skRm": "4612c550263fc8ad58375df3f557aac531d26850903e55a9f23f21d8534e8ac8",
-    "pkRm": "3948cfe0ad1ddb695d780e59077195da6c56506b027329794ab02bca80815c4d",
-    "enc": "37fda3567bdbd628e88668c3c8d7e97d1d1253b6d4ea6d44c150f741f1bf4431",
-    "pt": "4265617574792069732074727574682c20747275746820626561757479",
-    "aad": "436f756e742d30",
-    "ct": "f938558b5d72f1a23810b4be2ab4f84331acc02fc97babc53a52ae82" "18a355a96d8770ac83d07bea87e13c512a",
+# The 2.0 sealing suite (§10.4): HPKE base mode, X-Wing (KEM 0x647a) / HKDF-SHA256 / AES-256-GCM, sequence 0.
+# A known answer made outside this harness: sealed by the Rust `x-wing` and `hpke-rs` (libcrux) crates in the 2.0
+# spike, and opened there by Python (`cryptography`), TypeScript (`@noble/post-quantum`) and Rust alike. The
+# recipient seed is the octets 0x40..0x5f; its encapsulation key was the same in all three.
+XWING_KAT = {
+    "seed": bytes(range(64, 96)).hex(),
+    "info": b"dsip sealed body v1".hex(),
+    "aad": b"invite\x0001J5Y0Q6K8ZJ4M2N7P9R3S5T7V\x00did:dsip:a\x00did:dsip:b".hex(),
+    "pt": b'{"x":1}'.ljust(256, b" ").hex(),
+    "pk": "8ae7b6a66a5c79052ae2a28eb315aa11b227ad381c81114cfca4ca1267021bbb3135434600125de08c54caf262086a187090690baa89ed07bdf549159747957bb2554ca15b70403153291793b24198c534044874bb10627a6c0420805403bba3d1e145135003a9d2cdfb227ac38c69f641252388a033084be6ec17421c99e9b98a045a5d01897a9ae8c2c3e799462b683e758e043a0570276797f62b36e8313c6027069a881f6109f675cc56ec0a3f9a1c573c7dba70821797a1ba420347bcac38163377c04c894a1522b29e9ee23986a360d5321e70998f121b87929b93f9a27e4f645284f584f12256d11597d8a8b328f8395d369e715783cb151fb1698cd568bbccb570dff18f94153649a54deb7a5b848bcca110c4a9439c8a64aad1f3c902e3693e7b1c68e96fe85128d784a62c60179b4a6d4ab82a49099f7ca6b3b83a7156f32a14e152c25592df10794957a2327418682765b85082f61136fcf2aa09552f9769bfdc3825ab42444255181645bbc4e597185763728094d0935e2ea2635b117978b7a55893240ba443affc64a3c448934ab07b455b28d82cdb627b23943ed34c37c56a73f7bc076349ccc2e96119a723f83089076c6c8215236ee3665b10032e140fccc588043363d374c0b8a4ab41ab6e25f7c6dfa909643a58c1a63337c06df7588f5becb3ce173a69a3aef9f896a5a070d236109cb0139fd1b79ac0ce0d714dc2e18550661c1d95921f8caf72b3785f556e80349fba1b3a37640ebac2622feb940d70a3e3d7b2d5847b0cc367a9d66da5b98325ac51dea15beb2aa4a0b2055f9416252b6d1ac6bfb80732927a670ee382c5eb31f8a7988648b9326440ae04c4e1129e14f19d1bfc9963e8b4d4f853dd426cc62a9f721056b1800694601c0853c767c3b2707829d9ec111aeba4fc90a39dd10553627b4be43af489a03b66aa68b8cd81ac2fd7f59575f7a76adcb7b00c33d91156d8ea31a7636f963513a85a0d94240e7f0b98c7498e8e565e943a255da6b22a50b0dbb73035a866294acca30a56a3338ba8158bae23b59658018ee474cb8b8675fab6e896278884cdd3b22799d8106f0c18d8024c2f3cb53d87bb3f03baa73ca7bfe9c92b55a89b52cb0d6888e9462144e74d1a72400196aeb6b149a18297a7bc1ba1226be35202b547baeefb4ddde48750782b00a2ca739bbcff5039a35ac4a9647eb7b3695e846dedc4444f878b84b30f1f872ebe275f29a757055a30ea42409cf7630060c710bb738d5888c9e325bed86ec2e12ce843231b52422e9219c0578182eb18c5621eee9a1f3f389ff537706b50628d9b7b1b67634ae66426879484217e6235608d042fba81b67d44bab77020d095c94e67260b5ba2b7871911e86b66401c5484ac94a5af7d58435dc7c82e45a16832013e86cb9526a5f67b18e2db7151d609c532a1ce5451c4816734f1283bdc57106412df716f5a84ab2be713bf99801ed665cc56c582056fda516914bcc93c2b573a59cd14303966d39d25b2af55c36f15e6061c5a9cd6f77edcc914881782aaa5c2eff46de4c25b59f1b23d3cb5185aca298800a293595d9a7ff583a9d2345552a10bfea5cafd97b0603aabfd349b655b4e7a759ba5ec2e5aa3f668c0b61ebd38ebc9b96936d6bd62d0e6f2f38e6317053a79b21af2758dee4063f5235fffd2459717c02e6b3632392aab26db88c44e70e7a72711",
+    "enc": "2a62794d03eacd41a7fe990a3cea091c0e211453d8cbf34e4a54586848df6c565461565439d4e4558f81c809c2967a676a20a81471ca3802adfbdefa21451d2ccd411fc0d8a673519b9a64ffd0d24069208b45dc0d78ca565ef5985d79a714d58fa7398ec8565346326d7b902f0000d044080c958efd2721dc59e99af6a6393574f2788dd46dcc0f2bd86a283facd26a558535f5e07b4e7bcd137dc06f8ba160e335f88da81b77e3ff137ca1cfe6d5217219a7f7b7b541639a9f10a208aa6acf835b2e53a4d7610442b9602e8fe42c51607cb27e9f18890b559eea56469bc389f1c4501bf084813cb0622fd2f3a927068c6109cfdc0215e4fe618bc77a50e2cc6338c8f3900664d5bcde52da6ca079a3ae33706bab4fbbf96a1aed6a6594ca51c2d374b5bdf8db7c84e4d43389bc351b7414dbfe3f7fab5f5b277a44a8e350a41d7e0ebd9c718b2c88a5c2e88440d9ea62aead5768132c4d35706286375ea90179574fca2b7a0cdc57571ba10d98095b08a3c71817de7adf7283decaa7bfb79bd5dfb142ebcbc1604f2e8cea6a6f91fc8f3ba26db7692ee6b28b3346db5cde0b941c9712cd89cb3e8187c0b5860e84d9e81d867555920a076ea2d27be0ad51f1cd95ba9aaf3e0fc86fdd5cc723e16952fb9396994b6b67085f495297078f52126b43061f0fb5f735444c53fdf4cede11701d858315d96decdc6773e8baec87baea9d3b11cf72269c54cbfe6e2f5d32d54d8a04480e29f2ed5a4120839dc7f2ad4fc396902fe51a2030c31c8ce30d31d38c6b3b10b076c3f5cdd6734fb359ea97982be70b53fe4838840cffbaedf5d27f6b4f77ca717b42aac8d54bea62ec0136669a0f750faaf427b5f6ac2397d77acbeed568429960999127c097fcec7bcd0d8c68e5e2c7b59010fd21521a54ccd98cb597b180299747429d59f28095be1d4e47344ed96137d19a2fe5daa37f4482827f05c81d857d20d275867ea40e24c356e0d75e65c76bed593dc1cbd40826d0a1ab3e928d9924a3d7912435d9b606ae9c6fcd50a0dc3944a95ed4e6dd1bf5edbcac238c7d04778831a3b7fa47985eb52ddfa2797d8e78eb63a79fc7e5696071358396813b96c13fc49e07f27977ad2286078fbd501c2d4b31ecb92807572fdb8745cd4dd8ca766253b638e9312d658bac91d905d288fecae2ba97578eea5e78853da487f5619bdeb57aa10ab097819695ec4c4fec3b6d80fee217c51cf97287b708d40960a9a9aa0558baa8cbefdfd9d6699ce59d27420ce0cd1987d22cf487aeb1783d538847de3ae184fabe5f84c62519906a5aa9765d9d2d62b21ec91d585225e3cfc819586a81418a7d7112f5b678d7f34b2c92323d7abd4e132877bed56c4b61b220a4f5b961878902e2d86202ee704a8269f152a4ffb8e6e775bd3cd9ca3aaf698016c2c7d7bbc35aa13b0586709066de290add68ff803eca76f9e1287fae3c73dfd1d88baee5a2174f3d976101e66f23e8c81301b236aba80888225fc4867308183878cccb058c170557e7a285ce79e872ce1a8e805c16ee18e48f8e246b2402b3a8ed3c25045201521063f92d",
+    "ct": "a0df8215342a00bdb31ffa8b5297a117db0ba011edb60a83810d6923735e6227784986b3035672971b532db686c9cedb5d303d3f91cabeda686c280d4af04857c939b3d88fcf4f3f6a3c9d0032eb979f6c18ca3e99d3aff99ac3cf27b12174a76d2c095376b5289b7fc371ccab6a797ecdcc0a783acf07a11a20af2868d5410c872646821d24f5af495667af2008eac549d6153a070b6c57b965a98d539f750d231c1a1ec89ae8773a5cfa2f7a7f106853f8860647434bcb7a906bc67f9eb9312e5136153bc93f9ccf2e8dae246b45dbbaec16a9acea51118941312bae85a2028aacec47d60a2404e58334d719e2692ddbb6f3546572bbc09d43acb6b97536860df1831a4f2ba32d5842e6ee3afa4db1",
 }
 
 
 def _hpke_self_test():
-    """The reference is checked against the RFC and against an independent HPKE before any vector is written."""
+    """The reference is checked against the known answer, and its sealing against its opening, before any vector
+    is written."""
     from .. import messaging as M
-    from cryptography.hazmat.primitives import hpke
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-    r = {k: bytes.fromhex(v) for k, v in RFC9180_A1.items()}
-    assert M.hpke_derive_sk(r["ikmE"]) == r["skEm"] and M.x25519_public(r["skEm"]) == r["pkEm"], "RFC 9180 DeriveKeyPair"
-    enc, ct = M.hpke_seal(r["pkRm"], r["info"], r["aad"], r["pt"], r["skEm"])
-    assert (enc, ct) == (r["enc"], r["ct"]), "RFC 9180 A.1.1 seal"
-    assert M.hpke_open(r["enc"], r["skRm"], r["info"], r["aad"], r["ct"]) == r["pt"], "RFC 9180 A.1.1 open"
-    suite = hpke.Suite(hpke.KEM.X25519, hpke.KDF.HKDF_SHA256, hpke.AEAD.AES_128_GCM)
-    sk = X25519PrivateKey.from_private_bytes(r["skRm"])
-    blob = suite.encrypt(b"interop", sk.public_key(), b"dsip")
-    assert M.hpke_open(blob[:32], r["skRm"], b"dsip", b"", blob[32:]) == b"interop", "cryptography interop (empty aad)"
+    r = {k: bytes.fromhex(v) for k, v in XWING_KAT.items()}
+    assert M.xwing_public(r["seed"]) == r["pk"], "X-Wing key derivation"
+    assert M.hpke_open(r["enc"], r["seed"], r["info"], r["aad"], r["ct"]) == r["pt"], "X-Wing HPKE open"
+    enc, ct = M.hpke_seal(r["pk"], r["info"], r["aad"], r["pt"], bytes(32))
+    assert len(enc) == 1120 and M.hpke_open(enc, r["seed"], r["info"], r["aad"], ct) == r["pt"], "seal then open"
 
 
 def first_contact_vectors():
     from .. import messaging as M
     _hpke_self_test()
     out = []
-    A = RFC9180_A1
-    open_inp = lambda **o: {"check": "hpke-open", "enc_hex": A["enc"], "sk_r_hex": A["skRm"], "info_hex": A["info"],
+    A = XWING_KAT
+    open_inp = lambda **o: {"check": "hpke-open", "enc_hex": A["enc"], "sk_r_hex": A["seed"], "info_hex": A["info"],
                             "aad_hex": A["aad"], "ct_hex": A["ct"], **o}
-    out.append(mv("hpke-open-rfc9180-a1", "RFC 9180 A.1.1 (base mode, sequence 0) opens to its plaintext: the HPKE suite of M§6.9.",
-                  ["M§6.9"], open_inp(), accept(plaintext_hex=A["pt"])))
-    out.append(mv("hpke-open-rfc9180-a1-wrong-aad", "The same ciphertext under another AAD does not open.", ["M§6.9"],
+    out.append(mv("hpke-open-xwing-known-answer", "A value sealed by an independent X-Wing HPKE opens to its plaintext: the "
+                  "suite of §10.4 and M§6.9. `sk_r_hex` is the recipient's 32-byte X-Wing seed.",
+                  ["M§6.9", "§10.4"], open_inp(), accept(plaintext_hex=A["pt"])))
+    out.append(mv("hpke-open-xwing-wrong-aad", "The same ciphertext under another AAD does not open.", ["M§6.9", "§10.4"],
                   open_inp(aad_hex="436f756e742d31"), reject("hpke-open-failed")))
-    out.append(mv("hpke-open-rfc9180-a1-wrong-info", "Nor under another info.", ["M§6.9"],
+    out.append(mv("hpke-open-xwing-wrong-info", "Nor under another info.", ["M§6.9", "§10.4"],
                   open_inp(info_hex="00" + A["info"]), reject("hpke-open-failed")))
-    out.append(mv("hpke-derive-key-pair-rfc9180-a1", "DeriveKeyPair from RFC 9180 A.1.1 ikmE.", ["M§6.9"],
-                  {"check": "hpke-derive-key-pair", "ikm_hex": A["ikmE"]}, {"sk_hex": A["skEm"], "pk_hex": A["pkEm"]}))
+    out.append(mv("hpke-open-xwing-short-enc", "An `enc` that is not 1,120 bytes (here 1.0's 32) does not open.", ["M§6.9", "§10.4"],
+                  open_inp(enc_hex=A["enc"][:64]), reject("hpke-open-failed")))
+    out.append(mv("hpke-open-xwing-altered-kem-ciphertext", "One bit of the ML-KEM part of `enc` changed: ML-KEM decapsulates to "
+                  "another secret without failing, and the AEAD does not open.", ["M§6.9", "§10.4"],
+                  open_inp(enc_hex="%02x" % (int(A["enc"][:2], 16) ^ 1) + A["enc"][2:]), reject("hpke-open-failed")))
+    out.append(mv("xwing-public-known-answer", "The encapsulation key of an X-Wing seed: SHAKE256 expands the seed to the "
+                  "ML-KEM-768 seed and the X25519 secret; the key is the two public keys, 1,216 bytes.", ["§10.4"],
+                  {"check": "xwing-public", "seed_hex": A["seed"]}, {"pk_hex": A["pk"]}))
 
-    bob_seed = hashlib.sha256(b"dsip-vector:bob").digest()
-    mallory_seed = hashlib.sha256(b"dsip-vector:mallory").digest()
-    bob_x = M.x25519_public(M.x25519_from_ed25519_seed(bob_seed))
-    out.append(mv("x25519-key-agreement-from-ed25519",
-                  "The X25519 key agreement key of an Ed25519 identity key, as did:key derives it (M§6.9; spec-gap 55 for did:web).",
-                  ["M§6.9"], {"check": "x25519-key-agreement", "ed25519_seed_hex": bob_seed.hex()}, {"x25519_pk_hex": bob_x.hex()}))
+    bob_seed = F.KEYS["bob"].ka_seed          # the X-Wing seed behind the #ka key of bob's key record (§7.2)
+    mallory_seed = F.KEYS["mallory"].ka_seed
+    bob_x = F.KEYS["bob"].ka_public
 
     def intro(label="intro", purpose=None, frm=ALICE, to=BOB):
-        p = {"dsip": {**VERSION, "profiles": ["messaging/1.0"]}, "type": "introduction", "id": uid(label), "from": frm, "to": to,
+        p = {"dsip": {**VERSION, "profiles": ["messaging/2.0"]}, "type": "introduction", "id": uid(label), "from": frm, "to": to,
              "identity": {"display_name": "Alice"}, "issued_at": NOW, "expires_at": NOW + 604800}
         if purpose is not None:
             p["purpose"] = purpose
@@ -2391,7 +2513,7 @@ def first_contact_vectors():
     good = sealed(intro(), json.dumps({"purpose": purpose}).encode())
     R = ["M§14.1", "M§6.9"]
     so = lambda vid, desc, p, expect, seed=bob_seed, refs=R: out.append(mv(vid, desc, refs,
-        {"check": "sealed-introduction-open", "payload": p, "recipient_ed25519_seed_hex": seed.hex()}, expect))
+        {"check": "sealed-introduction-open", "payload": p, "recipient_seed_hex": seed.hex()}, expect))
     so("sealed-introduction-opens", "A sealed introduction opens under the recipient's key agreement key to its purpose.", good,
        accept(purpose=purpose))
     so("sealed-introduction-wrong-recipient", "Only the recipient's key opens it.", good, reject("sealed-open-failed"), seed=mallory_seed)
@@ -2481,8 +2603,8 @@ def first_contact_vectors():
        sealed(with_ext(intro("fl")), b'{"purpose":"hi","profile":{"x":1.5}}'), reject("sealed-plaintext-invalid"), refs=["M§14.1", "§10.3"])
     so("sealed-introduction-plaintext-bom", "And one that starts with a byte-order mark.",
        sealed(intro("bom"), b'\xef\xbb\xbf{"purpose":"hi"}'), reject("sealed-plaintext-invalid"), refs=["M§14.1", "§10.3"])
-    alice_seed = hashlib.sha256(b"dsip-vector:alice").digest()
-    alice_x = M.x25519_public(M.x25519_from_ed25519_seed(alice_seed))
+    alice_seed = F.KEYS["alice"].ka_seed
+    alice_x = F.KEYS["alice"].ka_public
 
     def grant_card(label, c=card, pk=alice_x, exts=(EXT,), alg=M.SEALED_ALG, plaintext=None, aad_from=None, info=M.PROFILE_INFO):
         g = msg("grant", label, BPH, ALICE, session=uid(f"{label}-intro", NOW - 60), scope=["dsip.invite"], valid_until=NOW + 86400)
@@ -2493,7 +2615,7 @@ def first_contact_vectors():
         return {**g, "profile": {"alg": alg, "enc": b64url_encode(enc), "ct": b64url_encode(ct)}}
 
     go = lambda vid, desc, g, expect, seed=alice_seed: out.append(mv(vid, desc, ["§19.4"],
-        {"check": "grant-profile-open", "grant": g, "recipient_ed25519_seed_hex": seed.hex()}, expect))
+        {"check": "grant-profile-open", "grant": g, "recipient_seed_hex": seed.hex()}, expect))
     gok = grant_card("gp-ok")
     go("grant-profile-opens", "A grant carries the grantor's card sealed to the grantee identity: it opens to the card.", gok,
        accept(profile=card))
@@ -2545,21 +2667,21 @@ def first_contact_vectors():
     ps("profile-card-send-document-without-array", "A document without dsipExtensions says nothing.", no("peer-unsupported"),
        carrier="introduction", document={"id": BOB}, size=3000)
     ps("profile-card-send-hint-lists-it",
-       "A did:key identity never met: its verified, current reachability hint lists the extension, which is the identity saying so (spec-gap 189).",
+       "A did:dsip identity never met: its verified, current reachability hint lists the extension, which is the identity saying so (spec-gap 189).",
        yes, carrier="introduction", listed=[EXT], size=3000)
-    ps("profile-card-send-out-of-band", "The identity said so itself with the address it gave: a did:key has no document.", yes,
+    ps("profile-card-send-out-of-band", "The identity said so itself with the address it gave: a did:dsip has no document.", yes,
        carrier="introduction", oob=[EXT], size=3000)
     ps("profile-card-send-introduction-over-service-default",
-       "An introduction over 4,096 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
-       no("service-cap"), carrier="introduction", oob=[EXT], size=9700)
+       "An introduction over 32,768 bytes is not handed to a service that advertises no introduction_max_bytes: it goes without the card.",
+       no("service-cap"), carrier="introduction", oob=[EXT], size=40000)
     ps("profile-card-send-introduction-over-service-cap", "Nor to one that advertises less than the envelope.", no("service-cap"),
-       carrier="introduction", oob=[EXT], size=9700, cap=8192)
+       carrier="introduction", oob=[EXT], size=40000, cap=36000)
     ps("profile-card-send-introduction-at-service-cap", "An envelope of exactly the advertised size is handed over.", yes,
-       carrier="introduction", oob=[EXT], size=16384, cap=16384)
-    ps("profile-card-send-introduction-within-service-cap", "A service that advertises 16,384 takes it.", yes,
-       carrier="introduction", oob=[EXT], size=9700, cap=16384)
+       carrier="introduction", oob=[EXT], size=45056, cap=45056)
+    ps("profile-card-send-introduction-within-service-cap", "A service that advertises 45,056 takes it.", yes,
+       carrier="introduction", oob=[EXT], size=40000, cap=45056)
     ps("profile-card-send-grant-not-capped", "The introduction cap is the introduction's: a grant is bounded by the transport only.", yes,
-       listed=[EXT], size=9700)
+       listed=[EXT], size=30000)
 
     ic = lambda vid, desc, p, expect: out.append(mv(vid, desc, ["M§14.1", "§19.4"], {"check": "introduction", "payload": p}, expect))
     ic("introduction-sealed-valid", "The profile's introduction may carry sealed instead of purpose.", good, accept(effective={"sealed": True}))
@@ -2580,32 +2702,32 @@ def first_contact_vectors():
       fc("introduction", "dig", recipient=BOB, envelope=env, group=GROUP), reject("schema-invalid"))
     m("deposit-introduction-without-recipient-refused", "A first-contact deposit names its recipient.",
       fc("introduction", "dir", envelope=env), reject("schema-invalid"))
-    m("deposit-introduction-over-cap-refused", "The carried introduction is still capped at 4,096 bytes (§19.4).",
-      fc("introduction", "dic", recipient=BOB, envelope="e" * 4097), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-at-cap-accepted", "Exactly 4,096 bytes is allowed.",
-      fc("introduction", "dia", recipient=BOB, envelope="e" * 4096), accept())
+    m("deposit-introduction-over-cap-refused", "The carried introduction is still capped at 32,768 bytes (§19.4).",
+      fc("introduction", "dic", recipient=BOB, envelope="e" * 32769), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-at-cap-accepted", "Exactly 32,768 bytes is allowed.",
+      fc("introduction", "dia", recipient=BOB, envelope="e" * 32768), accept())
 
     # the larger cap of profile-card/1.0 (spec-gap 186): the mailbox reads the carried payload for `sealed` and the extension
     def compact(total, ext=True, seal=True):
         p = with_ext(intro("big")) if ext else intro("big")
         if seal:
-            p = {**p, "sealed": {"alg": M.SEALED_ALG, "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE", "ct": "c" * (total * 3 // 4 - 800)}}
+            p = {**p, "sealed": {"alg": M.SEALED_ALG, "enc": "N" * 1494, "ct": "c" * (total * 3 // 4 - 2400)}}
         else:
             p = {**p, "identity": {"display_name": "Alice", "claims": [{"blob": "c" * (total * 3 // 4 - 800)}]}}
         head = "eyJ." + b64url_encode(json.dumps(p, separators=(",", ":")).encode()) + "."
         assert len(head) < total, (len(head), total)
         return head + "s" * (total - len(head))
-    m("deposit-introduction-card-over-4096-accepted",
-      "An introduction that carries sealed and lists profile-card/1.0 may be up to 16,384 bytes.",
-      fc("introduction", "dpc", recipient=BOB, envelope=compact(9700)), accept())
-    m("deposit-introduction-card-at-cap-accepted", "Exactly 16,384 bytes is allowed.",
-      fc("introduction", "dpa", recipient=BOB, envelope=compact(16384)), accept())
-    m("deposit-introduction-card-over-cap-refused", "16,385 bytes is not.",
-      fc("introduction", "dpo", recipient=BOB, envelope=compact(16385)), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-sealed-unlisted-over-4096-refused", "sealed without the extension stays at 4,096.",
-      fc("introduction", "dpu", recipient=BOB, envelope=compact(4097, ext=False)), reject("introduction-too-large", "transport.envelope-too-large"))
-    m("deposit-introduction-listed-unsealed-over-4096-refused", "The extension without sealed stays at 4,096.",
-      fc("introduction", "dpn", recipient=BOB, envelope=compact(4097, seal=False)), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-card-over-core-cap-accepted",
+      "An introduction that carries sealed and lists profile-card/1.0 may be up to 45,056 bytes.",
+      fc("introduction", "dpc", recipient=BOB, envelope=compact(40000)), accept())
+    m("deposit-introduction-card-at-cap-accepted", "Exactly 45,056 bytes is allowed.",
+      fc("introduction", "dpa", recipient=BOB, envelope=compact(45056)), accept())
+    m("deposit-introduction-card-over-cap-refused", "45,057 bytes is not.",
+      fc("introduction", "dpo", recipient=BOB, envelope=compact(45057)), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-sealed-unlisted-over-core-cap-refused", "sealed without the extension stays at 32,768.",
+      fc("introduction", "dpu", recipient=BOB, envelope=compact(32769, ext=False)), reject("introduction-too-large", "transport.envelope-too-large"))
+    m("deposit-introduction-listed-unsealed-over-core-cap-refused", "The extension without sealed stays at 32,768.",
+      fc("introduction", "dpn", recipient=BOB, envelope=compact(32769, seal=False)), reject("introduction-too-large", "transport.envelope-too-large"))
 
     # mailbox rules (spec-gap 54, §19.4 carried to mailboxes)
     T = "mailbox-trace"
@@ -2727,7 +2849,7 @@ def revocation_vectors():
                                                               signer_kid=F.web_kid(F.BOB_WEB))
 
     def revocation(device=BLA, revoked_at=NOW - 60, signer=None, kid=None, subject=F.BOB_WEB, frm=None, label="rev"):
-        p = {"dsip": {**VERSION, "profiles": ["messaging/1.0"]}, "type": "delegation-revocation", "id": uid(label, revoked_at),
+        p = {"dsip": {**VERSION, "profiles": ["messaging/2.0"]}, "type": "delegation-revocation", "id": uid(label, revoked_at),
              "from": frm or subject, "subject": subject, "device": device, "revoked_at": revoked_at, "reason": "lost",
              "issued_at": revoked_at, "expires_at": revoked_at + 300}
         return E.sign(p, signer or bob_key, kid or F.web_kid(F.BOB_WEB))
@@ -3314,7 +3436,7 @@ def hub_change_vectors():
                           [{"items": {"to": BPH, "in_reply_to": uid("s1"), "cursors": [], "next": None}}], ms([], J)),
                          ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "live": True}},
                           [{"items": {"to": BLA, "in_reply_to": uid("s2"), "cursors": [], "next": None}}], ms([], J)),
-                         (hd("h1", 1, HUB_A), [macc(HUB_A, "h1", c(1)), {"push": {"to": BLA, "cursor": c(1)}}, {"push": {"to": BPH, "cursor": c(1)}}],
+                         (hd("h1", 1, HUB_A), [macc(HUB_A, "h1", c(1))] + [{"push": {"to": d, "cursor": c(1)}} for d in sorted([BLA, BPH])],
                           ms([c(1)], J)),
                      ]))
     def expired(missing, hub=HUB_A):
@@ -3947,7 +4069,7 @@ def successor_vectors():
 def external_join_vectors():
     out = []
     refs = ["M§6.8"]
-    BTAB2 = "did:key:z6MkBobTabletTwoTwoTwoTwoTwoTwoTwoTwoTwoTwoTwo"
+    BTAB2 = "did:dsip:bobtablettwotwotwotwotwotwotwotwotwotwotwoaaaaaaaaaa"
     base = {"kind": "direct", "roster": [ALICE, BOB]}
 
     def xj(vid, desc, inp, expect, extra=()):
@@ -4237,6 +4359,35 @@ def blob_replication_vectors():
                   refs + ["M§5.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [SHA], "manifest": [entry, other]},
                   {"blobs": [{**entry, "uri": f"{OWN}/{SHA}"}, other]}))
 
+    # spec-gap 210: the ratchet tree a welcome or group-info names is replicated and renamed as a manifest blob is
+    tree = {"uri": ORIGIN, "sha256": SHA, "size": 172985}
+    out.append(mv("blob-replicate-ratchet-tree-fetch",
+                  "A sync-mode member mailbox fetches the ratchet tree a welcome it stored names: entry is the item's ratchet_tree_blob (spec-gap 210).",
+                  refs + ["M§6.4"], {"check": "blob-replicate", **base, "entry": tree}, {"action": "fetch"}))
+    out.append(mv("items-blobs-ratchet-tree-held-rewritten",
+                  "In items, a ratchet_tree_blob the mailbox holds is named at its own blob endpoint: manifest is that one reference (spec-gap 210).",
+                  refs + ["M§5.4", "M§6.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [SHA], "manifest": [tree]},
+                  {"blobs": [{**tree, "uri": f"{OWN}/{SHA}"}]}))
+    out.append(mv("items-blobs-ratchet-tree-not-held-unchanged",
+                  "A ratchet_tree_blob the mailbox has not replicated keeps the committer's uri (spec-gap 210).",
+                  refs + ["M§5.4", "M§6.4"], {"check": "items-blobs", "blob_endpoint": OWN, "stored": [], "manifest": [tree]},
+                  {"blobs": [tree]}))
+
+    # spec-gap 211: how long a mailbox keeps a ratchet tree
+    def tr(vid, desc, inp, keep):
+        out.append(mv(vid, desc, refs + ["M§6.4"], {"check": "tree-retain", **inp}, {"keep": keep}))
+    T0 = 1790000000
+    tr("tree-retain-named-by-stored-item-kept", "A tree a stored item names is kept however old: a quiet group's latest group-info may be older than blob_retention_s.",
+       {"now": T0 + 9000000, "named_at": T0, "named_by_item": True}, True)
+    tr("tree-retain-within-retention-kept", "A tree no stored item names is kept until blob_retention_s after it was last named.",
+       {"now": T0 + 2591999, "named_at": T0, "named_by_item": False}, True)
+    tr("tree-retain-at-retention-may-go", "At exactly blob_retention_s since it was last named, the mailbox has kept it long enough.",
+       {"now": T0 + 2592000, "named_at": T0, "named_by_item": False}, False)
+    tr("tree-retain-operator-retention", "The operator's blob_retention_s is the bound when it sets one.",
+       {"now": T0 + 86400, "named_at": T0, "named_by_item": False, "blob_retention_s": 86400}, False)
+    tr("tree-retain-named-again-kept", "The bound runs from the last deposit or item that named the tree, not from its upload.",
+       {"now": T0 + 3000000, "named_at": T0 + 1000000, "named_by_item": False}, True)
+
     blob = {"uri": ORIGIN, "sha256": SHA, "size": 482220, "key": "k" * 43, "alg": "A256GCM", "content_type": "audio/ogg"}
 
     def bs(vid, desc, manifest, expect):
@@ -4256,8 +4407,8 @@ def blob_replication_vectors():
 def leave_vectors():
     """M§7.3 "Leaving": what a member's device does with an identity's pending Remove proposals. By hand."""
     out = []
-    A1, A2 = "did:key:z6MkAlicePhoneLeaveLeaveLeaveLeaveLeave1", "did:key:z6MkAliceLaptopLeaveLeaveLeaveLeaveLeave2"
-    B1, C1 = "did:key:z6MkBobPhoneLeaveLeaveLeaveLeaveLeaveLeave", "did:key:z6MkCarolPhoneLeaveLeaveLeaveLeaveLeave"
+    A1, A2 = "did:dsip:alicephoneleaveleaveleaveleaveleavexaaaaaaaaaaaaaaaa", "did:dsip:alicelaptopleaveleaveleaveleaveleave2aaaaaaaaaaaaaaa"
+    B1, C1 = "did:dsip:bobphoneleaveleaveleaveleaveleaveleaveaaaaaaaaaaaaaa", "did:dsip:carolphoneleaveleaveleaveleaveleaveaaaaaaaaaaaaaaaaa"
     roster = [{"identity": ALICE, "device": A1}, {"identity": ALICE, "device": A2}, {"identity": BOB, "device": B1},
               {"identity": CAROL, "device": C1}]
 
@@ -4282,7 +4433,7 @@ def leave_vectors():
     lv("not-own-leaves-mixed", "A leave that also removes another identity's leaf is not a leave.",
        {"action": "ignore", "reason": "not-own-leaves"}, me=CAROL, removes=((ALICE, A1), (ALICE, A2), (BOB, B1)))
     lv("not-own-leaves-unknown-device", "A removal naming a device that is not a leaf of the identity.",
-       {"action": "ignore", "reason": "not-own-leaves"}, removes=((ALICE, A1), (ALICE, "did:key:z6MkAliceOldLeaveLeaveLeaveLeaveLeave")))
+       {"action": "ignore", "reason": "not-own-leaves"}, removes=((ALICE, A1), (ALICE, "did:dsip:aliceoldleaveleaveleaveleaveleaveaaaaaaaaaaaaaaaaaaa")))
     lv("not-own-leaves-before-left", "Not own leaves is checked before a sibling would treat it as left.",
        {"action": "ignore", "reason": "not-own-leaves"}, me=ALICE, removes=((BOB, B1),))
     lv("not-a-leave", "A proposal of another kind pending beside the removals: not a leave.", {"action": "ignore", "reason": "not-a-leave"},
@@ -4297,10 +4448,10 @@ def leave_vectors():
 def roster_change_vectors():
     """M§7.3: the roster rules every member checks on a commit the hub ordered, as the hub does. By hand."""
     out = []
-    A1, A2 = "did:key:z6MkAlicePhoneRosterRosterRosterRosterRo1", "did:key:z6MkAliceLaptopRosterRosterRosterRoster2"
-    B1, B2 = "did:key:z6MkBobPhoneRosterRosterRosterRosterRost1", "did:key:z6MkBobTabletRosterRosterRosterRosterRo2"
-    C1, C2 = "did:key:z6MkCarolPhoneRosterRosterRosterRosterR1", "did:key:z6MkCarolLaptopRosterRosterRosterRoste2"
-    B3 = "did:key:z6MkBobDeskRosterRosterRosterRosterRoste3"
+    A1, A2 = "did:dsip:alicephonerosterrosterrosterrosterroxaaaaaaaaaaaaaaa", "did:dsip:alicelaptoprosterrosterrosterroster2aaaaaaaaaaaaaaaa"
+    B1, B2 = "did:dsip:bobphonerosterrosterrosterrosterrostxaaaaaaaaaaaaaaa", "did:dsip:bobtabletrosterrosterrosterrosterro2aaaaaaaaaaaaaaaa"
+    C1, C2 = "did:dsip:carolphonerosterrosterrosterrosterrxaaaaaaaaaaaaaaaa", "did:dsip:carollaptoprosterrosterrosterroste2aaaaaaaaaaaaaaaaa"
+    B3 = "did:dsip:bobdeskrosterrosterrosterrosterroste3aaaaaaaaaaaaaaa"
     DAVE = "did:web:dave.example"
     roster = [(ALICE, A1), (ALICE, A2), (BOB, B1), (BOB, B2), (CAROL, C1)]
 
@@ -4313,13 +4464,13 @@ def roster_change_vectors():
                       "removes": [leaf(*r) for r in removes]}, want))
     blocked = lambda code: reject(code)
     rc("add-new-identity", "Any member identity may add another identity, all of its devices.", accept(),
-       adds=[(DAVE, "did:key:z6MkDavePhoneRosterRosterRosterRosterRost1")], ros=roster[:4])
+       adds=[(DAVE, "did:dsip:davephonerosterrosterrosterrosterrostxaaaaaaaaaaaaaa")], ros=roster[:4])
     rc("add-own-device", "A member adds a new device of its own identity.", accept(),
-       adds=[(ALICE, "did:key:z6MkAliceDeskRosterRosterRosterRosterRos3")])
+       adds=[(ALICE, "did:dsip:alicedeskrosterrosterrosterrosterros3aaaaaaaaaaaaaaa")])
     rc("add-other-identitys-device-refused", "Adding a device of another member identity is that identity's own business.",
        blocked("roster-adds-other-devices"), adds=[(BOB, B3)])
     rc("add-other-identitys-device-refused-beside-new", "One device of another member identity among new ones is refused too.",
-       blocked("roster-adds-other-devices"), adds=[(DAVE, "did:key:z6MkDavePhoneRosterRosterRosterRosterRost1"), (CAROL, C2)])
+       blocked("roster-adds-other-devices"), adds=[(DAVE, "did:dsip:davephonerosterrosterrosterrosterrostxaaaaaaaaaaaaaa"), (CAROL, C2)])
     rc("remove-whole-identity", "Any member identity may remove another identity: every leaf of it.", accept(),
        removes=[(BOB, B1), (BOB, B2)])
     rc("remove-single-device-identity", "Removing an identity with one device is removing all of it.", accept(),
@@ -4336,10 +4487,10 @@ def roster_change_vectors():
     rc("commit-anothers-leave", "Committing a leaver's proposals removes its whole identity.", accept(), committer=CAROL,
        removes=[(ALICE, A1), (ALICE, A2)])
     rc("add-and-remove", "Adding an identity and removing another whole one in one commit.", accept(),
-       adds=[(DAVE, "did:key:z6MkDavePhoneRosterRosterRosterRosterRost1")], removes=[(CAROL, C1)])
+       adds=[(DAVE, "did:dsip:davephonerosterrosterrosterrosterrostxaaaaaaaaaaaaaa")], removes=[(CAROL, C1)])
     rc("adds-checked-before-removes", "An add of another identity's device is reported before a partial removal.",
        blocked("roster-adds-other-devices"), adds=[(CAROL, C2)], removes=[(BOB, B1)])
     rc("unauthenticated-committer-adds-refused", "A committer whose leaf no longer authenticates has no identity: adding a member's device is refused.",
-       blocked("roster-adds-other-devices"), committer="", adds=[(ALICE, "did:key:z6MkAliceDeskRosterRosterRosterRosterRos3")])
+       blocked("roster-adds-other-devices"), committer="", adds=[(ALICE, "did:dsip:alicedeskrosterrosterrosterrosterros3aaaaaaaaaaaaaaa")])
     rc("no-change", "A commit that adds and removes nothing (a path update) changes no roster.", accept())
     return out

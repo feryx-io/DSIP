@@ -1,0 +1,38 @@
+{
+  "vector": "messaging/deposit-application-with-origin-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "origin belongs to a handshake and to the welcome forwarded from it.",
+  "spec_ref": [
+    "M§5.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "message",
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "messaging/2.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "deposit",
+      "id": "01K742SG00J3DENTFY56PR9Y3S",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "to": "did:web:mbx.alice.example",
+      "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+      "class": "application",
+      "mls": "AAFtbHMtbWVzc2FnZQ",
+      "origin": "eyJ.origin.sig",
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "deposit-fields"
+  }
+}

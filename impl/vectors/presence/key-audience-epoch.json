@@ -11,11 +11,11 @@
   },
   "input": {
     "check": "key",
-    "secret_hex": "9f59fc4eadf005fc2260359c78204f6778346c2cc7a09899a0e38e4a5c0ee916",
-    "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-    "kid": "k-tkxij7ahuhkuvpff.3"
+    "secret_hex": "23ffe964504ccca151e82e55ae8030b7537ead34ee7b556d815708d9cbe7c725",
+    "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+    "kid": "k-epgrave3q55hpuyy.3"
   },
   "expect": {
-    "key_hex": "7ee562457b21e14f2e9ee584af321b09659cf8cb5fef670e1dd1c05f9136c041"
+    "key_hex": "e2b1f9537c091aa22f25c47d649628b95540486115f40513b6ce635ffeea753d"
   }
 }

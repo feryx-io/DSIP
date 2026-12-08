@@ -12,17 +12,17 @@
     "check": "message",
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
-          "messaging/1.0"
+          "messaging/2.0"
         ],
         "extensions": [],
         "critical": []
       },
       "type": "deposit",
       "id": "01K742SG00BNHYVXDPF9EJB007",
-      "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
       "to": "did:web:mbx.bob.example",
       "class": "introduction",
       "recipient": "did:web:example.com:users:bob",

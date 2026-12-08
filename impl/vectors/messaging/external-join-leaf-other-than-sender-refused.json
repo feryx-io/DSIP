@@ -16,12 +16,12 @@
     ],
     "joiner": {
       "identity": "did:web:example.com:users:bob",
-      "device": "did:key:z6MkBobTablet"
+      "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     },
     "adds": [
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66"
+        "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq"
       }
     ],
     "removes": []

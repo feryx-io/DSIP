@@ -1,7 +1,7 @@
 /**
  * Byte and text encodings the wire format depends on.
  *
- * Spec: §10.2 (base64url envelope members), §10.3 (UTF-8, no floats, ULID ids), §7.2 (did:key multibase).
+ * Spec: §10.2 (base64url envelope members), §10.3 (UTF-8, no floats, ULID ids), did:webvh v1.0 (base58btc multibase and Ed25519 Multikey values, used by `did/webvh.ts` only; `did:key` is not a 2.0 method, §7.2).
  */
 
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -88,7 +88,8 @@ export function base58Encode(bytes: Uint8Array): string {
 /**
  * The raw Ed25519 public key inside a `z6Mk…` multibase value, or `null`.
  *
- * Spec: §7.2 — multibase `z` (base58btc) over multicodec `ed25519-pub` (0xed 0x01) + 32 key bytes.
+ * Spec: §7.2 (`did:webvh` log keys stay Ed25519, spec-gap 204) — multibase `z` (base58btc) over multicodec
+ * `ed25519-pub` (0xed 0x01) + 32 key bytes.
  */
 export function ed25519FromMultibase(multibase: string): Buffer | null {
   if (!multibase.startsWith("z")) return null;

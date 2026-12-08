@@ -5952,6 +5952,22 @@ that moved is not held back; an enrolment is released when idle (M§4.1), which 
 left goes on answering. Proposed for M§4.2: "A mailbox that serves an identity (M§4.1) for which it finds neither a
 document entry nor a verified hint delivers to itself."
 
+*The same for a hint that names no mailbox (2026-12-08).* A device signs a hint when its relay binds it and another,
+naming its mailbox, when its mailbox does. A hub that looked in between found a verified hint with no `DSIPMailbox`
+endpoint and had "no mailbox" for an identity enrolled at itself. A GroupInfo fanned out then has no `seq` and is not
+sent again, so the identity's next device found no personal group to join (M§6.8). Found by dsip-rs's browser test
+`messaging-rejoin`, once its services ran fast enough to lose the race. dsip-rs now treats such a hint as it treats
+none: delivered to itself, and not cached. The proposed sentence would read "neither a document entry nor a verified
+hint that names a mailbox".
+
+*Narrowed the same day.* The same in-between hint is signed by a device on its way to another mailbox, and then
+delivering to itself is wrong: a welcome for the identity was accepted at the mailbox it had just left and never
+reached it (dsip-rs's browser test `messaging-hub-move`, Firefox, once). What a hub sends again — anything with a
+`seq`, and a welcome — loses nothing by waiting for the hint that names a mailbox; only what it sends once does. So
+on a verified hint that names no mailbox dsip-rs delivers to itself only what the hub does not send again, and leaves
+the rest to the hub's retry, which resolves anew. For the proposed sentence: "…nor a verified hint that names a
+mailbox delivers to itself; on a verified hint that names none, only what it would not send again."
+
 **(ii) Everyone else.** A hub at another mailbox, and a caller's relay or device, still find nothing. Decided
 (2026-11-30, user): **the identity's mailbox keeps the hint alive while its devices sleep**, rather than services
 remembering an expired location (contradicts Hints Profile §4 rule 4, and mis-routes an identity that moved) or a
@@ -6006,3 +6022,452 @@ depend on them).
 
 Vectors (hand-authored): `wake/schema-hint-schedule-*`, `wake/schedule-*` (the checks and their order),
 `wake/schedule-trace-*` (publishing, several due at once, expiry, replace, revocation, forgetting).
+
+## 197. §7.2, §10.2 — 1.0's signatures and self-certifying DIDs fall to a quantum adversary
+
+**Found** 2026-12-05, reviewing DSIP's algorithms for post-quantum readiness. **Decided (2026-12-05, user: "make
+updates now when nobody is using it"): a 2.0 with one hybrid algorithm and `did:dsip`.**
+
+Every envelope, delegation, revocation, rotation, hint and presence record is Ed25519 (ES256 MAY). `did:key` embeds the
+Ed25519 key, and its X25519 key agreement key is derived from it.
+
+Choices for the signature:
+
+- **(a) Pure ML-DSA-65.** Smallest post-quantum option with a final standard; no protection if ML-DSA or an
+  implementation of it breaks.
+- **(b) Composite ML-DSA-65 + Ed25519** (RFC 10073 `id-MLDSA65-Ed25519-SHA512`). 64 bytes more than (a); forging
+  needs both broken.
+- **(b′) Composite `ML-DSA-44-Ed25519`.** The one Ed25519 composite draft-ietf-jose-pq-composite-sigs (-07)
+  registers for JOSE. About 1.2 KB less per encoded signature and 640 bytes less per key, at NIST category 2.
+- **(c) Negotiated agility** (a list of algorithms). Rejected: §10.2's own reason, and a list is a downgrade surface.
+
+**Chosen: (b), as the only `alg`.** EdDSA and ES256 are rejected. Dropping the Ed25519 half is a 2.x question once
+ML-DSA implementations have a record.
+
+**Revised 2026-12-05 (user: "go with all recommendations"), after a spike.** The first text cited the JOSE draft
+for `ML-DSA-65-Ed25519`; that draft registers no such `alg` (only `ML-DSA-44-Ed25519`, and ML-DSA-65 with ECDSA).
+(b) stays over (b′) because a `did:dsip` commits to its key for good, so the stronger parameter set is worth its
+bytes there. The `alg` string is DSIP's own, and §10.2 now states the construction in full (prefix, label, the
+SHA-512 pre-hash, the label as ML-DSA context) so that neither document's later revisions change 2.0. §10.4 does
+the same for X-Wing. The spike signed and verified this construction across Python (`cryptography` 49),
+TypeScript (`@noble/post-quantum` 0.7.1) and Rust (`ml-dsa` 0.1.2, `ed25519-dalek`), every pair agreeing. Also
+stated: composite ML-DSA is EUF-CMA, not SUF-CMA, so nothing may identify a message by its signature's octets.
+
+Choices for the self-certifying method:
+
+- **(a) `did:key` with an ML-DSA multicodec.** Identifiers of ~2,700 characters in every `from`, `to` and `kid`, and
+  still no independent key agreement key.
+- **(b) `did:dsip`: SHA-256 of a key record** (`0x02 ‖ composite key ‖ X-Wing key ‖ next`, 3,233 bytes), base32, 52
+  characters; the record is presented in the protected header `dsip_keys` and in a hint's credential bundle
+  (spec-gap 205).
+- **(c) `did:peer`.** Pairwise only (§19.4 note); no discovery.
+
+**Chosen: (b).** It binds the key agreement key without deriving it, which retires 1.x's warning that a `did:key`'s
+derived X25519 secret is its signing scalar (spec-gap 179). Open: whether `did:dsip` should be registered with the
+W3C DID method registry.
+
+**Pre-rotation, decided 2026-12-05: the commitment now, the protocol later.** The key record ends in `next`, 32
+octets: SHA-256 of the record that may succeed it, or zeros. 2.0 verifiers ignore it. Choices were (a) nothing,
+so rotation is a new identity for ever; (b) the commitment alone; (c) a full succession protocol in 2.0 (a log of
+records and rotation statements to present, which is `did:webvh` without the web). (b): the DID is a hash of the
+record, so the field cannot be added once identities exist, and it costs 32 bytes. Open for 2.x: the succession
+protocol itself.
+
+**When `dsip_keys` may be left out, decided 2026-12-05.** The first text let a sender omit records "the receiver
+is known to hold". Services restart and held envelopes reach receivers that never saw the sender, so the rule is
+now two cases: within one signaling connection after an accepted envelope carried the record, and within one
+session after the counterparty answered. Everything that can be held or forwarded always carries its records.
+
+Vectors: to be regenerated. Every vector that holds a key, signature or DID changes; `envelope/alg-*` pins
+`ML-DSA-65-Ed25519` alone; new `envelope/dsip-keys-*` (record present, absent, wrong hash, wrong length, more than 4).
+
+## 198. §7.2 — how a DID document carries a 2.0 key, and what `did:webvh` proofs are worth
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05): AKP JWKs; webvh proofs stated, not solved.**
+
+1.0 read Ed25519 multikeys and X25519 `keyAgreement` methods. 2.0 reads `JsonWebKey` methods with `kty` `AKP`
+(RFC 9964), `alg` `ML-DSA-65-Ed25519` or `X-Wing`, and ignores others. `alg` `X-Wing` for an AKP JWK is not registered;
+until JOSE/HPKE work registers one, DSIP uses that string. `did:webvh` log entries are signed with the method's own
+Data Integrity suite (Ed25519 today), so a `did:webvh` document is only as quantum-safe as that suite. DSIP states the
+dependency (§7.2, §20.9) and does not define a suite.
+
+## 199. §10.4, §19.4, M§6.9, P§12, W§6 — sealed values recorded today open when X25519 falls
+
+**Found** 2026-12-05. **Decided (2026-12-05): X-Wing everywhere DSIP seals.**
+
+Sealed bodies carry SDP with SDES `a=crypto` lines, so a recorded sealed `invite` would decrypt its recorded media.
+Choices: (a) ML-KEM-768 alone; (b) X-Wing (ML-KEM-768 + X25519); (c) a generic combiner over DHKEM(X25519) and
+ML-KEM. **Chosen: (b)**, `hpke-base-xwing-sha256-aes256gcm` (KEM `0x647a`, HKDF-SHA256, AES-256-GCM): the same KEM as
+the MLS suite (spec-gap 203), one code path, and the KEM IANA registers as X-Wing at `0x647a`. (Revised
+2026-12-05: draft-ietf-hpke-pq-05 names that codepoint `MLKEM768-X25519` and derives key pairs differently, so
+§10.4 cites the registry and the X-Wing draft and states the KEM in full. The spike opened each implementation's
+seals in the other two, and in the HPKE of `cryptography` and of `hpke-rs`.) AES-256 because the
+symmetric half is free to strengthen. Presence's sealed-record secret `s` becomes the 32-byte X-Wing seed (P§12.1).
+
+Vectors: `sealed-alg-unsupported` now names the 2.0 `alg`; `messaging/hpke-*` regenerated from X-Wing test vectors.
+
+## 200. §19.4, M§5.1, M§5.5, M§6.4, DHT Hints §2–§3, W§6 — 1.0's size caps do not hold 2.0 keys
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
+
+- Introductions: 4,096 / 16,384 bytes cannot hold a 4.5 KB signature, a delegation and two key records. **Raised to
+  24,576 / 36,864**, the 1.0 caps plus 20,480 bytes for keys and signatures. **Revised 2026-12-07 to 32,768 /
+  45,056** (the 1.0 caps plus 28,672): 24,576 was an estimate made before an implementation sent one. Measured in
+  dsip-rs, the plain introduction of a delegated `did:dsip` device is 25,468 bytes, and 28,632 when it also
+  presents its messaging delegation (M§6.2, whose payload carries the 1,312-byte `mls_key`). Choices: (a) raise the
+  cap; (b) have an introduction name a credential bundle by hash as a reachability hint does, which makes a
+  stranger's first contact unverifiable from the mailbox alone; (c) drop the messaging delegation from an
+  introduction, which still leaves it over. **Chosen: (a).** The card's cap rises by the same amount, so a card's
+  4,096-byte picture still fits beside the larger credentials.
+- The envelope cap and `MAX_MLS_BYTES`. First decided: keep 65,536 and 24,576 and send larger MLS values by blob
+  (`mls_blob`, `welcome_blob`, `group_info_blob`), one KeyPackage a message. **Revised 2026-12-05 (user: "go with
+  all recommendations"): the binding becomes `ws/2.0`, `ws/1.0` with a 262,144-byte cap, and `MAX_MLS_BYTES`
+  becomes 131,072.** Measured with openmls 0.9.2 under the chosen suite, before DSIP's leaf extension: a
+  KeyPackage is 8.7 KB, an update commit 10 KB in a group of 2, 23 KB of 10 and 73 KB of 50 (worst case, no path
+  yet updated). With the delegation in each leaf nearly every commit passed 24,576, so the blob path would have
+  been the normal one and the inline one the exception. §13.2 already said that changing the cap takes a new
+  binding version, and 2.0 breaks compatibility anyway. The three blob forms and the one-KeyPackage rule are
+  gone; `remaining` stays, only for a fetch whose KeyPackages do not fit one envelope (more than about six
+  devices). Open: commits of groups past about 80 members in the worst case exceed the constant.
+- Hints: a hint carrying its keys and delegations was 36 KB. See spec-gap 205: hints no longer carry them. **The
+  overlay becomes `/dsip/hints/2.0` and nodes accept 65,536-byte messages**, for a credential bundle.
+- Wake: the sealed caller hint grows to ~1.9 KB; the push data stays within APNs and FCM limits. No change.
+
+First not taken, then taken (above): raising the 65,536-byte cap.
+
+## 201. §8.5, DHT Hints §9–§10, N§3.3 — Pkarr cannot carry a 2.0 hint
+
+**Found** 2026-12-05. **Decided (2026-12-05): withdrawn.**
+
+BEP 44 fixes Ed25519 and 1,000-byte values. Keeping Pkarr would leave one classical-only, forgeable record type. A
+forged hint costs misdirection, never impersonation (§8.1), but there is no 2.0 way to sign one. §9, §9.1 and the
+`/<z32>` HTTP interface go; Number Attestation's `did:key` back-reference through Pkarr goes with them (spec-gap 204).
+
+Vectors: the `pkarr` kind is removed.
+
+## 202. §11.2, §11.4 — 2.0 and 1.0
+
+**Found** 2026-12-05. **Decided (2026-12-05): not negotiated.**
+
+No 1.0 envelope verifies under 2.0 or the reverse. Negotiating would hand an attacker a classical-only downgrade. A
+2.0 receiver rejects any `dsip.core` or `dsip.min_core` other than `2.0` (`session.unsupported-core-version`). DSIP 1.0
+had no deployments, which is what made the break affordable.
+
+## 203. M§6.1, M§6.2 — the MLS suite, and which key signs a leaf
+
+**Found** 2026-12-05, with spec-gap 197. **Decided (2026-12-05).**
+
+1.0's leaf `signature_key` was the device's Ed25519 DSIP key. No MLS suite signs with a composite, and a composite's
+component MUST NOT be used alone. Choices for the suite, with their values in draft-ietf-mls-pq-ciphersuites-08:
+X-Wing + ML-DSA-44 (`0x0020`), ML-KEM-768 + ML-DSA-65 (`0x0021`), X-Wing with Ed25519 signatures (`0x0011`).
+**Chosen: X-Wing + ML-DSA-44**: the same hybrid KEM as the core, post-quantum signatures, smaller leaves than
+ML-DSA-65. Stated cost: inside a group, member authentication rests on ML-DSA-44 alone.
+
+**Revised 2026-12-05 (user: "go with all recommendations"), after a spike.**
+
+- The value is the draft's `0x0020`, not a private-use `0xF0D9`: -08 has concrete values and is with the IESG,
+  and a group can never leave the suite value it was created under. Not yet in the IANA registry; 2.0 follows
+  IANA if it assigns another. openmls 0.9.2 runs the suite behind its feature `draft-ietf-mls-pq-ciphersuites`,
+  at an older value (`0x0052`), and builds for wasm32. dsip-rs first shipped that value as a recorded deviation;
+  since 2026-12-07 it patches `openmls_traits` (its `vendor/`, one enum value) and writes `0x0020`. The value is
+  inside every KeyPackage and GroupContext, signed and hashed, so it can only be changed in the library; a
+  workspace that builds on dsip-rs's crates has to carry the same patch.
+- Measured cost of ML-DSA-44 over Ed25519 in the same KEM: every MLS message is 2,506 bytes where it was 150, a
+  KeyPackage 8.7 KB where it was 2.7 KB. Kept all the same: `0x0011`'s groups would have to be created again once
+  forging Ed25519 is practical, and 2.0 exists to avoid a second migration.
+- The leaf key is named by the device's DeviceDelegation, in a new member `mls_key` (core §7.4), required with
+  `dsip.messaging`. The LeafNode extension `dsip_leaf_key` (`0xF0D3`) and its `LeafKeyBinding` are gone: one
+  composite signature and one key record fewer in every leaf, about 10 KB encoded. Cost: a device gives the
+  identity its MLS key when it is delegated, and a new MLS key needs a new delegation.
+
+## 204. §20.9, T§, N§10, §7.2 — what stays classical in 2.0
+
+**Found** 2026-12-05. **Open: stated, waiting on other bodies.**
+
+- Alias Transparency: KEYTRANS has no post-quantum suite; `KT_128_SHA256_Ed25519` stays.
+- Number Attestation: STIR/SHAKEN is ES256; DSIP follows STIR. A `did:dsip` has no number back-reference since Pkarr
+  went (spec-gap 201); a signed claim on hints nodes is a candidate.
+- `did:webvh` log proof suites (spec-gap 198).
+- TLS (`ws/1.0`, HTTPS) and DTLS-SRTP key exchange are their stacks'; §20.9 tells endpoints to negotiate hybrid key
+  exchange where offered, or use SDES inside a sealed body.
+
+## 205. DHT Hints §2–§5, §10, W§4.5 — a hint that carries its own keys is 36 KB, every hour
+
+**Found** 2026-12-05, reviewing the 2.0 draft. **Decided (2026-12-05, user: "go with all recommendations"): a hint
+names a credential bundle published once.**
+
+A 2.0 hint signed by a device of a `did:dsip` identity carried two key records, the device's delegation and the key
+agreement delegation: 36 KB, where 1.0's was about 2.3 KB. A hint is signed every 40 minutes and a sleeping
+device leaves 252 of them with its waker (W§4.5), each a whole envelope: 9 MB for a week, sent again every day by a
+device that renews daily, and held per device by every relay and mailbox. At that size one hint also fills a
+`hint-schedule` message under the 1.0 frame cap.
+
+Choices:
+
+- **(a) As drafted.** Simple; 9 MB a device.
+- **(b) Thin hints and a credential bundle.** A hint's header carries only `alg` and `kid`; its payload names, by
+  SHA-256, a bundle (the key records, the delegation, the key agreement delegation) that is published once, stored
+  under its own hash, and changes when a delegation is renewed. A hint is 5.5 KB and a bundle 23 KB.
+- **(c) Longer-lived scheduled hints** (fewer of them). Weakens the hour's bound on a stale hint (spec-gap 96).
+- **(d) One signature over a week's hints** (a Merkle root). Smallest, and a new kind of envelope for every node
+  and reader to verify.
+
+**Chosen: (b)**, and the device adds to its schedule each day instead of replacing it. A week's schedule is then
+about 1.4 MB at the waker and a day's addition about 200 KB. The bundle is not signed as a whole: each part verifies
+by itself. A node that lacks the bundle a posted hint names answers 424 and the publisher posts it; nobody assumes a
+node still holds one. New: Hints §2.1, the hint member `credentials` (and `key_agreement` leaves the hint), the
+8,192- and 32,768-byte caps, `POST /dsip/v1/credentials`, `credentials` in the `GET` answer and in `hint-schedule`,
+verdict codes `credentials-missing` and `credentials-invalid`.
+
+The sizes are measured on envelopes built with real keys and signatures (the spike of spec-gap 197), with a relay
+and a mailbox endpoint in the hint. Open: the bound of 4 bundles a subject; whether a node should keep a
+bundle some time after its last hint expires, for a waker's next scheduled hint.
+
+Vectors: the `dht/` hint vectors gain a bundle and its checks (missing, wrong hash, a foreign key record, a
+delegation of another subject, over the cap); `wake/schedule-*` gain `credentials` held, given and missing.
+
+## 206. §11.4 — "not 2.0" refuses 2.1, and says nothing of a 1.0 floor
+
+§11.4 said a 2.0 receiver rejects a payload "whose `dsip.core` or `dsip.min_core` is not `2.0`". Read literally that
+refuses `core` `2.1` from a later 2.x sender, against §11.2 and against the paragraph that follows it ("the rule that
+follows is 1.0's, carried to 2.x"). The sentence was written to keep 1.0 out, not to freeze the minor version.
+
+Choices: (a) literal: exactly `2.0`; (b) the major version: `core` and `min_core` are both 2.x, and `min_core` is not
+above the receiver's own version.
+
+**Chosen: (b).** `core` `2.3` / `min_core` `2.0` is accepted; `core` `1.0`, and `core` `2.0` with `min_core` `1.0`
+(a sender that says it would accept 1.0), are refused with `session.unsupported-core-version`. §11.4's sentence now
+says "is not a 2.x version". Vectors: `semantic/version-core-1-0-rejected`, `version-min-core-1-0-rejected`,
+`version-minor-newer-accepted`, `version-min-core-above-ours`.
+
+## 207. Vectors for 2.0 — what the suite had to decide
+
+Found while moving `impl/vectors` to 2.0 (2026-12-06). Each is a choice the spec text left open; all are in
+`impl/vectors/README.md`, and the spec text where it had a sentence to fix.
+
+1. **A hint's pipeline order (Hints §4).** A hint names its bundle in its payload, so the payload is parsed before
+   the signature is checked, which no other envelope does. Order chosen: shape and header, `hint-header`, payload
+   parse, `hint-too-large`, `credentials-missing`, the bundle check, then the usual pipeline from `kid` resolution.
+   New codes `hint-header` and `hint-too-large` (the text said "refused" and "MUST NOT exceed" without a code).
+2. **`credentials` that is not a hash** (a number, a wrong length) is `credentials-missing`, since it is read before
+   the schema; the schema would refuse it later.
+3. **A bundle's `key_agreement`** is verified with the clock at its own `issued_at`, which is how "expiry is not
+   checked here" is given a definite meaning: its lifetime cap is still checked, its expiry and start are not.
+4. **A bundle's key records** are matched against the `device` of its `delegation` before that delegation is
+   verified, so a stray record is `credentials-invalid` even beside a bad delegation.
+5. **`dsip_keys` that is not an array of at most 4 strings** is `header-invalid`, before `alg-unsupported`. An entry
+   that is not a key record of a DID the envelope needs is ignored, well-formed or not.
+6. **The `mls_key` rule is core's** (§7.4). A delegation that breaks it is `delegation-invalid` wherever a delegation
+   is verified, a call's included, before `delegation-capability`. Choices were: only where MLS reads it (M§6.2), or
+   everywhere. Everywhere, because §7.4 states the MUST and a delegation is one credential.
+7. **A `did:dsip` in upper case** resolves to the same record and is reported as it was written
+   (`envelope/did-case-insensitive`). Outside resolution two spellings are two strings: an upper-case `from` under a
+   lower-case `kid` is `signer-mismatch`, and a delegation or bundle naming its subject in another case does not
+   match (`envelope/did-case-folded-in-resolution-only`). Choices were to fold case everywhere or in resolution
+   only; resolution only, so a mixed-case pair fails closed. §7.2 now says a sender writes the DID in lower case.
+   Found by `impl-ts`, which first read the README's sentence as general.
+8. **`hint-schedule` `credentials`** is checked before any hint, and a bad one refuses the message even when the
+   hints would verify with a bundle already held.
+9. **Reproducible signatures.** The generator signs with FIPS 204's deterministic ML-DSA (dilithium-py) and
+   derandomized ML-KEM encapsulation (kyber-py), because `cryptography` only makes hedged signatures; it verifies and
+   opens with `cryptography`. The X-Wing known answer in `messaging/hpke-open-xwing-known-answer` was sealed by the
+   Rust `x-wing` and `hpke-rs` crates in the spike and opened by three implementations.
+10. **Gone with 2.0:** the `pkarr` kind (95 vectors), `messaging` checks `hpke-derive-key-pair` and
+    `x25519-key-agreement`, `key-agreement/recipient-derived`, `presence/audience-tag-from-clamped-secret`.
+11. **Not yet moved:** `did-webvh/` documents still carry Ed25519 `Multikey` methods. The log proofs are the
+    method's own (§7.2), but the documents those vectors return hold no key a 2.0 verifier reads; they test the log.
+    The introduction caps in the suite are measured with `dsip_keys` in the protected header, which the 32,768-byte
+    cap was sized for.
+
+12. **Found by the `impl-ts` port (2026-12-06), each now a vector and a README sentence.** A presented delegation
+    that names another subject or device links nothing: `signer-mismatch`, not `delegation-invalid`
+    (`envelope/delegation-in-header-for-another-device`; `impl-ts` had read it the other way since 1.0, and no vector
+    reached it). `dsip_keys: null` is `header-invalid`; the harness had read it as absent
+    (`envelope/key-records-null`). A JWK `pub` that is not the one unpadded base64url spelling of its key is not a
+    method DSIP reads; the harness had accepted stray trailing bits (`envelope/document-key-stray-bits`,
+    `key-agreement/recipient-document-stray-bits-ignored`).
+
+13. **What the README left unsaid after the `impl-ts` port (2026-12-06), now pinned.** The two implementations agreed
+    on most of these by observation only; two they did not agree on in principle, and those were decided.
+    - *Several delegations for one pair, none binding.* The harness reported the first failure with held delegations
+      first; `impl-ts` with presented ones first. Choices: fix an order of sources; or make the verdict independent
+      of order. Chosen: each candidate's result is its first failure in the order `delegation-invalid` →
+      `delegation-capability` → `delegation-expired` → `delegation-revoked`, and the latest such result is the
+      verdict. A store has no order to rely on, and with presented-first a forged delegation in a header would hide
+      `delegation-revoked` behind `delegation-invalid` (`envelope/delegations-*`).
+    - *A bundle's delegation that breaks the `mls_key` rule.* Both judged it when the hint bound, so a self-signed
+      hint with such a bundle was accepted. Chosen: it is part of the bundle check (`delegation-invalid`), as the
+      profile's "verifies as core §7.4 requires" already reads (`dht/bundle-delegation-breaks-mls-key-rule`).
+    - *Pinned as they were:* a malformed `capabilities` is `delegation-capability` and a malformed or absent time
+      `delegation-expired`; capability is checked before time, time before revocation; an empty-string envelope
+      member is `envelope-shape`; a revocation is read in compact or object form wherever it is; a credential's own
+      `dsip_keys` serve it alone, and a revocation that cannot be verified is ignored; a document `pub` of the wrong
+      length is `kid-unresolvable`. In `mls-credential`, a leaf delegation naming another device stays
+      `delegation-invalid` (M§6.2, `messaging/delegation-for-other-device`): a leaf carries one delegation, so there
+      is no set of candidates to match; revocation applies to a leaf's delegation as to any
+      (`messaging/mls-credential-delegation-revoked`). A wake `schedule`'s bundle is checked as a hint's is, the
+      `mls_key` rule included.
+    - *A delegation whose payload §10.3 refuses* (a float beside `subject` and `device`). The harness read the
+      names with a lenient parse and said `delegation-invalid`; `impl-ts` has one parse and said `signer-mismatch`.
+      Chosen: one parse; such a payload names nothing (`envelope/delegation-with-float-names-nothing`).
+
+`impl-ts` passes the suite; until dsip-rs is ported, `parity.py` fails on this branch by design.
+
+## 208. M§14.2, M§5.1, §13.2 — a forwarded welcome that carries its adder's whole deposit does not fit, and nor does much else
+
+**Found** 2026-12-07, by dsip-rs's mailbox tests after the 2.0 port: creating a direct conversation between two
+`did:dsip` identities failed. **Decided (2026-12-07, user).**
+
+Measured with the M§6.1 suite, each identity with one device: the commit is 43,851 bytes and the Welcome 41,757
+(58,588 and 55,842 characters), a grant is 28,648 characters, and the adder's `handshake` deposit is 219,466 bytes
+of the 262,144 `ws/2.0` then allowed. The hub-forwarded `welcome` carried that whole deposit as `origin` beside the
+Welcome and the grant: 416,527 bytes. A KeyPackage is 21,845 bytes, so a commit grows by about 22,000 for each
+device it adds and a Welcome by about 19,000 for each leaf of the tree: adding three devices to a one-device
+group is a commit of 88,766 and a Welcome of 82,010.
+
+Two separate problems:
+
+1. **`origin` nests the whole deposit.** The mailbox reads three things from it (who signed, for which group,
+   when) and the forwarded welcome pays for the commit, the Welcome and the grants a second time, base64url'd
+   again: about three bytes for each byte of Welcome. Choices: (a) drop the duplicate `mls` and `grants` from the
+   forwarded welcome and read them from `origin`: still about 310,000 bytes, since the commit rides along;
+   (b) raise the cap until it fits: it then fails again at the next device; (c) the adder signs a small message
+   of its own for the Welcome, and the hub forwards that. **Chosen: (c)**, the message `welcome-origin`
+   `{from, on_behalf_of, to, group, welcome_sha256}`, about 29,000 bytes with its credentials. It also binds the
+   proof to the Welcome by hash, which 1.0's `origin` did not: a hub could attach any deposit of that adder for
+   that group. The binding of its signer is a `hello`'s (kid → `from` → `on_behalf_of`), so the adder identity is
+   stated and no rule is needed for which header delegation names it. Found by the `impl-ts` port and decided
+   with it: the delegation that binds is one for `dsip.messaging`, not `dsip.signaling` (the adder is an MLS
+   member, and a device may be delegated for messaging alone); revocations apply as at stage 7; an origin that is
+   not a string, and an `mls` that is not base64url, are refused (`origin-invalid`, `origin-welcome`); the check
+   judges neither `to` nor the origin's own lifetime.
+2. **The envelope cap leaves a commit no room for its Welcome.** 262,144 was sized for one MLS value at
+   `MAX_MLS_BYTES`; a `handshake` deposit carries two, with grants. At 219,466 bytes for the smallest group, one
+   more device on either side passed the cap. **Raised to 524,288** (§13.2), which holds a three-device add (about
+   405,000 bytes with its `origin`) and a commit and Welcome of about 230,000 decoded bytes together. Past that a
+   sender adds fewer devices in a commit or sends the Welcome's ratchet tree by blob (M§6.4); `MAX_MLS_BYTES` is
+   unchanged, and a Welcome passes it at about seven leaves, where the tree must go by blob in any case.
+
+Vectors: `messaging/welcome-origin-*` (the check `welcome-origin`, kind `messaging`),
+`messaging/deposit-handshake-with-origin-valid`, `messaging/deposit-application-with-origin-refused`; the
+`transport/frame-*` and `payload/hello-relay-*` vectors at the new constant. The `mailbox-trace` vectors are
+unchanged: they take the proven `origin {identity, group, issued_at}` and judge its group and age.
+
+Not decided here: dsip-rs sends a Welcome's ratchet tree inline whatever its size.
+
+## 209. M§6.4, M§5.4 — a ratchet tree by blob: what the blob is, and how it reaches the device
+
+**Found** 2026-12-07, implementing `ratchet_tree_blob` in dsip-rs, which until then inlined every tree: under 1.0
+no group was large enough to need the blob. **Decided (2026-12-07).**
+
+1. **"The serialized tree" names no serialization.** Choices: (a) the data of RFC 9420's `ratchet_tree` extension,
+   `optional<Node> ratchet_tree<V>`; (b) a whole Extension, type and length included; (c) a format of DSIP's own.
+   **Chosen: (a)**: it is what an MLS library exports and takes beside a Welcome.
+2. **`items` could not carry it.** A stored item's schema had `mls`, `hub` and `blobs` but no `ratchet_tree_blob`,
+   so a device was handed a Welcome whose tree it could not find. **Added** to the stored item of `items`.
+3. **A GroupInfo meets the same limit** as a Welcome, at about the same size of group. M§6.4 said only "Welcomes".
+   The class table already allowed `ratchet_tree_blob` on a `group-info` deposit; the rule now says so.
+
+**Left open by the profile, and what dsip-rs does (2026-12-07).** None of these is on the wire differently for the
+choice, so none has a vector; each carries an `Impl:` line in dsip-rs.
+
+4. **Order of upload and deposit, and a failed upload.** M§6.4 gives no order. dsip-rs uploads first and deposits
+   only after the mailbox has the blob; when the upload fails the staged commit is dropped (it never left the
+   device) and a GroupInfo is not deposited. The other order leaves a Welcome whose tree nobody can fetch.
+5. **What "would exceed" measures.** dsip-rs: the MLSMessage bytes of the Welcome or GroupInfo with the tree
+   inline, more than `MAX_MLS_BYTES`. The tree is inline whenever it fits.
+6. **The hub's fetch.** "Tried again as for a content blob" suits a device, not a hub answering a deposit. dsip-rs's
+   hub takes the tree from a blob it holds, else one fetch of the `uri`, else its own view's tree when that is the
+   one named; without the tree it answers as for a GroupInfo it cannot read (`mailbox.unknown-group` for a group it
+   does not host, and no refresh of the view for one it does). There is no reason token for a tree that cannot be
+   had or does not match. The fetch is made for a signed deposit, before the hub knows the depositor is of the
+   group: an HTTPS GET of a `uri` the depositor chose, bounded by the reference's `size` and the blob limit.
+7. **The member's mailbox does not replicate the tree.** M§5.4 has the item carry the reference unchanged, so the
+   device fetches from the committer's mailbox, which then sees the device's address: at odds with M§5.2
+   ("forwarding keeps device IP addresses away from foreign hubs"). The alternative is to replicate it like a
+   `blobs` manifest entry (M§8.4 rule 6) and rewrite the `uri`. **Decided: replicated, spec-gap 210.**
+8. **Items behind a welcome that waits for its tree.** dsip-rs acknowledges them, keeps them in device state and
+   processes them in order once joined. When the tree is given up (the last retry, or a mismatch) the welcome and
+   what waited behind it are dropped as unprocessable (as spec-gap 138); the device is then a leaf that never
+   joined, recovered by an external join or by being added again.
+9. **A sibling's welcome** needs no tree: a device fetches only for a welcome holding one of its KeyPackages.
+10. **How long a tree blob lives.** A large group uploads one tree per commit that adds, and one per GroupInfo
+    epoch, to the committer's mailbox; they count against its quota and go only with the owner (spec-gap 130).
+    **Decided: spec-gap 211.**
+11. **The tree is not the only limit on a group's growth.** A commit carries each added KeyPackage (21,845 bytes):
+    five identities added in one commit made `mls` 133,703 bytes, over `MAX_MLS_BYTES`; four with their grants made
+    a 602,167-byte envelope, over the 524,288 of `ws/2.0`. So a group is made with at most about three others and
+    grows a commit at a time. **Decided: spec-gap 212.**
+
+Vector: `messaging/items-welcome-with-ratchet-tree-blob-valid`.
+
+## 210. M§8.4, M§5.4 — a ratchet tree by blob is fetched from the committer's mailbox, which then sees the joiner
+
+**Found** 2026-12-07 (spec-gap 209 point 7). **Decided (2026-12-07).**
+
+M§5.4 had a `welcome` or `group-info` item carry `ratchet_tree_blob` unchanged, so the device fetched the tree from
+the mailbox of whoever committed, and that mailbox saw the device's address. M§15.1 promises the opposite for
+content ("blob replication keeps recipient devices' IP addresses away from the sender's mailbox"), and M§5.2 for
+deposits.
+
+Choices: (a) leave it, and say in M§15.1 that a join discloses the joiner's address to the adder's mailbox; (b) the
+member's mailbox replicates the tree as it does a manifest blob (M§8.4 rule 6) and names its own copy in `items`;
+(c) the hub holds the tree and every mailbox fetches it from the hub. **Chosen: (b)**: it is the rule content blobs
+already follow, with the same conditions (a `sync`-mode owner, the blob limit, https), the same check of the body
+and the same retries, and it puts the tree beside the welcome that needs it, so a join no longer depends on the
+committer's mailbox being up later. (c) would make the hub a blob store, which it is not.
+
+As with a content blob, an item delivered before the replication is done still names the committer's `uri`, and a
+`queue`-mode owner's mailbox does not replicate at all: the device then fetches from the committer's mailbox. The
+reference is not inside MLS, so unlike a content blob there is no second source once the `uri` is rewritten; the
+mailbox rewrites it only for a tree it holds.
+
+No new check: the reference is the `entry` of `blob-replicate` and the one-entry `manifest` of `items-blobs`.
+Vectors: `messaging/blob-replicate-ratchet-tree-fetch`, `messaging/items-blobs-ratchet-tree-held-rewritten`,
+`messaging/items-blobs-ratchet-tree-not-held-unchanged`.
+
+## 211. M§8.4 — nothing ends a ratchet tree blob
+
+**Found** 2026-12-07 (spec-gap 209 point 10). **Decided (2026-12-07).**
+
+A group past the inline limit uploads a tree with every commit that adds and every GroupInfo, about 20 KB a leaf.
+Each is superseded at the next epoch, yet a mailbox kept them all, against the committer's quota, until the owner
+left (spec-gap 130).
+
+Choices: (a) an expiry the uploader states on `blob-put`; (b) a delete request by the uploader once the epoch has
+passed; (c) no new wire: rule 8 already lets a mailbox drop a blob after `blob_retention_s`, and the mailbox sees
+which blobs are trees, since `ratchet_tree_blob` is in the clear on every deposit and item it handles.
+**Chosen: (c).** (a) and (b) trust the uploader to know who still needs the tree, and it does not: a welcome may
+wait in a member's mailbox for `mls_retention_s`, and a quiet group's latest GroupInfo may be far older than that.
+The mailbox that stores those items does know.
+
+The rule: a mailbox keeps a tree while an item it stores names it, and otherwise for `blob_retention_s` from the
+last deposit or item it handled that named it; then it may delete it and stop counting it against the quota.
+Content blobs are not touched: rule 8 for them is as it was.
+
+Check `tree-retain`. Vectors: `messaging/tree-retain-*` (5).
+
+## 212. M§7.2, M§7.3 — "in one commit" does not fit in one commit
+
+**Found** 2026-12-07 (spec-gap 209 point 11). **Decided (2026-12-07).**
+
+M§7.2 has a conversation created by adding the creator's other devices and the peer's devices "in one commit", and
+M§7.3 creates a group "like a direct one, with any number of identities". In 2.0 a KeyPackage is 21,845 bytes and a
+grant about 28,600 characters. Measured: a commit adding five devices has `mls` of 133,703 bytes, over
+`MAX_MLS_BYTES` (131,072); a deposit adding four identities with their grants is a 602,167-byte envelope, over the
+524,288 of `ws/2.0`. So a group could be created with about three others, and an identity with five devices could
+not be added at all.
+
+Choices: (a) raise `MAX_MLS_BYTES` for commits and the frame again; (b) the committer splits the adds over as many
+commits as it takes; (c) both. **Chosen: (b).** Any limit is met at some size, so the splitting is needed whatever
+the numbers are, and the frame was raised once already (spec-gap 208).
+
+Whole identities go into a commit while they fit. The hard case is one identity whose devices alone do not fit:
+`roster-adds-other-devices` (spec-gap 126) forbids the adder from adding the rest once that identity is a member.
+Choices: relax that rule for an adder finishing its own add; or leave the rest to the added identity. **Chosen:
+the latter.** The identity's devices already add their siblings and join by external commit (M§6.8); a device that
+did not fit is in the position of one enrolled the next day. Relaxing the rule would let any member add devices to
+another identity on the claim of an unfinished add, which nothing on the wire can check.
+
+No vector: the limits are vectored where they are enforced (`mailbox.object-too-large`, the `ws/2.0` frame), and
+how a committer divides its adds is not on the wire.

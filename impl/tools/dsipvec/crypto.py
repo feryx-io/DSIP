@@ -1,15 +1,19 @@
-"""Ed25519 keys, base64url, base58btc, and `did:key` (spec §7.2, §10.2).
+"""Keys, base64url and base58btc: the 2.0 composite key and `did:dsip` (spec §7.2, §10.2), and bare Ed25519
+with `did:key` for what still uses it.
 
 Keys are derived from named seeds so every signed vector is byte-reproducible.
 """
 from __future__ import annotations
 
 import base64
+import functools
 import hashlib
 from dataclasses import dataclass
 
 from nacl.signing import SigningKey, VerifyKey
 from nacl.exceptions import BadSignatureError
+
+from . import pq
 
 # multicodec ed25519-pub = 0xed, varint-encoded as 0xed 0x01
 ED25519_PUB_MULTICODEC = b"\xed\x01"
@@ -77,7 +81,9 @@ def public_from_did_key(did: str) -> bytes:
 
 
 @dataclass(frozen=True)
-class KeyPair:
+class EdKeyPair:
+    """A bare Ed25519 key. Not a DSIP 2.0 signing key: it serves what keeps its own suite (did:webvh log proofs,
+    the alias log, signed syslog), and the vectors that show a 2.0 verifier refusing `did:key`."""
     name: str
     signing_key: SigningKey
 
@@ -91,7 +97,6 @@ class KeyPair:
 
     @property
     def kid(self) -> str:
-        """Default verification-method DID URL for a did:key: `did:key:z6Mk…#z6Mk…`."""
         mb = self.did[len("did:key:"):]
         return f"{self.did}#{mb}"
 
@@ -99,9 +104,77 @@ class KeyPair:
         return bytes(self.signing_key.sign(data).signature)
 
 
-def keypair_from_seed_name(name: str) -> KeyPair:
+def ed_keypair_from_seed_name(name: str) -> EdKeyPair:
     seed = hashlib.sha256(f"dsip-vector:{name}".encode()).digest()
-    return KeyPair(name, SigningKey(seed))
+    return EdKeyPair(name, SigningKey(seed))
+
+
+def _seed(name: str, part: str = "") -> bytes:
+    return hashlib.sha256(f"dsip-vector:{name}{part}".encode()).digest()
+
+
+@dataclass(frozen=True)
+class KeyPair:
+    """A 2.0 identity or device key: the composite signing key (§10.2), an X-Wing key agreement key (§10.4), and
+    the `did:dsip` their key record names (§7.2). All from the seed name, so every vector is byte-reproducible:
+    Ed25519 from `sha256("dsip-vector:" + name)` as in 1.0, ML-DSA-65 from that string with `:ml-dsa` appended,
+    X-Wing with `:x-wing`, the MLS key with `:mls`. `next` is 32 zero octets."""
+    name: str
+
+    @functools.cached_property
+    def seeds(self) -> pq.SigningSeeds:
+        return pq.SigningSeeds(_seed(self.name, ":ml-dsa"), _seed(self.name))
+
+    @functools.cached_property
+    def ka_seed(self) -> bytes:
+        return _seed(self.name, ":x-wing")
+
+    @functools.cached_property
+    def public(self) -> bytes:
+        """The 1,984-byte composite public key."""
+        return self.seeds.public()
+
+    @functools.cached_property
+    def ka_public(self) -> bytes:
+        """The 1,216-byte X-Wing encapsulation key."""
+        return pq.xwing_public(self.ka_seed)
+
+    @functools.cached_property
+    def record(self) -> bytes:
+        return pq.key_record(self.public, self.ka_public)
+
+    @functools.cached_property
+    def record_b64(self) -> str:
+        return b64url_encode(self.record)
+
+    @functools.cached_property
+    def did(self) -> str:
+        return pq.did_from_record(self.record)
+
+    @functools.cached_property
+    def mls_public(self) -> bytes:
+        """The device's MLS signature key (§7.4, M§6.2): a 1,312-byte ML-DSA-44 public key, a key of its own, from
+        the seed name with `:mls` appended."""
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+        return mldsa.MLDSA44PrivateKey.from_seed_bytes(_seed(self.name, ":mls")).public_key().public_bytes_raw()
+
+    @property
+    def kid(self) -> str:
+        """`did:dsip:…#sig`, the one signing method of a `did:dsip` (§7.2)."""
+        return f"{self.did}#sig"
+
+    def sign(self, data: bytes) -> bytes:
+        return _sign_cached(self.seeds, data)
+
+
+@functools.lru_cache(maxsize=None)
+def _sign_cached(seeds, data: bytes) -> bytes:
+    return pq.sign(seeds, data)
+
+
+@functools.lru_cache(maxsize=None)
+def keypair_from_seed_name(name: str) -> KeyPair:
+    return KeyPair(name)
 
 
 def ed25519_verify(pub: bytes, data: bytes, sig: bytes) -> bool:

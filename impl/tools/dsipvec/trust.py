@@ -33,7 +33,7 @@ def verification_basis(identity: str, claims: list) -> str:
                 return b
     if identity.startswith("did:web:"):
         return f"Domain verified (did:web:{identity[len('did:web:'):]})"
-    if identity.startswith("did:key:"):
+    if identity.startswith("did:dsip:"):
         return "Self-issued identity"
     return "Unrecognized identity method"
 

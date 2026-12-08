@@ -33,8 +33,8 @@ def vectors() -> list[dict]:
     out.append(tv("basis-did-web", "A did:web identity with no tel claim → domain verified.", ["§18.1"],
                   {"check": "basis", "identity": BOB_WEB, "claims": []},
                   "Domain verified (did:web:example.com:users:bob)"))
-    out.append(tv("basis-did-key", "A did:key identity → self-issued.", ["§18.1", "§19.1"],
-                  {"check": "basis", "identity": "did:key:z6MkAlicePhone", "claims": []}, "Self-issued identity"))
+    out.append(tv("basis-did-dsip", "A did:dsip identity → self-issued.", ["§18.1", "§19.1"],
+                  {"check": "basis", "identity": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "claims": []}, "Self-issued identity"))
     out.append(tv("basis-tel-over-did-web", "A gateway (did:web) carrying a tel claim shows the caller's basis, not the gateway's domain.", ["§18.1"],
                   {"check": "basis", "identity": GW, "claims": [{"type": "brand", "x": 1}, tel()]},
                   "Gateway attested by gw.example · STIR attestation A (verified)"))

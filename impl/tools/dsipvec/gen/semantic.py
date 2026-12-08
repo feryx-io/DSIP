@@ -23,14 +23,21 @@ def vectors() -> list[dict]:
     sid = inv["id"]
 
     # --- version negotiation (§11)
-    out.append(sv("version-compatible", "core 1.0 / min_core 1.0 / known profile.", ["§11.2"], inv, accept()))
-    out.append(sv("version-major-mismatch", "core 2.0 is incompatible by default.", ["§11.2", "§11.3"],
-                  {**inv, "dsip": {**F.VERSION, "core": "2.0", "min_core": "2.0"}},
+    out.append(sv("version-compatible", "core 2.0 / min_core 2.0 / known profile.", ["§11.2"], inv, accept()))
+    out.append(sv("version-major-mismatch", "core 3.0 is incompatible by default.", ["§11.2", "§11.3"],
+                  {**inv, "dsip": {**F.VERSION, "core": "3.0", "min_core": "3.0"}},
                   reject("version-unsupported", "session.unsupported-core-version")))
-    out.append(sv("version-minor-newer-accepted", "core 1.3 with min_core 1.0: minor versions are backward-compatible.", ["§11.2"],
-                  {**inv, "dsip": {**F.VERSION, "core": "1.3"}}, accept()))
-    out.append(sv("version-min-core-above-ours", "min_core 1.5 exceeds our 1.0 support.", ["§11.2"],
-                  {**inv, "dsip": {**F.VERSION, "core": "1.5", "min_core": "1.5"}},
+    out.append(sv("version-core-1-0-rejected", "A 1.0 payload: 2.0 is not negotiated with 1.0 and never falls back to it.",
+                  ["§11.4"], {**inv, "dsip": {**F.VERSION, "core": "1.0", "min_core": "1.0"}},
+                  reject("version-unsupported", "session.unsupported-core-version")))
+    out.append(sv("version-min-core-1-0-rejected", "core 2.0 with min_core 1.0: a sender that would accept 1.0 is refused "
+                  "too, since min_core is not a 2.x version (spec-gap 206).", ["§11.4"],
+                  {**inv, "dsip": {**F.VERSION, "min_core": "1.0"}},
+                  reject("version-unsupported", "session.unsupported-core-version")))
+    out.append(sv("version-minor-newer-accepted", "core 2.3 with min_core 2.0: minor versions are backward-compatible "
+                  "within 2.x (spec-gap 206).", ["§11.2", "§11.4"], {**inv, "dsip": {**F.VERSION, "core": "2.3"}}, accept()))
+    out.append(sv("version-min-core-above-ours", "min_core 2.5 exceeds our 2.0 support.", ["§11.2"],
+                  {**inv, "dsip": {**F.VERSION, "core": "2.5", "min_core": "2.5"}},
                   reject("version-unsupported", "session.unsupported-core-version")))
     out.append(sv("version-unknown-critical", "Unknown critical extension requires rejection.", ["§11.2", "§11.3"],
                   {**inv, "dsip": {**F.VERSION, "extensions": ["quantum-ring/1.0"], "critical": ["quantum-ring/1.0"]}},
@@ -179,7 +186,7 @@ def vectors() -> list[dict]:
     # --- sealed introductions and delegation revocation (v0.8)
     intro = {"dsip": F.VERSION, "type": "introduction", "id": uid("intro"), "from": F.did("alice"), "to": F.BOB_WEB,
              "identity": {"display_name": "Alice"}, "issued_at": NOW, "expires_at": NOW + 604800,
-             "sealed": {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE",
+             "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                         "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}}
     out.append(sv("introduction-sealed", "A sealed introduction without purpose is accepted.", ["§19.4"], intro, accept()))
     out.append(sv("introduction-purpose-and-sealed", "purpose and sealed MUST NOT both be present (v0.8, spec-gap 36).", ["§19.4"],
@@ -215,24 +222,24 @@ def vectors() -> list[dict]:
                   follow, reject("grant-unknown-introduction"), ctx={"known_introductions": [intro_id], "held_grants": [uid("grant-other")]}))
     intro = {"dsip": F.VERSION, "type": "introduction", "id": intro_id, "from": F.did("carol-phone"), "to": F.BOB_WEB,
              "identity": {"display_name": "Carol Nguyen", "claims": []}, "purpose": "Hello.", "issued_at": NOW, "expires_at": NOW + 604800}
-    out.append(sv("introduction-size-from-context", "Encoded size supplied by context exceeds 4,096.", ["§19.4"],
-                  intro, reject("introduction-too-large"), ctx={"encoded_size": 4097}))
-    out.append(sv("introduction-size-at-cap", "Encoded size exactly 4,096 is allowed.", ["§19.4"],
-                  intro, accept(), ctx={"encoded_size": 4096}))
-    # profile-card/1.0 (spec-gap 186): 16,384 for an introduction that carries sealed and lists the extension
+    out.append(sv("introduction-size-from-context", "Encoded size supplied by context exceeds 32,768.", ["§19.4"],
+                  intro, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-size-at-cap", "Encoded size exactly 32,768 is allowed.", ["§19.4"],
+                  intro, accept(), ctx={"encoded_size": 32768}))
+    # profile-card/1.0 (spec-gaps 186, 200): 45,056 for an introduction that carries sealed and lists the extension
     carded = {k: v for k, v in intro.items() if k != "purpose"}
     carded = {**carded, "dsip": {**F.VERSION, "extensions": ["profile-card/1.0"]},
-              "sealed": {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": "N_2jVnvb1ijohmjDyNfpfR0SU7bU6m1EwVD3QfG_RDE",
+              "sealed": {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "N" * 1494,
                          "ct": "-ThVi11y8aI4ELS-KrT4QzGswC_JeavFOlKughijVamGh3CsjNB76ofhPFEq"}}
-    out.append(sv("introduction-card-size-over-4096", "An introduction that carries sealed and lists profile-card/1.0 may exceed 4,096.",
-                  ["§19.4"], carded, accept(), ctx={"encoded_size": 4097}))
-    out.append(sv("introduction-card-size-at-cap", "Exactly 16,384 is allowed.", ["§19.4"], carded, accept(), ctx={"encoded_size": 16384}))
-    out.append(sv("introduction-card-size-over-cap", "16,385 is not.", ["§19.4"], carded, reject("introduction-too-large"),
-                  ctx={"encoded_size": 16385}))
-    out.append(sv("introduction-sealed-unlisted-size-over-4096", "sealed without the extension stays at 4,096.", ["§19.4"],
-                  {**carded, "dsip": F.VERSION}, reject("introduction-too-large"), ctx={"encoded_size": 4097}))
-    out.append(sv("introduction-listed-unsealed-size-over-4096", "The extension without sealed stays at 4,096.", ["§19.4"],
-                  {**intro, "dsip": carded["dsip"]}, reject("introduction-too-large"), ctx={"encoded_size": 4097}))
+    out.append(sv("introduction-card-size-over-core-cap", "An introduction that carries sealed and lists profile-card/1.0 may exceed 32,768.",
+                  ["§19.4"], carded, accept(), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-card-size-at-cap", "Exactly 45,056 is allowed.", ["§19.4"], carded, accept(), ctx={"encoded_size": 45056}))
+    out.append(sv("introduction-card-size-over-cap", "45,057 is not.", ["§19.4"], carded, reject("introduction-too-large"),
+                  ctx={"encoded_size": 45057}))
+    out.append(sv("introduction-sealed-unlisted-size-over-core-cap", "sealed without the extension stays at 32,768.", ["§19.4"],
+                  {**carded, "dsip": F.VERSION}, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
+    out.append(sv("introduction-listed-unsealed-size-over-core-cap", "The extension without sealed stays at 32,768.", ["§19.4"],
+                  {**intro, "dsip": carded["dsip"]}, reject("introduction-too-large"), ctx={"encoded_size": 32769}))
     from .presence_vectors import semantic_vectors
     from . import presence_sealed
     out.extend(semantic_vectors())

@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/tree-retain-named-by-stored-item-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A tree a stored item names is kept however old: a quiet group's latest group-info may be older than blob_retention_s.",
+  "spec_ref": [
+    "M§8.4",
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "tree-retain",
+    "now": 1799000000,
+    "named_at": 1790000000,
+    "named_by_item": true
+  },
+  "expect": {
+    "keep": true
+  }
+}

@@ -2,20 +2,21 @@
  * The cryptographic formats of the Messaging Profile below MLS itself: extension encoding, the
  * DSIP authentication service for MLS leaves, AES-256-GCM sealing, and HPKE for sealed introductions.
  *
- * Spec: M§6.2 (credentials), M§6.3 (`dsip_conversation` bytes), M§6.9 (HPKE suite, RFC 9180 base
+ * Spec: M§6.2 (credentials), M§14.2 (a welcome's `origin`), M§6.3 (`dsip_conversation` bytes), M§6.9 (HPKE suite, RFC 9180 base
  * mode), M§8.4 / M§11.1 / M§12.2 (sealing and its AAD), M§14.1 (sealed introductions), M§17
  * (codepoints), RFC 9420 §2.1.2 (variable-length integers).
  */
 import { createCipheriv, createDecipheriv, createHash } from "node:crypto";
 import type { Json, JsonObject } from "../did.js";
-import { b64urlDecode, ed25519FromMultibase, utf8Decode } from "../encoding.js";
-import { decodePayload, delegationSubject, type ReceiverContext } from "../envelope.js";
+import { b64urlDecode, utf8Decode } from "../encoding.js";
+import { decodePayload, delegationSubject, isReject, openBoundCredential, type ReceiverContext } from "../envelope.js";
+import { messagingSchemas } from "./schemas.js";
 import { reject, type Verdict } from "../verdict.js";
 import { checkConversationExt } from "./message.js";
 import { HPKE_SEALED_ALG, hpkeOpen } from "../hpke.js";
 import { listsProfileCard, takeCard } from "../profile-card.js";
 
-export { hpkeDeriveKeyPair, hpkeOpen, x25519FromEd25519Seed } from "../hpke.js";
+export { hpkeOpen } from "../hpke.js";
 
 /** Spec: M§17 — private-use MLS extension type carrying the leaf's DeviceDelegation. */
 export const DSIP_DELEGATION = 0xf0d1;
@@ -58,14 +59,18 @@ export function checkConversationBytes(data: Buffer): Verdict {
 
 // ---- M§6.2 the DSIP authentication service
 
-/** Spec: M§6.2 — the checks, in the order the profile lists them. */
+/**
+ * Spec: M§6.2 — the checks, in the order the profile lists them. The leaf's signature key is the
+ * ML-DSA-44 key its device's delegation names in `mls_key` (2.0, spec-gap 203; §7.4): the identity's
+ * signature over the delegation is what binds that key to the device.
+ */
 export function checkCredential(
   credential: { credential_type: number; identity_hex: string },
   signatureKey: Buffer,
   extensions: { extension_type: number; data_hex: string }[],
   ctx: ReceiverContext,
 ): Verdict {
-  if (credential.credential_type !== 1) return reject("credential-type"); // `basic` only in 1.0
+  if (credential.credential_type !== 1) return reject("credential-type"); // `basic` only
   const device = utf8Decode(Buffer.from(credential.identity_hex, "hex"));
   if (device === null || !/^did:[a-z0-9]+:\S+$/.test(device)) return reject("credential-identity");
   const delegations = extensions.filter((e) => e.extension_type === DSIP_DELEGATION);
@@ -75,10 +80,34 @@ export function checkCredential(
   const compact = Buffer.from(delegations[0]!.data_hex, "hex").toString("latin1");
   const bound = delegationSubject(compact, device, "dsip.messaging", ctx);
   if ("verdict" in bound) return bound;
-  // one device key signs both DSIP envelopes and MLS leaf operations
-  const deviceKey = device.startsWith("did:key:") ? ed25519FromMultibase(device.slice("did:key:".length)) : null;
-  if (!deviceKey || !deviceKey.equals(signatureKey)) return reject("credential-key-mismatch");
+  // M§6.2 (2.0, spec-gap 203): the leaf's ML-DSA-44 signature key is the key the delegation names in `mls_key`
+  const named = bound.mls_key === undefined ? null : b64urlDecode(bound.mls_key);
+  if (!named || !named.equals(signatureKey)) return reject("credential-key-mismatch");
   return { verdict: "accept", identity: bound.subject, device };
+}
+
+/**
+ * Verify the `origin` of a hub-forwarded welcome for `group` whose Welcome is `mls`, and say who added.
+ * The mailbox then bounds the origin's `issued_at` against the hub deposit's (`mailbox-trace`).
+ *
+ * Spec: M§14.2 (2.0, spec-gap 208) — a compact `welcome-origin` verified as a credential, its signer bound
+ * as a `hello`'s is but by a delegation that carries `dsip.messaging` (the adder is an MLS member, M§6.2),
+ * judged at the time of the check, revocations included; for the same group; whose `welcome_sha256` is the
+ * SHA-256 of the bytes `mls` decodes to. The adder is its `on_behalf_of`. Order and detail (vectors README,
+ * `welcome-origin`): `origin-invalid` (a non-string `origin` too) → `origin-group` → `origin-welcome` (an
+ * `mls` that is not unpadded base64url too); no `reason` is reported; `to`, the order of `expires_at` and
+ * `issued_at` and the version check are not judged.
+ * Impl: an `mls` or `group` that is absent or not a string is treated as one that does not match
+ * (`origin-welcome`, `origin-group`): the README types the inputs and gives no verdict for a mistyped one.
+ */
+export function checkWelcomeOrigin(origin: Json | undefined, group: Json | undefined, mls: Json | undefined, ctx: ReceiverContext): Verdict {
+  const opened = openBoundCredential(origin, ctx, (p) => p["type"] === "welcome-origin" && messagingSchemas.valid("welcome-origin", p), "dsip.messaging");
+  if (isReject(opened)) return reject("origin-invalid"); // every way it fails as a credential
+  const { payload, device, identity } = opened;
+  if (payload["group"] !== group) return reject("origin-group");
+  const welcome = typeof mls === "string" ? b64urlDecode(mls) : null;
+  if (!welcome || createHash("sha256").update(welcome).digest("hex") !== payload["welcome_sha256"]) return reject("origin-welcome");
+  return { verdict: "accept", identity, device, issued_at: payload["issued_at"]! };
 }
 
 // ---- AES-256-GCM sealing

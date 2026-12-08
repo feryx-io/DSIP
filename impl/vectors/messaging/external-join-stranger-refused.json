@@ -16,12 +16,12 @@
     ],
     "joiner": {
       "identity": "did:web:carol.example",
-      "device": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL"
+      "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva"
     },
     "adds": [
       {
         "identity": "did:web:carol.example",
-        "device": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL"
+        "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva"
       }
     ],
     "removes": []

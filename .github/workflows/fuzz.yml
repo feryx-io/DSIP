@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.12" }
-      - run: pip install jsonschema pynacl cryptography
+      - run: pip install jsonschema pynacl "cryptography>=49" dilithium-py kyber-py
       - name: dsip-rs, at the commit pinned in impl/dsip-rs.rev
         run: impl/tools/dsip-rs.sh
       - name: Rust, as pinned in dsip-rs's rust-toolchain.toml

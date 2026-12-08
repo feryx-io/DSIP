@@ -13,8 +13,8 @@ from .registry import (resolve_reason, effective_answered_by, effective_progress
 from .schema import schema_errors, dispatch_type
 from .verdict import Verdict
 
-INTRODUCTION_MAX_BYTES = 4096  # §19.4
-INTRODUCTION_CARD_MAX_BYTES = 16384  # §19.4, profile-card/1.0 (spec-gap 186)
+INTRODUCTION_MAX_BYTES = 32768  # §19.4 (2.0, spec-gap 200)
+INTRODUCTION_CARD_MAX_BYTES = 45056  # §19.4, profile-card/1.0 (spec-gap 186)
 PROFILE_CARD_EXT = "profile-card/1.0"
 DIRECTION_ANSWERS = {         # Impl (spec-gap 9): SDP-style offer→answer direction compatibility
     "sendrecv": {"sendrecv", "sendonly", "recvonly", "inactive"},
@@ -38,11 +38,12 @@ def check_version(payload: dict, supported: dict) -> Verdict:
     if not isinstance(blk, dict):
         return Verdict.accept()
     core, min_core = _ver(blk.get("core")), _ver(blk.get("min_core"))
-    mine = _ver(supported.get("core", "1.0"))
+    mine = _ver(supported.get("core", "2.0"))
     if core is None or min_core is None or mine is None:
         return Verdict.accept()
-    # Major versions are incompatible by default; the sender's floor must not exceed ours.
-    if core[0] != mine[0] or min_core > mine:
+    # Major versions are incompatible by default; the sender's floor must not exceed ours. §11.4 (spec-gap 206):
+    # the floor is of our major version too, so a payload that would accept 1.0 is refused by a 2.0 receiver.
+    if core[0] != mine[0] or min_core[0] != mine[0] or min_core > mine:
         return Verdict.reject("version-unsupported", "session.unsupported-core-version")
     known = set(supported.get("profiles", [])) | set(supported.get("extensions", []))
     crit = blk.get("critical")
@@ -58,7 +59,7 @@ def check_version(payload: dict, supported: dict) -> Verdict:
 
 # §10.4, extension sealed-body/1.0 (spec-gap 97): the fields no routing rule reads, per type
 SEALED_BODY_EXT = "sealed-body/1.0"
-SEALED_BODY_ALG = "hpke-base-x25519-sha256-aes128gcm"
+SEALED_BODY_ALG = "hpke-base-xwing-sha256-aes256gcm"
 SEALED_BODY_INFO = b"dsip sealed body v1"
 SEALED_BODY_PAD = 256
 SEALABLE = {

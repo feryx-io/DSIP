@@ -19,7 +19,6 @@ from . import trust as TRUST
 from . import webvh as WEBVH
 from . import events as EVENTS
 from . import kt as KT
-from . import pkarr as PKARR
 from . import messaging as MESSAGING
 from .verdict import Verdict
 
@@ -56,7 +55,11 @@ def load_vectors(root: Path = VECTOR_DIR, only: str | None = None) -> list[dict]
 def run_envelope_like(v: dict) -> dict:
     ctx = E.Context.from_vector(v["context"])
     frame_text = v["input"].get("frame")
-    verdict, ver = E.verify(v["input"]["envelope"], ctx, frame_text)
+    if v["kind"] == "dht":
+        from . import hints as HINTS
+        verdict, ver = HINTS.verify_hint(v["input"]["envelope"], ctx, v["context"].get("bundles") or [])
+    else:
+        verdict, ver = E.verify(v["input"]["envelope"], ctx, frame_text)
     if not verdict.ok:
         return verdict.to_expect()
     p = ver.payload
@@ -101,11 +104,6 @@ def run_dht_tail(v: dict, verdict: Verdict, ver) -> dict:
         return vv.to_expect()
     if list(hint_validator().iter_errors(p)):
         return Verdict.reject("schema-invalid").to_expect()
-    # 1.x, spec-gap 179: a key agreement delegation the hint carries verifies for its subject, or the hint is refused
-    if "key_agreement" in p:
-        from . import key_agreement as KA
-        if KA.verify(p["key_agreement"], ctx["now"], p["subject"], ctx)[0] is None:
-            return Verdict.reject("key-agreement-invalid").to_expect()
     out = verdict.to_expect()
     existing = ctx.get("existing")
     winner, conflict = "input", "none"
@@ -235,8 +233,6 @@ def run_vector(v: dict) -> Result:
             actual = TRUST.run(v)
         elif kind == "messaging":
             actual = MESSAGING.run(v)
-        elif kind == "pkarr":
-            actual = PKARR.run(v)
         elif kind == "alias-transparency":
             actual = KT.run(v)
         elif kind == "device-events":

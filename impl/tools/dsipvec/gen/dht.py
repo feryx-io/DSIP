@@ -1,27 +1,76 @@
-"""DHT reachability-hint record vectors (spec §8.1, §8.3, §8.5; plan §10.3).
+"""DHT reachability-hint record vectors (spec §8.1, §8.3, §8.5; DHT Hints Profile §2, §2.1, §4; spec-gap 205).
 
-A hint record is a DSIP-JOSE envelope whose payload is a `reachability-hint`.
-It is never authoritative: verification is against the subject DID (or a
-delegation), and §8.3 conflict rules decide between live records.
+A hint record is a DSIP-JOSE envelope whose payload is a `reachability-hint`. It presents nothing itself: what
+verifies it is the credential bundle it names. It is never authoritative, and §8.3 decides between live records.
 """
 from __future__ import annotations
 
+import json
+
 from .. import fixtures as F
 from .. import envelope as E
+from .. import hints as H
 from ..crypto import b64url_decode, b64url_encode
-from .common import NOW, signed, default_context, vector, accept, reject, uid
+from .common import NOW, default_context, vector, accept, reject, uid
+from .key_agreement import ka, K1, K2
 
 ALICE, APH = F.did("alice"), F.did("alice-phone")
+BOB = F.did("bob")
 
 
-def hint(label: str, subject: str, frm: str, seq: int, at: int = NOW, ttl: int = 3600, uri="wss://relay.example.com/dsip") -> dict:
-    return {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": uid(label, at), "from": frm,
-            "subject": subject, "endpoints": [{"uri": uri, "bindings": ["ws/1.0"]}], "seq": seq,
-            "issued_at": at, "expires_at": at + ttl}
+def bundle(subject_name: str, device_name: str | None = None, *, subject: str | None = None, key_agreement="own",
+           delegation=None, keys=None, **extra) -> str:
+    """A credential bundle (§2.1) as its bytes' JSON string: the subject's key record (a `did:dsip` subject), the
+    signing device's record and its delegation, and the subject's key agreement delegation."""
+    k = F.KEYS[subject_name]
+    subject = subject or k.did
+    signer_kid = k.kid if subject == k.did else F.web_kid(subject)
+    b = {"subject": subject, "keys": [k.record_b64] if subject == k.did else []}
+    if device_name is not None:
+        b["keys"].append(F.KEYS[device_name].record_b64)
+        b["delegation"] = F.make_delegation(k, subject, F.did(device_name), signer_kid=signer_kid)
+    if delegation is not None:
+        b["delegation"] = delegation
+    if keys is not None:
+        b["keys"] = keys
+    if key_agreement == "own":
+        b["key_agreement"] = E.sign(ka(subject, K1), k, signer_kid)
+    elif key_agreement is not None:
+        b["key_agreement"] = key_agreement
+    b.update(extra)
+    return json.dumps(b, separators=(",", ":"))
+
+
+B_ALICE = bundle("alice")
+B_ALICE_PHONE = bundle("alice", "alice-phone")
+
+
+def hint(label: str, subject: str, frm: str, seq: int, at: int = NOW, ttl: int = 3600, uri="wss://relay.example.com/dsip",
+         credentials: str | None = B_ALICE) -> dict:
+    p = {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": uid(label, at), "from": frm,
+         "subject": subject, "endpoints": [{"uri": uri, "bindings": ["ws/2.0"]}]}
+    if credentials is not None:
+        p["credentials"] = H.bundle_name(credentials)
+    p.update(seq=seq, issued_at=at, expires_at=at + ttl)
+    return p
+
+
+def signed(payload: dict, signer_name: str, kid: str | None = None, **kw) -> dict:
+    """A hint's protected header carries `alg` and `kid` and nothing else (§2)."""
+    k = F.KEYS[signer_name]
+    return E.sign(payload, k, kid or k.kid, **kw)
+
+
+def node_context(*bundles: str, **over) -> dict:
+    """What a hints node holds: no delegations and no key records of its own, only the bundles it was given."""
+    ctx = {"now": NOW, "did_documents": F.did_documents(), "bundles": list(bundles or (B_ALICE, B_ALICE_PHONE)),
+           "seen_ids": [], "supported": F.SUPPORTED}
+    ctx.update(over)
+    return ctx
 
 
 def dv(vid, desc, refs, env, expect, existing=None, ctx=None):
-    context = ctx or default_context()
+    context = ctx or node_context()
     if existing is not None:
         context["existing"] = existing
     return vector(f"dht/{vid}", "dht", desc, refs, context, {"envelope": env}, expect)
@@ -30,13 +79,13 @@ def dv(vid, desc, refs, env, expect, existing=None, ctx=None):
 def vectors() -> list[dict]:
     out = []
     h1 = signed(hint("h1", ALICE, ALICE, 1), "alice")
-    out.append(dv("valid-self-signed-did-key", "Hint for alice signed by alice's own did:key — zero external resolution.",
+    out.append(dv("valid-self-signed", "Hint for alice signed by alice's own did:dsip key, verified with the key record in the bundle it names — zero external resolution.",
                   ["§8.3", "§8.5"], h1, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")))
-    h1_dev = signed(hint("h1d", ALICE, ALICE, 1, at=NOW - 60), "alice-phone")
-    out.append(dv("valid-delegated-device", "Hint for alice signed by alice-phone under a live delegation.", ["§8.3", "§7.4"],
+    h1_dev = signed(hint("h1d", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone")
+    out.append(dv("valid-delegated-device", "Hint for alice signed by alice-phone, verified with the two key records and the delegation in its bundle.", ["§8.3", "§7.4"],
                   h1_dev, accept(type="reachability-hint", signer=APH, identity=ALICE, winner="input", conflict="none")))
     # spec-gap 189: a hint may list the extensions its subject supports; a node that knows none of them stores it
-    listing = {**hint("h1x", ALICE, ALICE, 1, at=NOW - 60), "dsip": {**F.VERSION_TRANSPORT, "extensions": ["profile-card/1.0"]}}
+    listing = {**hint("h1x", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "dsip": {**F.VERSION_TRANSPORT, "extensions": ["profile-card/1.0"]}}
     out.append(dv("hint-lists-extension", "A hint whose dsip.extensions lists profile-card/1.0: the subject's device saying it "
                   "supports the extension (§19.4). It is a hint like any other to a node, which need not know the extension.",
                   ["§8.3", "§19.4", "§11.2"], signed(listing, "alice-phone"),
@@ -44,10 +93,17 @@ def vectors() -> list[dict]:
     raw = b64url_decode(h1["payload"]).decode().replace("relay.example.com", "evil.example.com")
     out.append(dv("tampered-endpoint", "Endpoint URI altered after signing.", ["§8.3"],
                   {**h1, "payload": b64url_encode(raw.encode())}, reject("signature-invalid")))
-    out.append(dv("non-delegated-signer", "mallory publishes a hint for alice.", ["§8.3", "§7.4"],
-                  signed(hint("hm", ALICE, ALICE, 5), "mallory"), reject("signer-mismatch")))
-    out.append(dv("subject-not-signer-identity", "bob-phone (delegated by bob) publishes a hint whose subject is alice.", ["§8.3"],
-                  signed(hint("hb", ALICE, F.did("bob"), 1), "bob-phone"), reject("hint-subject-mismatch")))
+    out.append(dv("non-delegated-signer", "mallory publishes a hint for alice naming alice's bundle: the bundle holds no "
+                  "record of mallory's key, so the kid does not resolve.", ["§8.3", "§7.4"],
+                  signed(hint("hm", ALICE, ALICE, 5), "mallory"), reject("kid-unresolvable")))
+    out.append(dv("non-delegated-signer-known-key", "The same from mallory, to a verifier that holds mallory's key record: "
+                  "the signature verifies and nothing links mallory to alice.", ["§8.3", "§7.4"],
+                  signed(hint("hm", ALICE, ALICE, 5), "mallory"), reject("signer-mismatch"),
+                  ctx=node_context(key_records=F.key_records("mallory"))))
+    out.append(dv("subject-not-signer-identity", "bob-phone (delegated by bob) publishes a hint whose subject is alice, with no "
+                  "bundle, to a verifier that holds bob's records and delegations.", ["§8.3"],
+                  signed(hint("hb", ALICE, BOB, 1, credentials=None), "bob-phone"), reject("hint-subject-mismatch"),
+                  ctx=default_context()))
     out.append(dv("expired-record", "Record past expiration is invalid.", ["§8.3"],
                   signed(hint("hx", ALICE, ALICE, 1, at=NOW - 200, ttl=100), "alice"), reject("expired")))
     h2 = signed(hint("h2", ALICE, ALICE, 2, at=NOW - 30), "alice")
@@ -99,7 +155,136 @@ def vectors() -> list[dict]:
     out.append(dv("hint-id-already-seen", "A hint whose id the receiver has already seen is not a duplicate-id rejection: hint ids are "
                   "not deduplicated, §8.3 decides a re-observed hint (§12.9, spec-gap 141).", ["§12.9", "§8.3"], held,
                   accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
-                  ctx=default_context(seen_ids=[hint("hh", ALICE, ALICE, 3, at=NOW - 1000)["id"]])))
-    from .key_agreement import hint_vectors
-    out += hint_vectors(hint, dv, accept)
+                  ctx=node_context(seen_ids=[hint("hh", ALICE, ALICE, 3, at=NOW - 1000)["id"]])))
+    out += bundle_vectors()
+    return out
+
+
+
+def bundle_vectors() -> list[dict]:
+    """Thin hints and the credential bundle (DHT Hints Profile §2, §2.1, §4 steps 1–2; 2.0, spec-gap 205)."""
+    out = []
+    R = ["§8.3", "§7.2", "§7.4"]
+    ok_self = accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")
+    ok_dev = accept(type="reachability-hint", signer=APH, identity=ALICE, winner="input", conflict="none")
+    WEB = F.BOB_WEB
+    BPH = F.did("bob-phone")
+
+    def self_hint(label, b, **kw):
+        return signed(hint(label, ALICE, ALICE, 1, credentials=b, **kw), "alice")
+
+    def dev_hint(label, b, at=NOW - 60, **kw):
+        return signed(hint(label, ALICE, ALICE, 1, at=at, credentials=b, **kw), "alice-phone")
+
+    # --- which credentials a hint needs
+    web = signed(hint("cw", WEB, WEB, 1, credentials=None), "bob", F.web_kid(WEB))
+    out.append(dv("no-credentials-document-key", "A did:web subject's hint signed by a key of its document needs nothing: "
+                  "`credentials` is absent.", R, web,
+                  accept(type="reachability-hint", signer=WEB, identity=WEB, winner="input", conflict="none"), ctx=node_context()))
+    b_web = bundle("bob", "bob-phone", subject=WEB, key_agreement=None)
+    out.append(dv("document-subject-device", "A did:web subject's hint signed by a did:dsip device: the bundle holds the "
+                  "device's key record and its delegation, signed by the document's key.", R,
+                  signed(hint("cwd", WEB, WEB, 1, at=NOW - 60, credentials=b_web), "bob-phone"),
+                  accept(type="reachability-hint", signer=BPH, identity=WEB, winner="input", conflict="none"),
+                  ctx=node_context(b_web)))
+    out.append(dv("credentials-absent-did-dsip", "A did:dsip subject's hint that names no bundle, to a node that holds no key "
+                  "record: its kid does not resolve.", R, self_hint("cn", None), reject("kid-unresolvable")))
+    other = bundle("alice", key_agreement=None)
+    out.append(dv("credentials-missing", "The hint names a bundle the node does not hold (it holds two others of the "
+                  "subject): not stored until the bundle is obtained.", R, self_hint("cm", other), reject("credentials-missing")))
+    out.append(dv("credentials-not-a-hash", "`credentials` is not a string that names a held bundle: reported as missing, "
+                  "before the schema is looked at.", R, signed({**hint("cx", ALICE, ALICE, 1), "credentials": 7}, "alice"),
+                  reject("credentials-missing")))
+    out.append(dv("key-agreement-is-not-a-member", "1.x's `key_agreement` hint member is not a 2.0 member: the hint schema "
+                  "refuses it.", R, signed({**hint("ck", ALICE, ALICE, 1), "key_agreement": {"protected": "e30", "payload": "e30", "signature": "AA"}},
+                                           "alice"), reject("schema-invalid")))
+
+    # --- the protected header presents nothing
+    out.append(dv("header-carries-delegations", "A hint whose protected header carries `delegations` is refused, whatever its "
+                  "bundle.", R, signed(hint("hd", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone",
+                                       header_extra={"delegations": [json.loads(B_ALICE_PHONE)["delegation"]]}),
+                  reject("hint-header")))
+    out.append(dv("header-carries-dsip-keys", "A hint whose protected header carries `dsip_keys` is refused.", R,
+                  signed(hint("hk", ALICE, ALICE, 1), "alice", header_extra={"dsip_keys": F.key_records("alice")}),
+                  reject("hint-header")))
+    big = hint("hl", ALICE, ALICE, 1)
+    big["endpoints"] = [{"uri": f"wss://relay{i:03d}.example.com/dsip", "bindings": ["ws/2.0"]} for i in range(60)]
+    out.append(dv("hint-too-large", "A hint whose encoded envelope is over 8,192 bytes.", ["§8.3"], signed(big, "alice"),
+                  reject("hint-too-large")))
+
+    # --- checking the bundle (§2.1), in its order
+    def bad(vid, desc, b, code, hint_env=None):
+        out.append(dv(vid, desc, R, hint_env or self_hint(vid, b), reject(code), ctx=node_context(b)))
+
+    bad("bundle-not-json", "The named bytes are not JSON.", "not a bundle", "credentials-invalid")
+    bad("bundle-float", "The bundle holds a float: it does not obey §10.3.", bundle("alice", version=1.5), "credentials-invalid")
+    bad("bundle-too-large", "A bundle over 32,768 bytes.", bundle("alice", padding="x" * 30000), "credentials-invalid")
+    bad("bundle-without-keys", "A bundle with no `keys` member does not match its schema.",
+        json.dumps({"subject": ALICE}, separators=(",", ":")), "credentials-invalid")
+    bad("bundle-three-keys", "More than 2 key records.", bundle("alice", keys=F.key_records("alice", "alice-phone", "alice-laptop")),
+        "credentials-invalid")
+    b_bob = bundle("bob", key_agreement=None)
+    bad("bundle-other-subject", "The named bundle is another subject's.", b_bob, "credentials-invalid")
+    bad("bundle-stray-key", "A key record that is neither the subject's nor the delegated device's.",
+        bundle("alice", keys=F.key_records("alice", "mallory")), "credentials-invalid",
+        signed(hint("bsk", ALICE, ALICE, 5, credentials=bundle("alice", keys=F.key_records("alice", "mallory"))), "mallory"))
+    bad("bundle-key-not-a-record", "A `keys` entry that is no key record of anything (a 32-byte value).",
+        bundle("alice", keys=[b64url_encode(bytes(32))]), "credentials-invalid")
+    mallory_deleg = F.make_delegation(F.KEYS["mallory"], ALICE, APH)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=mallory_deleg)
+    bad("bundle-delegation-not-by-subject", "The delegation names the subject and is signed by mallory, whose key the bundle "
+        "does not hold.", b, "delegation-invalid", dev_hint("bdn", b))
+    bob_deleg = F.make_delegation(F.KEYS["bob"], BOB, F.did("bob-phone"))
+    b = bundle("alice", keys=F.key_records("alice", "bob-phone"), delegation=bob_deleg, key_agreement=None)
+    bad("bundle-delegation-other-subject", "The delegation is bob's to bob-phone, in alice's bundle: bob's key record is not "
+        "one the bundle may hold or the node holds.", b, "delegation-invalid")
+    b = bundle("alice", key_agreement=E.sign(ka(BOB, K1), F.KEYS["bob"], F.kid("bob")))
+    bad("bundle-key-agreement-other-subject", "The key agreement delegation is bob's.", b, "key-agreement-invalid")
+    b = bundle("alice", "alice-phone", key_agreement=E.sign(ka(ALICE, K1), F.KEYS["alice-phone"], F.kid("alice-phone")))
+    bad("bundle-key-agreement-device-signed", "The key agreement delegation is signed by the device, not the identity.", b,
+        "key-agreement-invalid", dev_hint("bkd", b))
+    good_ka = E.sign(ka(ALICE, K1), F.KEYS["alice"], F.kid("alice"))
+    tampered = {**good_ka, "payload": b64url_encode(b64url_decode(good_ka["payload"]).decode().replace(
+        b64url_encode(K1), b64url_encode(K2)).encode())}
+    bad("bundle-key-agreement-tampered", "The key agreement delegation's key changed after signing.",
+        bundle("alice", key_agreement=tampered), "key-agreement-invalid")
+    b = bundle("alice", keys=F.key_records("alice", "mallory"), delegation=mallory_deleg, key_agreement=tampered)
+    bad("bundle-order-keys-first", "A stray key, a bad delegation and a bad key agreement delegation at once: the keys are "
+        "checked first.", b, "credentials-invalid")
+
+    msg = F.make_delegation(F.KEYS["alice"], ALICE, APH, capabilities=("dsip.signaling", "dsip.messaging"), mls=None)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=msg)
+    bad("bundle-delegation-breaks-mls-key-rule", "The delegation grants dsip.messaging and names no `mls_key`: it is no "
+        "DeviceDelegation (§7.4), and the bundle is refused though the hint is signed by the subject itself and needs "
+        "no delegation.", b, "delegation-invalid")
+    own = E.sign(ka(ALICE, K1), F.KEYS["alice"], F.kid("alice"), {"dsip_keys": F.key_records("alice")})
+    b = bundle("alice", keys=[], key_agreement=own)
+    bad("bundle-key-agreement-own-keys-serve-it-alone", "The bundle holds no key record; its key agreement delegation "
+        "carries the subject's in its own header and verifies by it. That record serves the delegation alone: the "
+        "hint's kid does not resolve.", b, "kid-unresolvable")
+
+    # --- what the bundle check leaves to the hint's own time
+    b = bundle("alice", key_agreement=E.sign(ka(ALICE, K1, issued_at=NOW - 1000, life=100), F.KEYS["alice"], F.kid("alice")))
+    out.append(dv("bundle-key-agreement-expired-kept", "An expired key agreement delegation does not make the bundle invalid: "
+                  "expiry is not a bundle check, and the hint verifies.", R, self_hint("bke", b), ok_self, ctx=node_context(b)))
+    b = bundle("alice", note="a member this version does not know")
+    out.append(dv("bundle-unknown-member", "A bundle member the receiver does not know is ignored.", R, self_hint("bum", b),
+                  ok_self, ctx=node_context(b)))
+    a = F.KEYS["alice"]
+    ended = F.make_delegation(a, ALICE, APH, issued_at=NOW - 86400, expires_at=NOW - 500)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=ended)
+    out.append(dv("delegation-live-at-hint-time", "The delegation ended 500 s ago; the hint was signed 1,000 s ago and is still "
+                  "live. A delegation's time is judged at the hint's own `issued_at`: accepted.", R,
+                  dev_hint("dlt", b, at=NOW - 1000), ok_dev, ctx=node_context(b)))
+    out.append(dv("delegation-ended-before-hint", "The same delegation, and a hint signed 100 s ago, after it ended.", R,
+                  dev_hint("deb", b, at=NOW - 100), reject("delegation-expired"), ctx=node_context(b)))
+    later = F.make_delegation(a, ALICE, APH, issued_at=NOW - 30, expires_at=NOW + 86400)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=later)
+    out.append(dv("delegation-not-yet-issued-at-hint-time", "The delegation was issued after the hint was signed.", R,
+                  dev_hint("dny", b, at=NOW - 60), reject("delegation-expired"), ctx=node_context(b)))
+    nosig = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",))
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=nosig)
+    out.append(dv("delegation-without-signaling", "The bundle's delegation is the subject's and lacks `dsip.signaling`: the "
+                  "bundle is good, the hint does not bind.", R, dev_hint("dws", b), reject("delegation-capability"),
+                  ctx=node_context(b)))
     return out

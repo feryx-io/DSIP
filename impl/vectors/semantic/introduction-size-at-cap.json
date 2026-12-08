@@ -2,27 +2,27 @@
   "vector": "semantic/introduction-size-at-cap",
   "format": 1,
   "kind": "semantic",
-  "description": "Encoded size exactly 4,096 is allowed.",
+  "description": "Encoded size exactly 32,768 is allowed.",
   "spec_ref": [
     "§19.4"
   ],
   "context": {
     "now": 1760000000,
     "supported": {
-      "core": "1.0",
+      "core": "2.0",
       "profiles": [
         "interactive-media/1.0",
         "verified-broadcast/1.0"
       ],
       "extensions": []
     },
-    "encoded_size": 4096
+    "encoded_size": 32768
   },
   "input": {
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
           "interactive-media/1.0"
         ],
@@ -31,7 +31,7 @@
       },
       "type": "introduction",
       "id": "01K742SG00Z41R1RN63EB956CH",
-      "from": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+      "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
       "to": "did:web:example.com:users:bob",
       "identity": {
         "display_name": "Carol Nguyen",

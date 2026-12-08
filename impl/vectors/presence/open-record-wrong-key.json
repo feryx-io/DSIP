@@ -12,15 +12,15 @@
   "input": {
     "check": "open-record",
     "record": {
-      "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+      "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
       "kid": "main.0",
       "seq": 1,
       "expires_at": 1760000300,
-      "sealed_state": "fJOpLar7dOxRS2j6LeV89N1bVh5YU8nBZjPcGALoJhznonJYdjo-JyTsGT5rNwT98WFaQufMRybMnCbjCL0faLIyevTjuK2V-259QyCmISOEjnEZlgqs5nTiDYEcTOYBKlRKJucpe5cjCwZw4YtgxwRgtrPkW4ADs8O00aYQzLjBHP1Kiy_Jxq7b8zFfCcgfAR9rBynTw9WKQsdF"
+      "sealed_state": "fJOpLar7dOxRS2j6ZNePEIlRTzoK1iRjYZYlfukG1_am-J00btBLOggwRsJgV2rNoKZHLX8dOcXG_RTtWha2c34dHI-LYMOD12WZAd2Wo1nX_W-YeVdoJZDZ_vR8yEW2WtVU1espgfH8WHEpsNKSyavyjD2riXxZqEpd47QH_uOlImhmMfmI2rF-2LCmLSZXFu1bLbFKbEd5LWZh"
     },
     "keys": {
-      "main.0": "650a8af38ee3626fa47ca5c5a880a3f67764c3fc28bcdf611e14d658f916ef37"
+      "main.0": "63f77ae60a3f98bb90848c67653353e1de276b048b7f6909975282432191d987"
     }
   },
   "expect": {

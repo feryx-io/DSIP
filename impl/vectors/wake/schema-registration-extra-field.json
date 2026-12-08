@@ -12,7 +12,7 @@
     "schema": "wake-registration",
     "value": {
       "type": "WakeRegistration",
-      "key": "did:key:z6MkmKLy2152iTZStcAyu2FjSRHFjN3V58uqgeN1iVrpC8Vo",
+      "key": "did:dsip:acict5xdkxr3vb7bkbmje45a3vs4nsm5kd5hofdhf64d55kzl74q",
       "waker": "did:web:relay.example.com",
       "gateway": "did:web:push.dsip.example",
       "handle": "h-apns-bob-phone-0001",

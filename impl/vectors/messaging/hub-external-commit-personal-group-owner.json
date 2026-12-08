@@ -24,7 +24,7 @@
         "event": {
           "deposit": {
             "id": "01K742SG00WD3KP7RB2G8DRMFP",
-            "device": "did:key:z6MkBobTablet",
+            "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
             "identity": "did:web:example.com:users:bob",
             "class": "handshake",
             "epoch": 1,
@@ -34,7 +34,7 @@
               "adds": [
                 {
                   "identity": "did:web:example.com:users:bob",
-                  "device": "did:key:z6MkBobTablet"
+                  "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
                 }
               ],
               "removes": []
@@ -50,7 +50,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:key:z6MkBobTablet",
+              "to": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "in_reply_to": "01K742SG00WD3KP7RB2G8DRMFP",
               "seq": 1
             }
@@ -61,7 +61,7 @@
           "next_seq": 2,
           "roster": {
             "did:web:example.com:users:bob": [
-              "did:key:z6MkBobTablet"
+              "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
             ]
           },
           "pending": {},

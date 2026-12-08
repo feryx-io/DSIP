@@ -1207,7 +1207,7 @@ def vectors() -> list[dict]:
         sf({"recv": msg("cancel", "c", APH, sid, NOW + 5, reason="session.answered-elsewhere")},
            [{"deliver": {"leg": BLA, "type": "cancel", "reason": "session.answered-elsewhere"}}], {},
            **{sid: {"legs": {BPH: "answered", BLA: "cancelled"}, "outcome": "answered"}}),
-        sf({"relay": "bind", "device": "did:key:z6MkBobTablet111111111111111111111111111111", "identity": BOB}, [], {},
+        sf({"relay": "bind", "device": "did:dsip:bobtabletxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaaa", "identity": BOB}, [], {},
            **{sid: {"legs": {BPH: "answered", BLA: "cancelled"}, "outcome": "answered"}}),
     ], component="relay"))
     out.append(trace("relay-bye-queued-for-reconnecting-device",
@@ -1233,7 +1233,7 @@ def vectors() -> list[dict]:
     # pass with no message for it; after that its session is routed by `to`, as after a restart (§13.3, spec-gap 82).
     # (b) An identity or device is known while bound and for offline_retention_s after its last binding ended; past that,
     # with nothing held for it, it is never-seen again (§13.3 "within the relay's retention window").
-    tab = "did:key:z6MkBobTablet111111111111111111111111111111"
+    tab = "did:dsip:bobtabletxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaaa"
     out.append(trace("relay-attempt-forgotten-after-the-queue-cap",
                      "The attempt is held until more than 1800 s (the T-Queue cap) pass with no message for it (spec-gap 131): a "
                      "queued progress restarts the count; once forgotten, a late answer is routed by `to`, not forwarded, and a "
@@ -1360,7 +1360,7 @@ def vectors() -> list[dict]:
 
     # --- spec-gap 82: session traffic for a session this relay holds no attempt for (a relay that restarted mid-call)
     lost = uid("sess-before-restart", NOW - 600)
-    gone = "did:key:z6MkNobodyHereAtAll11111111111111111111111111"
+    gone = "did:dsip:nobodyhereatallxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaa"
     refs82 = ["§13.2", "§13.3", "§12.7"]
     out.append(trace("relay-unknown-session-routed-by-to",
                      "A relay that holds no attempt for a session (it restarted mid-call) still routes that session's traffic like "
@@ -1382,7 +1382,7 @@ def vectors() -> list[dict]:
         sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
         sf({"relay": "bind", "device": BLA, "identity": BOB}, [], {}),
         sf({"recv": msg("cancel", "c82", APH, lost, NOW, to=BOB, reason="user.cancelled")},
-           [{"deliver": {"leg": BLA, "type": "cancel", "id": uid("c82", NOW)}}, {"deliver": {"leg": BPH, "type": "cancel", "id": uid("c82", NOW)}}], {}),
+           [{"deliver": {"leg": leg, "type": "cancel", "id": uid("c82", NOW)}} for leg in sorted([BLA, BPH])], {}),
     ], component="relay"))
     out.append(trace("relay-unknown-session-held-for-known-offline",
                      "…held for a recipient that is known and offline (§13.3), and flushed when it binds again.", refs82, None, [
@@ -1455,7 +1455,7 @@ def vectors() -> list[dict]:
            **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         sf({"recv": msg("progress", "lp2", BLA, sid, NOW + 4, status="ringing")}, [{"forward": {"type": "progress", "status": "ringing", "from": BLA}}], {}),
         sf({"advance": 1}, [], {}),
-        sf({"relay": "bind", "device": "did:key:z6MkBobTablet111111111111111111111111111111", "identity": BOB}, [], {},
+        sf({"relay": "bind", "device": "did:dsip:bobtabletxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaaa", "identity": BOB}, [], {},
            **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
     ], component="relay"))
     out.append(trace("relay-cancel-reaches-live-legs-in-device-order",
@@ -1465,8 +1465,7 @@ def vectors() -> list[dict]:
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("cancel", "c", APH, sid, NOW + 2, reason="user.cancelled")},
-              [{"deliver": {"leg": BLA, "type": "cancel", "reason": "user.cancelled"}},
-               {"deliver": {"leg": BPH, "type": "cancel", "reason": "user.cancelled"}}],
+              [{"deliver": {"leg": leg, "type": "cancel", "reason": "user.cancelled"}} for leg in sorted([BLA, BPH])],
               **{sid: {"legs": {BPH: "cancelled", BLA: "cancelled"}, "outcome": "cancelled"}}),
     ], component="relay"))
     # spec-gap 98 (fuzz seed 274): one device's store-and-forward flush is in arrival order, whether each envelope
@@ -1542,7 +1541,7 @@ def vectors() -> list[dict]:
 
     # ---------------------------------------------------------------- §22 / §9.3 broadcast (Phase 3)
     STREAM = BOB + ":radio:main"
-    AUTH = "did:key:z6MkAuthorityRelay11111111111111111111111111"
+    AUTH = "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa"
     VARS = [{"id": "main-opus", "media": ["audio"], "codec": "codec:audio/opus", "transport": "transport:webrtc", "uri": "wss://live.example/main"},
             {"id": "main-aac-hls", "media": ["audio"], "codec": "codec:audio/aac", "transport": "transport:hls", "uri": "https://live.example/main.m3u8"}]
     PUB1, PUB2 = uid("pub-1", NOW), uid("pub-2", NOW + 100)
@@ -1696,7 +1695,7 @@ def vectors() -> list[dict]:
               [notify(APH, SUB1, 1, "active", {"event": "presence", "state": "offline"})]),
         bstep({"relay": "bind", "device": BPH, "identity": BOB}, [notify(APH, SUB1, 2, "active", {"event": "presence", "state": "available"})]),
         bstep({"relay": "unbind", "device": BPH, "identity": BOB}, [notify(APH, SUB1, 3, "active", {"event": "presence", "state": "offline"})]),
-        bstep({"recv": subscribe("sub-2", APH, "did:key:z6MkNobodyHereAtAll11111111111111111111111111", ["presence"], 600, NOW + 2)},
+        bstep({"recv": subscribe("sub-2", APH, "did:dsip:nobodyhereatallxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaa", ["presence"], 600, NOW + 2)},
               [S(type="reject", to=APH, session=SUB2, reason="policy.blocked")]),
     ]))
     out.append(btrace("broadcast-authority-publication-expiry",
@@ -1741,7 +1740,7 @@ def vectors() -> list[dict]:
               subscriptions={SUB1: {"target": STREAM, "state": "rejected", "seq": 0}, SUB2: {"target": BOB, "state": "lapsed", "seq": 1}}),
     ], component="subscriber"))
 
-    UNKNOWN = "did:key:z6MkNobodyHereAtAll11111111111111111111111111"
+    UNKNOWN = "did:dsip:nobodyhereatallxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaa"
     def rinbox(event, emit, inbox, **attempts):
         st = rstep(event, emit, **attempts)
         st["expect"]["inbox"] = inbox

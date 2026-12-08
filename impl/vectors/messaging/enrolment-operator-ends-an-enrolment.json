@@ -21,7 +21,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:example.com:users:bob",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "id": "01K742SG00WVJ504BQ7KHHH3G8"
           }
         }
@@ -30,7 +30,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:carol.example",
-            "device": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+            "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "id": "01K742SG004JM15MNKTA24FRXQ"
           }
         }
@@ -46,7 +46,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:carol.example",
-            "device": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+            "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "id": "01K742SG005TTX5W1JKZ8XQ507"
           }
         }
@@ -55,7 +55,7 @@
         "event": {
           "owner_op": {
             "identity": "did:web:example.com:users:bob",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "id": "01K742SG0005TVM9VQQ6BKQP8J"
           }
         }
@@ -83,7 +83,7 @@
         "emit": [
           {
             "error": {
-              "to": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
+              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG004JM15MNKTA24FRXQ",
               "reason": "mailbox.not-served"
             }
@@ -129,7 +129,7 @@
         "emit": [
           {
             "error": {
-              "to": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
               "in_reply_to": "01K742SG0005TVM9VQQ6BKQP8J",
               "reason": "mailbox.not-served"
             }

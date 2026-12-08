@@ -10,7 +10,7 @@
   "context": {
     "now": 1760000000,
     "supported": {
-      "core": "1.0",
+      "core": "2.0",
       "profiles": [
         "interactive-media/1.0",
         "verified-broadcast/1.0"
@@ -21,8 +21,8 @@
   "input": {
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [],
         "extensions": [],
         "critical": []
@@ -30,7 +30,7 @@
       "type": "error",
       "id": "01K742SG00X6KAQ6R38DB0QXNM",
       "from": "did:web:relay.example.com",
-      "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+      "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
       "reason": "transport.replaced",
       "issued_at": 1760000000,
       "expires_at": 1760000030

@@ -3,7 +3,7 @@
  *
  * Spec: M§5.1 (refusal order, 60 s / 10 s lifetimes, MAX_MLS_BYTES), M§5.2 (deposit classes and
  * their fields), M§5.5 (key-packages), M§5.7 / M§4.4 (mailbox modes), §19.4 (a carried
- * introduction keeps its 4,096-byte cap).
+ * introduction keeps its 32,768-byte cap).
  */
 import type { JsonObject } from "../did.js";
 import { reject, type Verdict } from "../verdict.js";
@@ -11,13 +11,13 @@ import { messagingSchemas } from "./schemas.js";
 import { introductionCapCompact } from "../profile-card.js";
 
 /** Spec: M§5.1 */
-export const MAX_MLS_BYTES = 24576;
+export const MAX_MLS_BYTES = 131072;
 const MAX_LIFETIME_S = 60;
 const MAX_EPHEMERAL_LIFETIME_S = 10;
 /** Spec: §19.4 */
 
 /** Profile message types (the other schemas in the set are content objects and documents). */
-const MESSAGE_TYPES = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put", "mailbox-config"];
+const MESSAGE_TYPES = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put", "mailbox-config", "welcome-origin"];
 
 /** Spec: M§4.4 — registry `dsip-mailbox-mode`. */
 const MODES = ["sync", "queue"];
@@ -30,7 +30,8 @@ const MODES = ["sync", "queue"];
  * `ratchet_tree_blob` wherever a tree travels (M§6.4): commits, welcomes, GroupInfo.
  */
 const CLASS_FIELDS: Record<string, { required: string[]; optional: string[] }> = {
-  handshake: { required: ["group", "mls"], optional: ["welcome", "group_info", "ratchet_tree_blob", "grants", "seq"] },
+  // `origin`: the adder device's `welcome-origin` for the `welcome` beside it (M§14.2; 2.0, spec-gap 208)
+  handshake: { required: ["group", "mls"], optional: ["welcome", "group_info", "ratchet_tree_blob", "grants", "origin", "seq"] },
   application: { required: ["group", "mls"], optional: ["seq", "blobs"] },
   // `seq`: the adding commit's, so the new member knows where it starts counting (spec-gap 83)
   welcome: { required: ["group", "mls", "hub"], optional: ["ratchet_tree_blob", "grants", "origin", "successor_of", "seq"] },
@@ -72,7 +73,7 @@ export function checkMessage(payload: JsonObject): Verdict {
       if (typeof value === "string" && decodedLength(value) > MAX_MLS_BYTES) return reject("object-too-large", "mailbox.object-too-large");
     }
     if (typeof payload["envelope"] === "string" && payload["class"] === "introduction") {
-      // §19.4: 4,096 bytes, or 16,384 for one that carries `sealed` and lists profile-card/1.0
+      // §19.4: 32,768 bytes, or 45,056 for one that carries `sealed` and lists profile-card/1.0
       if (Buffer.byteLength(payload["envelope"], "utf8") > introductionCapCompact(payload["envelope"])) {
         return reject("introduction-too-large", "transport.envelope-too-large");
       }

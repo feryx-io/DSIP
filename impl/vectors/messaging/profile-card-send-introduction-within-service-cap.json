@@ -2,7 +2,7 @@
   "vector": "messaging/profile-card-send-introduction-within-service-cap",
   "format": 1,
   "kind": "messaging",
-  "description": "A service that advertises 16,384 takes it.",
+  "description": "A service that advertises 45,056 takes it.",
   "spec_ref": [
     "§19.4",
     "§11.4"
@@ -19,8 +19,8 @@
         "profile-card/1.0"
       ]
     },
-    "encoded_size": 9700,
-    "service_introduction_max_bytes": 16384
+    "encoded_size": 40000,
+    "service_introduction_max_bytes": 45056
   },
   "expect": {
     "card": true

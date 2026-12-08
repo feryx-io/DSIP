@@ -12,10 +12,10 @@
     "check": "sealed-introduction-open",
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [
-          "messaging/1.0"
+          "messaging/2.0"
         ],
         "extensions": [],
         "critical": []
@@ -31,7 +31,7 @@
       "expires_at": 1760604800,
       "purpose": "Hello"
     },
-    "recipient_ed25519_seed_hex": "debb1447ad694df3f8e947ff249a52e382f5e0f539abf79c4710beefd2f89b64"
+    "recipient_seed_hex": "23ffe964504ccca151e82e55ae8030b7537ead34ee7b556d815708d9cbe7c725"
   },
   "expect": {
     "verdict": "accept",

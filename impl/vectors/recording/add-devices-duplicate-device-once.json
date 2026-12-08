@@ -12,11 +12,11 @@
     "check": "add-devices",
     "target": "did:web:acme.example:bob",
     "self_identity": "did:web:alice.example",
-    "self_device": "did:key:z6MkAlicePhone",
+    "self_device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
     "purpose": "conversation",
     "key_packages": [
       {
-        "device": "did:key:z6MkBobPhone",
+        "device": "did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "identity": "did:web:acme.example:bob",
         "capabilities": [
           "dsip.signaling",
@@ -24,7 +24,7 @@
         ]
       },
       {
-        "device": "did:key:z6MkBobPhone",
+        "device": "did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "identity": "did:web:acme.example:bob",
         "capabilities": [
           "dsip.signaling",
@@ -32,7 +32,7 @@
         ]
       },
       {
-        "device": "did:key:z6MkBobLaptop",
+        "device": "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "identity": "did:web:acme.example:bob",
         "capabilities": [
           "dsip.signaling",
@@ -43,8 +43,8 @@
   },
   "expect": {
     "add": [
-      "did:key:z6MkBobPhone",
-      "did:key:z6MkBobLaptop"
+      "did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     ]
   }
 }

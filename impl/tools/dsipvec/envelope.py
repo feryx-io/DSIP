@@ -6,11 +6,12 @@ through signature verification and only then decoded — never re-serialized.
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 from typing import Any
 
-from .crypto import (KeyPair, b64url_decode, b64url_encode, ed25519_verify,
-                     public_from_did_key, b58_decode, ED25519_PUB_MULTICODEC)
+from .crypto import KeyPair, b64url_decode, b64url_encode
+from . import pq
 from .verdict import Verdict
 from .wire import parse_payload, DID_RE
 from . import ulid as ulid_mod
@@ -20,13 +21,15 @@ ULID_TOLERANCE_S = 300         # §20.6, Impl: tolerance = replay window (spec-g
 INTRODUCTION_MAX_VALIDITY_S = 604800  # §19.4; Impl: enforced at stage 9 (spec-gap 31)
 HINT_MAX_VALIDITY_S = 3600  # §12.9, DHT profile §2 (v0.8, spec-gap 96)
 PRESENCE_MAX_VALIDITY_S = 3600  # §12.9, Presence Profile P§3 (v0.17, spec-gap 134)
-WS_MAX_ENVELOPE_BYTES = 65536  # §13.2
+WS_MAX_ENVELOPE_BYTES = 524288  # §13.2, ws/2.0 (spec-gap 200)
+ALG = pq.ALG  # §10.2, the one algorithm
+MAX_DSIP_KEYS = 4  # §7.2
 SIGNALING_CAPABILITY = "dsip.signaling"
 
 
 # ---------------------------------------------------------------- construction
 
-def protected_header(kid: str, alg: str = "EdDSA", **extra) -> dict:
+def protected_header(kid: str, alg: str = ALG, **extra) -> dict:
     h = {"alg": alg, "kid": kid, "typ": "dsip+json"}
     h.update(extra)
     return h
@@ -38,7 +41,7 @@ def encode_payload(payload: dict) -> bytes:
 
 
 def sign_bytes(payload_bytes: bytes, signer: KeyPair, kid: str, header_extra: dict | None = None,
-               alg: str = "EdDSA") -> dict:
+               alg: str = ALG) -> dict:
     header = protected_header(kid, alg, **(header_extra or {}))
     prot = b64url_encode(encode_payload(header))
     pay = b64url_encode(payload_bytes)
@@ -46,12 +49,12 @@ def sign_bytes(payload_bytes: bytes, signer: KeyPair, kid: str, header_extra: di
     return {"protected": prot, "payload": pay, "signature": b64url_encode(sig)}
 
 
-def sign(payload: dict, signer: KeyPair, kid: str, header_extra: dict | None = None, alg: str = "EdDSA") -> dict:
+def sign(payload: dict, signer: KeyPair, kid: str, header_extra: dict | None = None, alg: str = ALG) -> dict:
     return sign_bytes(encode_payload(payload), signer, kid, header_extra, alg)
 
 
 def frame(envelope: dict) -> str:
-    """The ws/1.0 text frame for an envelope (§13.2 framing)."""
+    """The ws/2.0 text frame for an envelope (§13.2 framing)."""
     return json.dumps(envelope, separators=(",", ":"))
 
 
@@ -63,8 +66,9 @@ class Context:
     did_documents: dict[str, dict] = field(default_factory=dict)
     delegations: list[dict] = field(default_factory=list)
     seen_ids: set[str] = field(default_factory=set)
-    supported: dict[str, Any] = field(default_factory=lambda: {"core": "1.0", "profiles": [], "extensions": []})
+    supported: dict[str, Any] = field(default_factory=lambda: {"core": "2.0", "profiles": [], "extensions": []})
     revocations: list = field(default_factory=list)
+    key_records: list = field(default_factory=list)
 
     @staticmethod
     def from_vector(ctx: dict) -> "Context":
@@ -73,8 +77,9 @@ class Context:
             did_documents=ctx.get("did_documents", {}) or {},
             delegations=list(ctx.get("delegations", []) or []),
             seen_ids=set(ctx.get("seen_ids", []) or []),
-            supported=ctx.get("supported") or {"core": "1.0", "profiles": ["interactive-media/1.0"], "extensions": []},
+            supported=ctx.get("supported") or {"core": "2.0", "profiles": ["interactive-media/1.0"], "extensions": []},
             revocations=list(ctx.get("revocations", []) or []),
+            key_records=list(ctx.get("key_records", []) or []),
         )
 
 
@@ -87,32 +92,48 @@ def split_kid(kid: str) -> tuple[str, str] | None:
     return did, frag
 
 
-def _multibase_to_ed25519(mb: str) -> bytes | None:
-    if not isinstance(mb, str) or not mb.startswith("z"):
+def jwk_public(jwk: Any, alg: str, length: int) -> bytes | None:
+    """The key of an AKP JWK DSIP reads (§7.2, spec-gap 198), or None for any other type, `alg` or length."""
+    if not isinstance(jwk, dict) or jwk.get("kty") != "AKP" or jwk.get("alg") != alg or not isinstance(jwk.get("pub"), str):
         return None
     try:
-        raw = b58_decode(mb[1:])
+        raw = b64url_decode(jwk["pub"])
     except ValueError:
         return None
-    if raw[:2] != ED25519_PUB_MULTICODEC or len(raw) != 34:
-        return None
-    return raw[2:]
+    # "the unpadded base64url of" the key (§7.2): one spelling, so a last character holding stray bits is not it
+    return raw if len(raw) == length and b64url_encode(raw) == jwk["pub"] else None
 
 
-def resolve_kid(kid: str, ctx: Context) -> bytes | None:
-    """DID URL → Ed25519 public key, or None. Authority: DID document only (§8.1 rule 4)."""
+def record_for(did: str, ctx: Context, presented: list | None = None) -> tuple[bytes, bytes] | None:
+    """`(sig_pub, ka_pub)` of a `did:dsip`, from a key record the verifier holds (`context.key_records`) or was
+    presented (`dsip_keys`): whatever carried it, a record counts when it hashes to the DID (§7.2)."""
+    for r in list(presented or []) + list(ctx.key_records):
+        if not isinstance(r, str):
+            continue
+        try:
+            raw = b64url_decode(r)
+        except ValueError:
+            continue
+        keys = pq.record_keys(did, raw)
+        if keys is not None:
+            return keys
+    return None
+
+
+def resolve_kid(kid: str, ctx: Context, presented: list | None = None) -> bytes | None:
+    """DID URL → composite public key, or None. Authority: the DID document, or for `did:dsip` its key record
+    (§7.2, §8.1). `did:key` is not a 2.0 method: its `kid` is unresolvable."""
     parts = split_kid(kid)
     if parts is None:
         return None
     did, frag = parts
+    if did.startswith(pq.DID_DSIP):
+        if frag != "sig":     # §7.2: #sig is the signing key; #ka signs nothing and no other fragment resolves
+            return None
+        keys = record_for(did, ctx, presented)
+        return keys[0] if keys else None
     if did.startswith("did:key:"):
-        # Self-certifying: the only verification method is the key itself; fragment must name it.
-        if frag != did[len("did:key:"):]:
-            return None
-        try:
-            return public_from_did_key(did)
-        except ValueError:
-            return None
+        return None
     doc = ctx.did_documents.get(did)
     if not isinstance(doc, dict):
         return None
@@ -123,26 +144,17 @@ def resolve_kid(kid: str, ctx: Context) -> bytes | None:
         if vid == kid or vid == f"#{frag}":
             if vm.get("controller") not in (None, did):
                 return None
-            return _multibase_to_ed25519(vm.get("publicKeyMultibase"))
+            if vm.get("type") != "JsonWebKey":
+                return None
+            return jwk_public(vm.get("publicKeyJwk"), pq.ALG, pq.SIG_PUB_LEN)
     return None
 
 
 # ---------------------------------------------------------------- raw verify (stages 2–6)
 
-@dataclass
-class Verified:
-    header: dict
-    payload: dict
-    payload_bytes: bytes
-    signer_did: str
-    kid: str
-
-
-def verify_raw(envelope: Any, ctx: Context, core_shape: bool = True) -> tuple[Verdict, Verified | None]:
-    """Stages 2–6: shape, header, kid resolution, signature, payload parse. No binding, no timing.
-
-    `core_shape=False` skips the DSIP core-field check (used for delegation credentials,
-    whose payload is a DeviceDelegation object, not a message)."""
+def verify_shape_and_header(envelope: Any) -> tuple[Verdict, tuple | None]:
+    """Stages 2–3: `envelope-shape`, `header-invalid`, `alg-unsupported`, `kid-invalid`. On accept, the decoded
+    header, the payload bytes and the signature bytes."""
     if not isinstance(envelope, dict) or set(envelope.keys()) != {"protected", "payload", "signature"}:
         return Verdict.reject("envelope-shape"), None
     try:
@@ -158,17 +170,45 @@ def verify_raw(envelope: Any, ctx: Context, core_shape: bool = True) -> tuple[Ve
         return Verdict.reject("header-invalid"), None
     if not isinstance(header, dict) or not isinstance(header.get("alg"), str) or not isinstance(header.get("kid"), str):
         return Verdict.reject("header-invalid"), None
-    if header["alg"] != "EdDSA":
-        # §10.2: Ed25519 MUST; ES256 MAY (not implemented here); everything else MUST be rejected.
+    keys = header.get("dsip_keys")
+    if "dsip_keys" in header and (not isinstance(keys, list) or len(keys) > MAX_DSIP_KEYS
+                                  or not all(isinstance(k, str) for k in keys)):
+        # §7.2: more than 4 entries is a schema failure; Impl: so is a dsip_keys that is not an array of strings
+        return Verdict.reject("header-invalid"), None
+    if header["alg"] != ALG:
+        # §10.2: ML-DSA-65-Ed25519 is the one algorithm; everything else MUST be rejected.
         return Verdict.reject("alg-unsupported"), None
-    parts = split_kid(header["kid"])
-    if parts is None:
+    if split_kid(header["kid"]) is None:
         return Verdict.reject("kid-invalid"), None
-    pub = resolve_kid(header["kid"], ctx)
+    return Verdict.accept(), (header, pay_b, sig_b)
+
+
+@dataclass
+class Verified:
+    header: dict
+    payload: dict
+    payload_bytes: bytes
+    signer_did: str
+    kid: str
+
+
+def verify_raw(envelope: Any, ctx: Context, core_shape: bool = True,
+               extra_records: list | None = None) -> tuple[Verdict, Verified | None]:
+    """Stages 2–6: shape, header, kid resolution, signature, payload parse. No binding, no timing.
+
+    `core_shape=False` skips the DSIP core-field check (used for delegation credentials,
+    whose payload is a DeviceDelegation object, not a message)."""
+    v, parsed = verify_shape_and_header(envelope)
+    if not v.ok:
+        return v, None
+    header, pay_b, sig_b = parsed
+    keys = header.get("dsip_keys")
+    parts = split_kid(header["kid"])
+    pub = resolve_kid(header["kid"], ctx, (extra_records or []) + (keys or []))
     if pub is None:
         return Verdict.reject("kid-unresolvable"), None
     signing_input = f"{envelope['protected']}.{envelope['payload']}".encode("ascii")
-    if len(sig_b) != 64 or not ed25519_verify(pub, signing_input, sig_b):
+    if not pq.verify(pub, signing_input, sig_b):
         return Verdict.reject("signature-invalid"), None
     v, payload = parse_payload(pay_b, core_shape=core_shape)
     if not v.ok:
@@ -190,6 +230,10 @@ def verify_delegation(deleg: Any, subject: str, device: str, ctx: Context,
     if (p.get("type") != "DeviceDelegation" or p.get("subject") != subject or p.get("device") != device
             or ver.signer_did != subject):
         return Verdict.reject("delegation-invalid")
+    # §7.4 (2.0, spec-gap 203): `mls_key` is the unpadded base64url of 1,312 bytes on a delegation that carries
+    # dsip.messaging and absent from any other; one that breaks the rule is no delegation, whatever it is used for
+    if not mls_key_rule_holds(p):
+        return Verdict.reject("delegation-invalid")
     caps = p.get("capabilities")
     if not isinstance(caps, list) or capability not in caps:
         return Verdict.reject("delegation-capability")
@@ -199,6 +243,19 @@ def verify_delegation(deleg: Any, subject: str, device: str, ctx: Context,
     if any(revokes(r, subject, device, ia, ctx) for r in revocations_for(subject, ctx)):
         return Verdict.reject("delegation-revoked")  # spec-gap 57 (v0.8 draft)
     return Verdict.accept()
+
+
+MLS_KEY_RE = re.compile(r"[A-Za-z0-9_-]{1749}[AQgw]\Z")
+
+
+def mls_key_rule_holds(p: dict) -> bool:
+    """§7.4: the `mls_key` half of the `device-delegation` schema. The rest of that schema (the members a delegation
+    needs) is already what the checks around this one read."""
+    caps = p.get("capabilities")
+    messaging = isinstance(caps, list) and "dsip.messaging" in caps
+    if "mls_key" not in p:
+        return not messaging
+    return messaging and isinstance(p["mls_key"], str) and MLS_KEY_RE.match(p["mls_key"]) is not None
 
 
 REVOCATIONS_DOC_FIELD = "dsipDelegationRevocations"
@@ -231,36 +288,53 @@ def revokes(rev: dict, subject: str, device: str, delegation_issued_at: int, ctx
             and delegation_issued_at <= p["revoked_at"])
 
 
-def check_binding(subject: str, device: str, presented: list, ctx: Context) -> Verdict:
+def check_binding(subject: str, device: str, presented: list, ctx: Context,
+                  capability: str = SIGNALING_CAPABILITY) -> Verdict:
     """Is `device` authorized to act for `subject`? Direct when equal; else via a presented delegation."""
     if subject == device:
         return Verdict.accept()
     candidates = [d for d in presented if isinstance(d, dict) and _names(d) == (subject, device)]
     if not candidates:
         return Verdict.reject("signer-mismatch")
-    first_failure = None
+    # Impl (spec-gap 207): one that binds wins wherever it sits; when none does, the verdict is that of the candidate
+    # that got furthest through §7.4's checks, so neither the order of a store nor a forged candidate decides it
+    furthest = None
     for d in candidates:
-        v = verify_delegation(d, subject, device, ctx)
+        v = verify_delegation(d, subject, device, ctx, capability=capability)
         if v.ok:
             return v
-        first_failure = first_failure or v
-    return first_failure
+        if furthest is None or DELEGATION_FAILURE_ORDER.index(v.code) > DELEGATION_FAILURE_ORDER.index(furthest.code):
+            furthest = v
+    return furthest
+
+
+# §7.4's checks in the order verify_delegation makes them: a later failure means more of the delegation held
+DELEGATION_FAILURE_ORDER = ("delegation-invalid", "delegation-capability", "delegation-expired", "delegation-revoked")
 
 
 def _names(deleg: dict) -> tuple | None:
+    """The pair a delegation names, read by the one payload parse there is (§10.3): a payload that parse refuses (a
+    float, a lone surrogate, not an object) names nothing, so the delegation links nothing (spec-gap 207)."""
     try:
-        p = json.loads(b64url_decode(deleg["payload"]).decode("utf-8"))
-        return (p.get("subject"), p.get("device"))
+        v, p = parse_payload(b64url_decode(deleg["payload"]), core_shape=False)
+        return (p.get("subject"), p.get("device")) if v.ok else None
     except Exception:
         return None
 
 
 # ---------------------------------------------------------------- full pipeline (stages 1–11)
 
-def verify(envelope: Any, ctx: Context, frame_text: str | None = None) -> tuple[Verdict, Verified | None]:
-    """Stages 1–11. On accept, extra carries type/signer/identity."""
+def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_records: list | None = None,
+           extra_delegations: list | None = None, binding_now: int | None = None) -> tuple[Verdict, Verified | None]:
+    """Stages 1–11. On accept, extra carries type/signer/identity.
+
+    `extra_records` and `extra_delegations` are credentials presented beside the envelope and not in its header: a
+    reachability hint's credential bundle (DHT Hints Profile §4). `binding_now` is the clock a delegation's time is
+    judged at when it is not the receiver's: a hint's own `issued_at`."""
     if frame_text is not None and len(frame_text.encode("utf-8")) > WS_MAX_ENVELOPE_BYTES:
         return Verdict.reject("frame-too-large", "transport.envelope-too-large"), None
+    if extra_records:
+        ctx = replace(ctx, key_records=list(ctx.key_records) + list(extra_records))
     v, ver = verify_raw(envelope, ctx)
     if not v.ok:
         return v, None
@@ -268,14 +342,20 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None) -> tuple[
     msg_type = p["type"]
     hello_reason = "transport.hello-rejected" if msg_type == "hello" else None
 
+    # §7.2: the key records this envelope presents also serve the delegations checked for it
+    presented_keys = [k for k in (ver.header.get("dsip_keys") or [])]
+    if presented_keys:
+        ctx = replace(ctx, key_records=list(ctx.key_records) + presented_keys)
     # Stage 7: bind kid → from (→ on_behalf_of on hello)
-    presented = list(ctx.delegations) + [d for d in (ver.header.get("delegations") or []) if isinstance(d, dict)]
-    b = check_binding(p["from"], ver.signer_did, presented, ctx)
+    presented = (list(ctx.delegations) + [d for d in (ver.header.get("delegations") or []) if isinstance(d, dict)]
+                 + list(extra_delegations or []))
+    bctx = ctx if binding_now is None else replace(ctx, now=binding_now)
+    b = check_binding(p["from"], ver.signer_did, presented, bctx)
     if not b.ok:
         return Verdict.reject(b.code, hello_reason, b.detail), None
     identity = p["from"]
     if msg_type == "hello" and isinstance(p.get("on_behalf_of"), str):
-        b = check_binding(p["on_behalf_of"], p["from"], presented, ctx)
+        b = check_binding(p["on_behalf_of"], p["from"], presented, bctx)
         if not b.ok:
             return Verdict.reject(b.code, hello_reason, b.detail), None
         identity = p["on_behalf_of"]

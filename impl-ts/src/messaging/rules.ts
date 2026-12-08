@@ -69,7 +69,7 @@ export function peerTimeline(content: { id: string; at: number }[], calls: { ses
 
 function usable(entry: JsonObject): boolean {
   const { service: _service, ...shape } = entry; // a hint entry names its service; the shape is otherwise the same
-  return messagingSchemas.valid("mailbox-service", shape) && (entry["profiles"] as string[]).includes("messaging/1.0");
+  return messagingSchemas.valid("mailbox-service", shape) && (entry["profiles"] as string[]).includes("messaging/2.0");
 }
 
 /**

@@ -11,7 +11,7 @@
     "check": "conversation",
     "leaves": [
       {
-        "device": "did:key:z6MkAlice1",
+        "device": "did:dsip:alicexaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:alice.example",
         "capabilities": [
           "dsip.signaling",
@@ -19,7 +19,7 @@
         ]
       },
       {
-        "device": "did:key:z6MkBob1",
+        "device": "did:dsip:bobxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:acme.example:bob",
         "capabilities": [
           "dsip.signaling",
@@ -27,7 +27,7 @@
         ]
       },
       {
-        "device": "did:key:z6MkBobRec",
+        "device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:acme.example:bob",
         "capabilities": [
           "dsip.signaling",
@@ -36,7 +36,7 @@
         ]
       },
       {
-        "device": "did:key:z6MkAcmeRec",
+        "device": "did:dsip:acmerecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:acme.example",
         "capabilities": [
           "dsip.messaging",
@@ -45,18 +45,18 @@
       }
     ],
     "accepted": [
-      "did:key:z6MkBobRec"
+      "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     ]
   },
   "expect": {
     "recorded": true,
     "recorders": [
       {
-        "device": "did:key:z6MkAcmeRec",
+        "device": "did:dsip:acmerecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:acme.example"
       },
       {
-        "device": "did:key:z6MkBobRec",
+        "device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "subject": "did:web:acme.example:bob"
       }
     ],

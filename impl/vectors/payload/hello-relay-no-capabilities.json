@@ -11,8 +11,8 @@
     "schema": "hello",
     "payload": {
       "dsip": {
-        "core": "1.0",
-        "min_core": "1.0",
+        "core": "2.0",
+        "min_core": "2.0",
         "profiles": [],
         "extensions": [],
         "critical": []

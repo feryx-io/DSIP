@@ -3,15 +3,16 @@
  * key agreement secret, a record's state sealed and opened, the keys a grant carries, and what a subscriber
  * can read of a body.
  *
- * Spec: P§12.1 (HKDF-SHA256 from the clamped X25519 secret: tags, key ids, keys), P§12.2 (the record:
+ * Spec: P§12.1 (HKDF-SHA256 from the X-Wing seed: tags, key ids, keys), P§12.2 (the record:
  * `{"state":"S"}` padded to 128 bytes, AES-256-GCM, the AAD), P§12.3 (`presence_keys`: HPKE to the grantee),
  * P§12.4 (unreadable records, in order, take no part in combining)
- * (`v1.0/dsip-presence-profile-v1.0-draft.md`). Contract: `impl/vectors/README.md`, "Kind: `presence`".
+ * (`v2.0/dsip-presence-profile-v2.0-draft.md`). Contract: `impl/vectors/README.md`, "Kind: `presence`".
  */
 import { createCipheriv, createDecipheriv, createHmac } from "node:crypto";
 import type { Json, JsonObject } from "../did.js";
 import { b64urlDecode, utf8Decode } from "../encoding.js";
 import { HPKE_SEALED_ALG, hpkeOpen } from "../hpke.js";
+import { base32Lower } from "../pq.js";
 import { aggregatePresence, type AggregatePresence, type PresenceRecordView } from "./presence.js";
 
 /** Spec: P§12.2 — every sealed state's plaintext length. */
@@ -25,17 +26,13 @@ const TOKEN = /^[a-z][a-z0-9-]*$/;
 const KID = /^(main|[a-z][a-z0-9-]*)\.(0|[1-9][0-9]*)$/;
 const ZERO = Buffer.from([0]);
 
-/** RFC 7748 `decodeScalar25519`. Spec: P§12.1 — keys derive from the secret as clamped. */
-export function clampSecret(secret: Buffer): Buffer {
-  const s = Buffer.from(secret);
-  s[0] = s[0]! & 248;
-  s[31] = (s[31]! & 127) | 64;
-  return s;
-}
-
-/** RFC 5869 HKDF-SHA256, empty salt (32 zero bytes as the HMAC key), IKM the clamped secret. Spec: P§12.1 */
+/**
+ * RFC 5869 HKDF-SHA256, empty salt (32 zero bytes as the HMAC key), IKM the secret `s`.
+ *
+ * Spec: P§12.1 — `s` is the identity's 32-byte X-Wing seed, used as it is (2.0, spec-gap 199: no clamping).
+ */
 function hkdf(secret: Buffer, info: Buffer, length: number): Buffer {
-  const prk = createHmac("sha256", Buffer.alloc(32)).update(clampSecret(secret)).digest();
+  const prk = createHmac("sha256", Buffer.alloc(32)).update(secret).digest();
   let out = Buffer.alloc(0);
   let block = Buffer.alloc(0);
   for (let i = 1; out.length < length; i++) {
@@ -47,25 +44,6 @@ function hkdf(secret: Buffer, info: Buffer, length: number): Buffer {
 
 function joined(...parts: string[]): Buffer {
   return Buffer.concat(parts.flatMap((p, i) => (i === 0 ? [Buffer.from(p, "utf8")] : [ZERO, Buffer.from(p, "utf8")])));
-}
-
-/** RFC 4648 base32, lower case, without padding. */
-function base32Lower(bytes: Buffer): string {
-  const alphabet = "abcdefghijklmnopqrstuvwxyz234567";
-  let out = "";
-  let acc = 0;
-  let bits = 0;
-  for (const b of bytes) {
-    acc = (acc << 8) | b;
-    bits += 8;
-    while (bits >= 5) {
-      bits -= 5;
-      out += alphabet[(acc >> bits) & 31];
-    }
-    acc &= (1 << bits) - 1;
-  }
-  if (bits > 0) out += alphabet[(acc << (5 - bits)) & 31];
-  return out;
 }
 
 /** The wire name of the audience the subject labels `label`. Spec: P§12.1 */
@@ -173,7 +151,7 @@ export function openGrantKeys(grant: JsonObject, secret: Buffer): Map<string, Bu
   const enc = b64urlDecode(String(sealed["enc"]));
   const ct = b64urlDecode(String(sealed["ct"]));
   const aad = joined(String(grant["id"]), String(grant["from"]), String(grant["to"]));
-  const plaintext = enc && ct ? hpkeOpen(enc, clampSecret(secret), Buffer.from("dsip presence keys v1"), aad, ct) : null;
+  const plaintext = enc && ct ? hpkeOpen(enc, secret, Buffer.from("dsip presence keys v1"), aad, ct) : null;
   if (plaintext === null) return "sealed-open-failed";
   if (plaintext.length === 0 || plaintext.length % 256 !== 0) return "sealed-plaintext-invalid";
   const body = parseObject(plaintext);

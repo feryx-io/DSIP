@@ -1,20 +1,21 @@
 /**
  * The DSIP-JOSE envelope verification pipeline: from received bytes to a verified payload.
  *
- * Spec: §10.2 (signature over the transmitted bytes), §10.3 (payload rules), §7.4 (delegation and
- * revocation), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
+ * Spec: §10.2 (the `ML-DSA-65-Ed25519` signature over the transmitted bytes), §7.2 (`did:dsip` key
+ * records, held or presented in `dsip_keys`), §10.3 (payload rules), §7.4 (delegation, its `mls_key`
+ * rule and revocation), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
  * exceptions, P§3), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
-import { createPublicKey, verify as cryptoVerify } from "node:crypto";
-import { didOf, isDidUrlWithFragment, resolveKey, type DidDocuments, type Json, type JsonObject } from "./did.js";
+import { didOf, isDidUrlWithFragment, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode, hasFloat, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
+import { COMPOSITE_ALG, compositeVerify, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { checkPayload, type SemanticContext } from "./semantic.js";
 import { reject, type Reject, type Verdict } from "./verdict.js";
 
-/** Spec: §13.2 — a ws/1.0 text frame is at most 65,536 bytes. */
-export const MAX_FRAME_BYTES = 65536;
+/** Spec: §13.2 (2.0, spec-gap 208) — a `ws/2.0` text frame is at most 524,288 bytes. */
+export const MAX_FRAME_BYTES = 524288;
 /** Spec: §12.9 — replay window, seconds either side of receipt. */
 export const REPLAY_WINDOW_S = 300;
 /** Spec: §20.6 — Impl: tolerance between the ULID timestamp and `issued_at` (spec-gap 6). */
@@ -25,6 +26,14 @@ export const MAX_INTRODUCTION_VALIDITY_S = 604800;
 export const MAX_HINT_VALIDITY_S = 3600;
 /** Spec: §12.9 (v0.17, spec-gap 134), P§3, P§8 — longest presence-record validity, seconds. */
 export const MAX_PRESENCE_VALIDITY_S = 3600;
+/** Spec: §7.2 — a `dsip_keys` of more than 4 entries is a failure of the header's shape. */
+export const MAX_HEADER_KEY_RECORDS = 4;
+/** Spec: §7.4 (2.0, spec-gap 203) — `mls_key`: the unpadded base64url of 1,312 bytes, exactly 1,750 characters. */
+const MLS_KEY = /^[A-Za-z0-9_-]{1749}[AQgw]$/;
+/** Spec: §7.4 — the capability that makes `mls_key` required, and without which it is forbidden. */
+const MESSAGING_CAPABILITY = "dsip.messaging";
+/** The capability stage 7 asks of a delegation. Spec: §7.4 */
+const SIGNALING_CAPABILITY = "dsip.signaling";
 
 /** A DSIP-JOSE envelope as transmitted. Spec: §10.2 */
 export interface Envelope {
@@ -42,37 +51,45 @@ export interface ReceiverContext extends SemanticContext {
   delegations?: Json[];
   /** Delegation revocations held by the verifier (envelopes). Spec: §7.4 (v0.8) */
   revocations?: Json[];
+  /** Key records the verifier holds, unpadded base64url. Spec: §7.2 */
+  key_records?: Json[];
   /** Message ids already seen inside the replay window; not consulted for `reachability-hint` or `presence`. Spec: §12.9 (spec-gap 141) */
   seen_ids?: string[];
   /** False while the connection has no verified `hello`. Spec: §13.2 */
   hello_verified?: boolean;
 }
 
-const SPKI_ED25519 = Buffer.from("302a300506032b6570032100", "hex");
-
-/** Ed25519 verification over exact bytes. Spec: §10.2 */
-export function ed25519Verify(key: Buffer, message: Buffer, signature: Buffer): boolean {
-  if (signature.length !== 64) return false;
-  try {
-    const pub = createPublicKey({ key: Buffer.concat([SPKI_ED25519, key]), format: "der", type: "spki" });
-    return cryptoVerify(null, message, pub, signature);
-  } catch {
-    return false;
-  }
+/** The documents and key records `ctx` holds. Spec: §7.2, §8.1 */
+export function keySources(ctx: { did_documents?: DidDocuments; key_records?: Json[] }): KeySources {
+  return { documents: ctx.did_documents ?? {}, records: new KeyRecords(ctx.key_records) };
 }
 
-/** An envelope whose signature verified. */
-interface Opened {
+/** An envelope that passed stages 2–3: its parts decoded and its header read, nothing verified yet. */
+export interface Parsed {
+  env: Envelope;
   header: JsonObject;
   kid: string;
   /** The payload exactly as signed. */
   bytes: Buffer;
+  signature: Buffer;
 }
 
-/** Accept a JSON envelope object or the compact `protected.payload.signature` form. */
-function asEnvelope(value: Json | undefined): Envelope | null {
+/** An envelope whose signature verified. */
+interface Opened extends Parsed {
+  /** What verified it: the verifier's sources and the records its header presented. */
+  sources: KeySources;
+}
+
+/**
+ * An envelope object: exactly `protected`, `payload`, `signature`, all strings. With `compact`, the
+ * `protected.payload.signature` text is read too — the form of a revocation a document publishes
+ * (`dsipDelegationRevocations`, §7.4) and of the delegation an MLS leaf carries (M§6.2). A received
+ * envelope and a presented or held delegation are objects; a revocation is read in either form
+ * wherever it is found (vectors README, the Revocations fixture).
+ */
+function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
   if (typeof value === "string") {
-    const parts = value.split(".");
+    const parts = compact ? value.split(".") : [];
     return parts.length === 3 ? { protected: parts[0]!, payload: parts[1]!, signature: parts[2]! } : null;
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
@@ -82,11 +99,17 @@ function asEnvelope(value: Json | undefined): Envelope | null {
   return value as unknown as Envelope;
 }
 
-/** Stages 2–5. The payload stays raw bytes until the signature has verified (§10.2). */
-function open(value: Json | undefined, documents: DidDocuments): Opened | Reject {
-  const env = asEnvelope(value);
+/**
+ * Stages 2–3: `envelope-shape`, then `header-invalid` → `alg-unsupported` → `kid-invalid`.
+ *
+ * Spec: §10.2 (one `alg`; every other is rejected), §7.2 (`dsip_keys`: an array of at most 4 strings,
+ * judged with the header's shape and so before `alg`).
+ */
+export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
+  const env = asEnvelope(value, compact);
   const parts = env && [env.protected, env.payload, env.signature].map(b64urlDecode);
-  if (!env || !parts || parts.some((p) => p === null)) return reject("envelope-shape");
+  // vectors README, `envelope-shape`: each member is a base64url string of at least one character
+  if (!env || !parts || parts.some((p) => p === null) || [env.protected, env.payload, env.signature].includes("")) return reject("envelope-shape");
   const [headerBytes, bytes, signature] = parts as [Buffer, Buffer, Buffer];
 
   let header: Json;
@@ -97,16 +120,39 @@ function open(value: Json | undefined, documents: DidDocuments): Opened | Reject
   }
   if (!header || typeof header !== "object" || Array.isArray(header)) return reject("header-invalid");
   if (typeof header["alg"] !== "string" || typeof header["kid"] !== "string") return reject("header-invalid");
-  if (header["alg"] !== "EdDSA") return reject("alg-unsupported"); // §10.2: ES256 is MAY; everything else MUST be rejected
+  if ("dsip_keys" in header) {
+    const keys = header["dsip_keys"];
+    if (!Array.isArray(keys) || keys.length > MAX_HEADER_KEY_RECORDS || keys.some((k) => typeof k !== "string")) {
+      return reject("header-invalid");
+    }
+  }
+  if (header["alg"] !== COMPOSITE_ALG) return reject("alg-unsupported"); // §10.2: EdDSA, ES256 and ML-DSA-65 included
   const kid = header["kid"];
   if (!isDidUrlWithFragment(kid)) return reject("kid-invalid");
+  return { env, header, kid, bytes, signature };
+}
 
-  const key = resolveKey(kid, documents);
+/**
+ * Stages 4–5: resolve the `kid` and verify the signature, with `sources` and the key records the
+ * envelope's own header presents.
+ *
+ * Spec: §7.2 (a record counts for a DID when it hashes to it, whatever carried it; entries that are no
+ * record, or serve nothing, are ignored), §10.2 (the signing input is the transmitted ASCII text,
+ * never a re-serialization).
+ */
+export function verifySignature(parsed: Parsed, sources: KeySources): Opened | Reject {
+  const effective: KeySources = { documents: sources.documents, records: sources.records.with(parsed.header["dsip_keys"]) };
+  const key = resolveKey(parsed.kid, effective);
   if (!key) return reject("kid-unresolvable");
-  // §10.2: the signing input is the transmitted ASCII text, never a re-serialization.
-  const signingInput = Buffer.from(`${env.protected}.${env.payload}`, "ascii");
-  if (!ed25519Verify(key, signingInput, signature)) return reject("signature-invalid");
-  return { header, kid, bytes };
+  const signingInput = Buffer.from(`${parsed.env.protected}.${parsed.env.payload}`, "ascii");
+  if (!compositeVerify(key, signingInput, parsed.signature)) return reject("signature-invalid");
+  return { ...parsed, sources: effective };
+}
+
+/** Stages 2–5. The payload stays raw bytes until the signature has verified (§10.2). */
+function open(value: Json | undefined, sources: KeySources, compact = false): Opened | Reject {
+  const parsed = parseEnvelope(value, compact);
+  return isReject(parsed) ? parsed : verifySignature(parsed, sources);
 }
 
 /**
@@ -114,10 +160,10 @@ function open(value: Json | undefined, documents: DidDocuments): Opened | Reject
  * window and no dedup, and give its payload and the DID of the key that signed it.
  *
  * Spec: §7.4 (credentials are verified by signature, not by a delivery window), §10.2, §10.3; W§4.1
- * (a Wake Profile registration is such a credential).
+ * (a Wake Profile registration is such a credential); §7.2 (its header may present key records).
  */
-export function openCredential(value: Json | undefined, documents: DidDocuments): { payload: JsonObject; signer: string } | Reject {
-  const opened = open(value, documents);
+export function openCredential(value: Json | undefined, sources: KeySources): { payload: JsonObject; signer: string } | Reject {
+  const opened = open(value, sources);
   if (isReject(opened)) return opened;
   const decoded = decodePayload(opened.bytes);
   if (!decoded.ok) return decoded.error;
@@ -163,8 +209,14 @@ export function hasLoneSurrogate(value: Json): boolean {
   return false;
 }
 
-function isReject(v: unknown): v is Reject {
+/** True for a rejection verdict. */
+export function isReject(v: unknown): v is Reject {
   return !!v && typeof v === "object" && (v as Reject).verdict === "reject";
+}
+
+/** True for a JSON integer. */
+function isInteger(value: Json | undefined): value is number {
+  return typeof value === "number" && Number.isInteger(value);
 }
 
 /** A verified `delegation-revocation`. */
@@ -178,19 +230,24 @@ interface Revocation {
  * The revocations that count: signed directly by their subject, `from` = `subject`.
  *
  * Spec: §7.4 (v0.8) — verified by signature and subject, not by a delivery window; found in the
- * verifier's store and in the subject's document (`dsipDelegationRevocations`). Invalid ones are ignored.
+ * verifier's store and in the subject's document (`dsipDelegationRevocations`), in object or compact
+ * form in either place. Invalid ones are ignored, one whose signature cannot be checked included.
+ * §7.2 (vectors README, "Key records and the credentials an envelope carries") — `sources` is what the
+ * envelope being verified is verified with, its own `dsip_keys` and its carrier's included; a
+ * revocation's own `dsip_keys` serve that revocation alone.
  */
-function revocationsFor(subject: string, ctx: ReceiverContext): Revocation[] {
-  const documents = ctx.did_documents ?? {};
-  const published = documents[subject]?.["dsipDelegationRevocations"];
+function revocationsFor(subject: string, ctx: ReceiverContext, sources: KeySources): Revocation[] {
+  const published = sources.documents[subject]?.["dsipDelegationRevocations"];
   const out: Revocation[] = [];
+  // §7.4: a validly signed revocation only removes authority, so neither its source nor its form matters.
   for (const candidate of [...(ctx.revocations ?? []), ...(Array.isArray(published) ? published : [])]) {
-    const opened = open(candidate, documents);
+    const opened = open(candidate, sources, true);
     if (isReject(opened)) continue;
     const decoded = decodePayload(opened.bytes);
     if (!decoded.ok) continue;
     const p = decoded.value;
     if (p["type"] !== "delegation-revocation") continue;
+    if (typeof p["subject"] !== "string" || typeof p["from"] !== "string") continue;
     if (p["subject"] !== subject || p["from"] !== subject || didOf(opened.kid) !== subject) continue;
     if (typeof p["device"] !== "string" || typeof p["revoked_at"] !== "number") continue;
     out.push({ subject, device: p["device"], revoked_at: p["revoked_at"] });
@@ -198,127 +255,235 @@ function revocationsFor(subject: string, ctx: ReceiverContext): Revocation[] {
   return out;
 }
 
+/** What an envelope's sender presented besides its own header, and the clock delegations are judged at. */
+export interface Presented {
+  /** Delegations presented as header delegations are (a credential bundle's `delegation`). Spec: DHT Hints Profile §4 */
+  delegations?: Json[];
+  /** The time a delegation's validity is judged at; the receiver's clock when absent. Spec: DHT Hints Profile §4 */
+  delegationNow?: number;
+}
+
 /**
  * Bind `device` to `identity` through a delegation; `null` when bound.
  *
  * Spec: §7.4 — a delegation is an envelope signed directly by a key of the subject (no chains),
- * valid when `issued_at ≤ now < expires_at`, carrying `dsip.signaling`; revocation is checked after
- * the signature, capability and validity checks.
- * Impl: delegations the verifier merely holds for other pairs are irrelevant; a delegation
- * *presented* in the protected header that does not link this pair is `delegation-invalid`.
+ * valid when `issued_at ≤ now < expires_at`, carrying `capability` (`dsip.signaling` in stage 7;
+ * `dsip.messaging` for a `welcome-origin`, M§14.2); revocation is checked after the signature, capability
+ * and validity checks.
+ * A delegation, held or presented (header, or a credential bundle's), that names another pair, cannot
+ * be read, or is not an envelope object links nothing and is not looked at further: with no
+ * delegation naming this subject and device the verdict is `signer-mismatch` (vectors README, verdict
+ * table; spec-gap 207). Of those that name the pair, one that passes binds, wherever it sits; when
+ * none does, the verdict is the candidates' result latest in the order `delegation-invalid` →
+ * `delegation-capability` → `delegation-expired` → `delegation-revoked`, so the order of the candidates
+ * never matters (vectors README, "Stage 7 in detail").
  */
-function bind(device: string, identity: string, header: JsonObject, ctx: ReceiverContext): Reject | null {
-  const documents = ctx.did_documents ?? {};
-  const presented = Array.isArray(header["delegations"]) ? header["delegations"] : [];
-  const candidates = [
-    ...presented.map((d) => ({ d, presented: true })),
-    ...(ctx.delegations ?? []).map((d) => ({ d, presented: false })),
-  ];
+function bind(
+  device: string,
+  identity: string,
+  header: JsonObject,
+  ctx: ReceiverContext,
+  sources: KeySources,
+  presented: Presented,
+  capability: string = SIGNALING_CAPABILITY,
+): Reject | null {
+  const inHeader = Array.isArray(header["delegations"]) ? header["delegations"] : [];
+  const candidates = [...inHeader, ...(presented.delegations ?? []), ...(ctx.delegations ?? [])];
   let failure: Reject | null = null;
-  for (const { d, presented: wasPresented } of candidates) {
-    const verdict = checkDelegation(d, device, identity, documents, ctx);
+  for (const d of candidates) {
+    const verdict = checkDelegation(d, device, identity, sources, ctx, capability, presented.delegationNow ?? ctx.now);
     if (verdict === "bound") return null;
-    if (verdict === "unrelated" && !wasPresented) continue;
-    failure ??= verdict === "unrelated" ? reject("delegation-invalid") : verdict;
+    if (verdict === "unrelated") continue;
+    if (!failure || DELEGATION_CHECK_ORDER.indexOf(verdict.code) > DELEGATION_CHECK_ORDER.indexOf(failure.code)) failure = verdict;
   }
   return failure ?? reject("signer-mismatch");
 }
 
+/**
+ * The order in which one delegation is checked, which is also the order that ranks the failures of
+ * several: the latest is reported.
+ *
+ * Spec: §7.4 (vectors README, "Stage 7 in detail"; spec-gap 207)
+ */
+const DELEGATION_CHECK_ORDER = ["delegation-invalid", "delegation-capability", "delegation-expired", "delegation-revoked"];
+
+/**
+ * Spec: §7.4 (2.0, spec-gap 203) — with `dsip.messaging` among its capabilities a delegation carries
+ * `mls_key`, the unpadded base64url of 1,312 bytes; without it, it carries none.
+ */
+export function mlsKeyRuleHolds(delegation: JsonObject): boolean {
+  const capabilities = delegation["capabilities"];
+  const messaging = Array.isArray(capabilities) && capabilities.includes(MESSAGING_CAPABILITY);
+  if (!messaging) return !("mls_key" in delegation);
+  return typeof delegation["mls_key"] === "string" && MLS_KEY.test(delegation["mls_key"]);
+}
+
+/**
+ * Check one delegation for `device` and `identity`: `unrelated` when it does not name the pair or
+ * cannot be read, else its first failure in the order of {@link DELEGATION_CHECK_ORDER}, else `bound`.
+ *
+ * Spec: §7.4 (signed directly by the subject, the `mls_key` rule, capability, validity at `at`,
+ * revocation); §7.2 — the subject's key record is one of `sources` (the verifier's store and what the
+ * carrying envelope presented) or in the delegation's own `dsip_keys`, which serve the delegation alone:
+ * never the carrying envelope, nor the revocations (vectors README, "Key records and the credentials
+ * an envelope carries").
+ */
 function checkDelegation(
   candidate: Json,
   device: string,
   identity: string,
-  documents: DidDocuments,
+  sources: KeySources,
   ctx: ReceiverContext,
-  capability = "dsip.signaling",
+  capability: string,
+  at: number,
+  compact = false,
 ): "bound" | "unrelated" | Reject {
-  const env = asEnvelope(candidate);
+  const env = asEnvelope(candidate, compact);
   const bytes = env && b64urlDecode(env.payload);
   const decoded = bytes ? decodePayload(bytes) : null;
   if (!decoded || !decoded.ok) return "unrelated";
   const claimed = decoded.value;
+  if (typeof claimed["device"] !== "string" || typeof claimed["subject"] !== "string") return "unrelated";
   if (claimed["device"] !== device || claimed["subject"] !== identity) return "unrelated";
 
-  const opened = open(candidate, documents);
+  // §7.2: without the subject's key record the signature cannot be checked
+  const opened = open(candidate, sources, compact);
   if (isReject(opened)) return reject("delegation-invalid");
   if (claimed["type"] !== "DeviceDelegation" || didOf(opened.kid) !== identity) return reject("delegation-invalid");
   const { capabilities, issued_at, expires_at } = claimed;
-  if (!Array.isArray(capabilities) || typeof issued_at !== "number" || typeof expires_at !== "number") {
-    return reject("delegation-invalid");
+  if (!mlsKeyRuleHolds(claimed)) return reject("delegation-invalid"); // §7.4: before the capability check
+  // vectors README, "Stage 7 in detail": a malformed member fails the check that reads it — a `capabilities`
+  // that is not a list holds no capability, an absent or non-integer time is no time the delegation is valid at.
+  if (!Array.isArray(capabilities) || !capabilities.includes(capability)) return reject("delegation-capability");
+  if (!isInteger(issued_at) || !isInteger(expires_at) || !(issued_at <= at && at < expires_at)) {
+    return reject("delegation-expired");
   }
-  if (!capabilities.includes(capability)) return reject("delegation-capability");
-  if (!(issued_at <= ctx.now && ctx.now < expires_at)) return reject("delegation-expired");
-  const revoked = revocationsFor(identity, ctx).some((r) => r.device === device && issued_at <= r.revoked_at);
+  const revoked = revocationsFor(identity, ctx, sources).some((r) => r.device === device && issued_at <= r.revoked_at);
   return revoked ? reject("delegation-revoked") : "bound";
 }
 
 /**
- * Verify one presented delegation for `device` under `capability`, and say whose device it is.
+ * Verify one presented delegation for `device` under `capability`, and say whose device it is and
+ * which MLS key it names.
  *
  * Spec: §7.4; M§6.2 uses it as the MLS authentication service — the identity a leaf belongs to is
- * the delegation's `subject`. A delegation that does not name `device` is `delegation-invalid`.
+ * the delegation's `subject`, and the leaf's key is its `mls_key`. A delegation that does not name
+ * `device` is `delegation-invalid`.
  */
-export function delegationSubject(candidate: Json, device: string, capability: string, ctx: ReceiverContext): { subject: string } | Reject {
-  const env = asEnvelope(candidate);
+export function delegationSubject(
+  candidate: Json,
+  device: string,
+  capability: string,
+  ctx: ReceiverContext,
+): { subject: string; mls_key?: string } | Reject {
+  const env = asEnvelope(candidate, true); // M§6.2: the extension's data is the compact envelope
   const bytes = env && b64urlDecode(env.payload);
   const decoded = bytes ? decodePayload(bytes) : null;
   const claimed = decoded?.ok ? decoded.value : null;
   if (!claimed || typeof claimed["subject"] !== "string") return reject("delegation-invalid");
-  const verdict = checkDelegation(candidate, device, claimed["subject"], ctx.did_documents ?? {}, ctx, capability);
-  if (verdict === "bound") return { subject: claimed["subject"] };
+  const verdict = checkDelegation(candidate, device, claimed["subject"], keySources(ctx), ctx, capability, ctx.now, true);
+  if (verdict === "bound") {
+    return { subject: claimed["subject"], ...(typeof claimed["mls_key"] === "string" ? { mls_key: claimed["mls_key"] } : {}) };
+  }
   return verdict === "unrelated" ? reject("delegation-invalid") : verdict;
 }
 
-/**
- * Verify one delegation from `identity` to `device` for `dsip.signaling` at `ctx.now`, with the
- * revocations `ctx` holds, and give its `expires_at`.
- *
- * Spec: §7.4 (signed directly by the identity, naming this device, with `dsip.signaling`, live, not
- * revoked); DHT Hints Profile §9.1 (a device's Pkarr hint carries its delegation).
- * Impl: a delegation that names another pair is `delegation-invalid`, as a presented one is in `bind`.
- */
-export function verifyDelegation(candidate: Json, device: string, identity: string, ctx: ReceiverContext): { expires_at: number } | Reject {
-  const verdict = checkDelegation(candidate, device, identity, ctx.did_documents ?? {}, ctx);
-  if (verdict === "unrelated") return reject("delegation-invalid");
-  if (verdict !== "bound") return verdict;
-  // bound: the payload decoded and `expires_at` is a number (checkDelegation)
-  const decoded = decodePayload(b64urlDecode(asEnvelope(candidate)!.payload)!);
-  return { expires_at: (decoded as { ok: true; value: JsonObject }).value["expires_at"] as number };
+/** A payload that passed stage 6: its core fields are present and typed. */
+export interface Core {
+  payload: JsonObject;
+  type: string;
+  id: string;
+  from: string;
+  issued: number;
+  expires: number;
 }
 
-/**
- * Verify a received envelope: stages 1–14, first failure wins.
- *
- * `frame`, when given, is the exact text frame the envelope arrived in (§13.2 size cap).
- */
-export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
-  if (frame !== undefined && Buffer.byteLength(frame, "utf8") > MAX_FRAME_BYTES) {
-    return reject("frame-too-large", "transport.envelope-too-large");
-  }
-  const opened = open(envelope, ctx.did_documents ?? {});
-  if (isReject(opened)) return opened;
-  const decoded = decodePayload(opened.bytes);
+/** Stage 6 in full: `payload-not-utf8` → `payload-not-json` → `payload-float` → `payload-shape`. Spec: §10.3 */
+export function decodeCore(bytes: Uint8Array): Core | Reject {
+  const decoded = decodePayload(bytes);
   if (!decoded.ok) return decoded.error;
   const payload = decoded.value;
-
   const { dsip, type, id, from, issued_at, expires_at } = payload;
   const shaped =
     !!dsip && typeof dsip === "object" && !Array.isArray(dsip) &&
     typeof type === "string" && typeof id === "string" && isUlid(id) && typeof from === "string" &&
     Number.isInteger(issued_at) && Number.isInteger(expires_at);
   if (!shaped) return reject("payload-shape");
-  const issued = issued_at as number;
-  const expires = expires_at as number;
+  return { payload, type: type as string, id: id as string, from: from as string, issued: issued_at as number, expires: expires_at as number };
+}
 
-  // Stage 7: bind kid → from, and on hello from → on_behalf_of (§7.4, §13.2).
+/**
+ * Stage 7 alone: bind the signing key to `from` and, with `onBehalfOf` (a `hello`'s binding), `from` to the
+ * payload's `on_behalf_of`; each is direct when the two DIDs are equal and otherwise by a delegation that
+ * carries `capability`.
+ *
+ * Spec: §7.4, §13.2 (vectors README, "Stage 7 in detail": a failure of the first binding is the verdict).
+ */
+function bindSigner(
+  opened: { header: JsonObject; kid: string },
+  core: Core,
+  ctx: ReceiverContext,
+  sources: KeySources,
+  presented: Presented,
+  onBehalfOf: boolean,
+  capability: string = SIGNALING_CAPABILITY,
+): { signer: string; identity: string } | Reject {
   const signer = didOf(opened.kid);
-  let identity = from as string;
-  let unbound = signer === identity ? null : bind(signer, identity, opened.header, ctx);
-  if (!unbound && type === "hello" && typeof payload["on_behalf_of"] === "string") {
-    if (payload["on_behalf_of"] !== identity) unbound = bind(identity, payload["on_behalf_of"], opened.header, ctx);
-    identity = payload["on_behalf_of"];
+  let identity = core.from;
+  let unbound = signer === identity ? null : bind(signer, identity, opened.header, ctx, sources, presented, capability);
+  const behalf = core.payload["on_behalf_of"];
+  if (!unbound && onBehalfOf && typeof behalf === "string") {
+    if (behalf !== identity) unbound = bind(identity, behalf, opened.header, ctx, sources, presented, capability);
+    identity = behalf;
   }
-  if (unbound) return type === "hello" ? reject(unbound.code, "transport.hello-rejected") : unbound;
+  return unbound ?? { signer, identity };
+}
+
+/**
+ * Verify a compact envelope as a credential whose signer is bound as a `hello`'s is: stages 2–6 in full
+ * (core fields included), then `accepts` on the decoded payload, then stage 7 with the `on_behalf_of`
+ * binding, its delegations carrying `capability` and judged at `ctx.now`, revocations included. No later
+ * stage runs: no expiry order, replay window, `expires_at`, dedup, ULID or version check.
+ *
+ * Spec: M§14.2 (2.0, spec-gap 208: a `welcome-origin` "is verified as a credential: the envelope pipeline
+ * through the binding of its signer ... as for a `hello` (§13.2) but by a delegation for `dsip.messaging`"),
+ * §7.2 (the key records its header presents), §7.4, §10.2.
+ */
+export function openBoundCredential(
+  compact: Json | undefined,
+  ctx: ReceiverContext,
+  accepts: (payload: JsonObject) => boolean,
+  capability: string,
+): { payload: JsonObject; device: string; identity: string } | Reject {
+  if (typeof compact !== "string") return reject("envelope-shape");
+  const opened = open(compact, keySources(ctx), true);
+  if (isReject(opened)) return opened;
+  const core = decodeCore(opened.bytes);
+  if (isReject(core)) return core;
+  if (!accepts(core.payload)) return reject("schema-invalid");
+  const bound = bindSigner(opened, core, ctx, opened.sources, {}, true, capability);
+  if (isReject(bound)) return bound;
+  return { payload: core.payload, device: core.from, identity: bound.identity };
+}
+
+/**
+ * Stages 7–11b: bind the signer to `from` (and on `hello` to `on_behalf_of`), then the expiry order,
+ * the delivery window, deduplication, the ULID check and the hello-first rule.
+ *
+ * Spec: §7.4, §13.2, §12.9, §20.6.
+ */
+export function bindAndWindow(
+  opened: { header: JsonObject; kid: string },
+  core: Core,
+  ctx: ReceiverContext,
+  sources: KeySources,
+  presented: Presented = {},
+): { signer: string; identity: string } | Reject {
+  const { type, id, issued, expires } = core;
+  // Stage 7: bind kid → from, and on hello from → on_behalf_of (§7.4, §13.2).
+  const bound = bindSigner(opened, core, ctx, sources, presented, type === "hello");
+  if (isReject(bound)) return type === "hello" ? reject(bound.code, "transport.hello-rejected") : bound;
+  const { signer, identity } = bound;
 
   if (expires <= issued) return reject("expiry-order");
   if (type === "introduction") {
@@ -342,17 +507,39 @@ export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: Sc
   if (expires <= ctx.now) return reject("expired", type === "invite" ? "session.expired" : undefined);
   // §12.9 (spec-gap 141): reachability-hint and presence records are never id-deduplicated.
   const deduplicated = type !== "reachability-hint" && type !== "presence";
-  if (deduplicated && (ctx.seen_ids ?? []).includes(id as string)) return reject("duplicate-id");
-  const ulidAt = ulidSeconds(id as string);
+  if (deduplicated && (ctx.seen_ids ?? []).includes(id)) return reject("duplicate-id");
+  const ulidAt = ulidSeconds(id);
   if (ulidAt !== null && Math.abs(ulidAt - issued) > ULID_TOLERANCE_S) return reject("ulid-issued-at-mismatch");
   if (ctx.hello_verified === false && type !== "hello") return reject("hello-required", "transport.hello-required");
+  return { signer, identity };
+}
 
-  const encoded = typeof envelope === "string" ? envelope : JSON.stringify(envelope);
+/** The size of an envelope as it goes on the wire: the compact JSON of the envelope object, in bytes. Spec: §13.2 */
+export function encodedSize(envelope: Json): number {
+  return Buffer.byteLength(typeof envelope === "string" ? envelope : JSON.stringify(envelope), "utf8");
+}
+
+/**
+ * Verify a received envelope: stages 1–14, first failure wins.
+ *
+ * `frame`, when given, is the exact text frame the envelope arrived in (§13.2 size cap).
+ */
+export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
+  if (frame !== undefined && Buffer.byteLength(frame, "utf8") > MAX_FRAME_BYTES) {
+    return reject("frame-too-large", "transport.envelope-too-large");
+  }
+  const opened = open(envelope, keySources(ctx));
+  if (isReject(opened)) return opened;
+  const core = decodeCore(opened.bytes);
+  if (isReject(core)) return core;
+  const bound = bindAndWindow(opened, core, ctx, opened.sources);
+  if (isReject(bound)) return bound;
+
   const verdict = checkPayload(
-    payload,
-    { ...ctx, signer_kid: opened.kid, encoded_size: ctx.encoded_size ?? Buffer.byteLength(encoded, "utf8") },
+    core.payload,
+    { ...ctx, signer_kid: opened.kid, encoded_size: ctx.encoded_size ?? encodedSize(envelope) },
     schemas,
   );
   if (verdict.verdict === "reject") return verdict;
-  return { ...verdict, type: type as string, signer, identity };
+  return { ...verdict, type: core.type, signer: bound.signer, identity: bound.identity };
 }

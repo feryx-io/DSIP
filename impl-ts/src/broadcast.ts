@@ -16,7 +16,7 @@ export interface Capabilities {
   transports: string[];
 }
 
-/** Spec: §22.2 — modes Core v1.0 defines; anything else is read as the weaker `metadata-only`. */
+/** Spec: §22.2 — modes the core defines; anything else is read as the weaker `metadata-only`. */
 const INTEGRITY_MODES = ["metadata-only", "derivative-bound"];
 
 function payloadOf(envelope: Json): JsonObject {

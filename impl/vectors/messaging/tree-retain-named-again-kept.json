@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/tree-retain-named-again-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The bound runs from the last deposit or item that named the tree, not from its upload.",
+  "spec_ref": [
+    "M§8.4",
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "tree-retain",
+    "now": 1793000000,
+    "named_at": 1791000000,
+    "named_by_item": false
+  },
+  "expect": {
+    "keep": true
+  }
+}

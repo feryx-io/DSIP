@@ -30,8 +30,8 @@ def vectors() -> list[dict]:
     spliced = signed(hello_relay(hello_client("other-client", frm=F.did("alice-phone"))["id"]), "relay", kid=F.web_kid(F.RELAY_WEB))
     out.append(tv("relay-hello-spliced", "Valid signed relay hello replayed from another connection: in_reply_to mismatch.", ["§13.2", "§20.5"],
                   spliced, reject("hello-in-reply-to-mismatch"), ctx=default_context(sent_hello_id=hc["id"])))
-    out.append(tv("relay-hello-capabilities-wrong-constant", "Relay hello advertising max_envelope_bytes ≠ 65536.", ["§13.2"],
-                  signed(hello_relay(hc["id"], max_envelope_bytes=32768), "relay", kid=F.web_kid(F.RELAY_WEB)),
+    out.append(tv("relay-hello-capabilities-wrong-constant", "Relay hello advertising max_envelope_bytes ≠ 524288.", ["§13.2"],
+                  signed(hello_relay(hc["id"], max_envelope_bytes=65536), "relay", kid=F.web_kid(F.RELAY_WEB)),
                   reject("schema-invalid"), ctx=default_context(sent_hello_id=hc["id"])))
     out.append(tv("relay-hello-unknown-capability-ignored", "Unknown capability fields are ignored.", ["§13.2"],
                   signed(hello_relay(hc["id"], x_future_cap=True), "relay", kid=F.web_kid(F.RELAY_WEB)),
@@ -40,23 +40,23 @@ def vectors() -> list[dict]:
     # size cap
     inv = invite()
     small_env = signed(inv, "alice-phone")
-    out.append(tv("frame-within-cap", "Ordinary invite frame, well under 65,536 bytes.", ["§13.2"],
+    out.append(tv("frame-within-cap", "Ordinary invite frame, well under 524,288 bytes.", ["§13.2"],
                   small_env, accept(type="invite", signer=APH, identity=APH), frame=E.frame(small_env)))
-    big = {**inv, "identity": {"display_name": "Alice", "claims": [{"blob": "x" * 70000}]}}
+    big = {**inv, "identity": {"display_name": "Alice", "claims": [{"blob": "x" * 400000}]}}
     big_env = signed(big, "alice-phone")
-    out.append(tv("frame-over-cap", "Envelope whose text frame exceeds 65,536 bytes must be rejected before any other processing.",
+    out.append(tv("frame-over-cap", "Envelope whose text frame exceeds 524,288 bytes must be rejected before any other processing.",
                   ["§13.2"], big_env, reject("frame-too-large", "transport.envelope-too-large"), frame=E.frame(big_env)))
-    # exactly at the cap: pad the display name until the frame is 65,536 bytes
-    pad_len = 65536 - len(E.frame(signed({**inv, "identity": {"display_name": "Alice", "claims": [{"pad": ""}]}}, "alice-phone")))
+    # exactly at the cap: pad the display name until the frame is 524,288 bytes
+    pad_len = 524288 - len(E.frame(signed({**inv, "identity": {"display_name": "Alice", "claims": [{"pad": ""}]}}, "alice-phone")))
     # base64 expands 3→4 bytes; find a payload padding that lands exactly on the cap
     exact_env = None
     for n in range(max(0, pad_len * 3 // 4 - 8), pad_len * 3 // 4 + 8):
         cand = signed({**inv, "identity": {"display_name": "Alice", "claims": [{"pad": "a" * n}]}}, "alice-phone")
-        if len(E.frame(cand)) == 65536:
+        if len(E.frame(cand)) == 524288:
             exact_env = cand
             break
     if exact_env is not None:
-        out.append(tv("frame-exactly-at-cap", "A 65,536-byte frame is allowed (limit is inclusive).", ["§13.2"],
+        out.append(tv("frame-exactly-at-cap", "A 524,288-byte frame is allowed (limit is inclusive).", ["§13.2"],
                       exact_env, accept(type="invite", signer=APH, identity=APH), frame=E.frame(exact_env)))
 
     # session traffic before hello

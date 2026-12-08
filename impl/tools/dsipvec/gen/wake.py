@@ -6,16 +6,16 @@ import copy
 from .. import envelope as E
 from .. import fixtures as F
 from ..crypto import b64url_encode, keypair_from_seed_name
-from ..messaging import hpke_seal, x25519_public
+from ..messaging import hpke_seal, xwing_public
 from .common import NOW, uid, vector
 
-PROFILE_VERSION = {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []}
+PROFILE_VERSION = {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []}
 RELAY = F.RELAY_WEB
 MAILBOX = "did:web:mbx.example.com"
 GW = "did:web:push.dsip.example"
 GW2 = "did:web:push.other.example"
 BOB = F.BOB_WEB
-PHONE, LAPTOP, TABLET = F.did("bob-phone"), F.did("bob-laptop"), "did:key:z6MkhaXgBZDvotDkL5257faiztiGiC2QtKLGpbnnEGta2doK"
+PHONE, LAPTOP, TABLET = F.did("bob-phone"), F.did("bob-laptop"), "did:dsip:haxgbzdvotdkl5257faiztigic2qtklgpbnnegta2dokaaaaaaaa"
 CALLER = F.did("alice-phone")
 
 WK = keypair_from_seed_name("wake-key-bob-phone")       # the phone's wake key (W§3)
@@ -25,8 +25,8 @@ HANDLE, HANDLE2 = "h-apns-bob-phone-0001", "h-fcm-bob-laptop-0001"
 APNS_TOKEN = "7d1f" * 16
 APNS_ALERT_TOKEN = "c0de" * 16
 FCM_TOKEN = "fcm:APA91bH-bob-laptop-" + "x" * 120
-SEAL_SECRET = bytes(range(1, 33))                         # the device's X25519 secret for hints (W§6)
-SEAL_KEY = b64url_encode(x25519_public(SEAL_SECRET))
+SEAL_SECRET = bytes(range(1, 33))                         # the device's X-Wing seed for hints (W§6)
+SEAL_KEY = b64url_encode(xwing_public(SEAL_SECRET))
 EPHEMERAL = bytes(range(101, 133))
 SESSION = uid("wake-invite")
 REFS = {"enrol": ["W§3"], "register": ["W§4.1", "W§4.2"], "gateway": ["W§5.2", "W§5.3"], "hint": ["W§6"],
@@ -67,8 +67,14 @@ def registration_payload(key=WK, waker=RELAY, gateway=GW, handle=HANDLE, issued_
     return p
 
 
+def rec(signer) -> dict:
+    """A registration's protected header carries its wake key's record in `dsip_keys` (W§4.2; 2.0, spec-gap 197):
+    the wake key is a did:dsip nobody holds a record of."""
+    return {"dsip_keys": [signer.record_b64]}
+
+
 def registration(signer=WK, **kw):
-    return E.sign(registration_payload(**kw), signer, signer.kid)
+    return E.sign(registration_payload(**kw), signer, signer.kid, rec(signer))
 
 
 # ---------------------------------------------------------------- schema
@@ -82,8 +88,8 @@ def schema_vectors() -> list[dict]:
 
     enrol = msg("wake-enrol", "enrol", WK.did, GW, provider="apns", app="org.dsip.app.voip", environment="production",
                 token=APNS_TOKEN)
-    sv("enrol-valid", "A wake-enrol signed by its wake key's did:key.", "wake-enrol", enrol, True, REFS["enrol"])
-    sv("enrol-from-not-did-key", "A wake-enrol's `from` must be a did:key: the gateway never learns a device's DID.",
+    sv("enrol-valid", "A wake-enrol signed by its wake key, a did:dsip made for this enrolment.", "wake-enrol", enrol, True, REFS["enrol"])
+    sv("enrol-from-not-did-dsip", "A wake-enrol's `from` must be a did:dsip, the wake key: the gateway never learns a device's DID.",
        "wake-enrol", {**enrol, "from": BOB}, False, REFS["enrol"])
     sv("enrol-token-too-long", "A platform token longer than 4,096 characters.", "wake-enrol",
        {**enrol, "token": "a" * 4097}, False, REFS["enrol"])
@@ -132,7 +138,7 @@ def schema_vectors() -> list[dict]:
     sv("registration-valid", "A WakeRegistration payload.", "wake-registration", rp, True, ["W§4.1"])
     sv("registration-extra-field", "A WakeRegistration has no other fields.", "wake-registration",
        {**rp, "identity": BOB}, False, ["W§4.1"])
-    sv("registration-key-not-did-key", "A registration's key is a did:key.", "wake-registration",
+    sv("registration-key-not-did-dsip", "A registration's key is a did:dsip.", "wake-registration",
        {**rp, "key": BOB}, False, ["W§4.1"])
     sv("hint-valid", "An opened hint with on_behalf_of.", "wake-hint", {"from": CALLER, "on_behalf_of": F.did("alice")},
        True, ["W§6"])
@@ -215,20 +221,23 @@ def register_vectors() -> list[dict]:
        rej("schema-invalid"))
     other = keypair_from_seed_name("wake-key-mallory")
     forged = registration()
-    forged = {**forged, "signature": E.sign(registration_payload(), other, other.kid)["signature"]}
+    forged = {**forged, "signature": E.sign(registration_payload(), other, other.kid, rec(other))["signature"]}
     rv("bad-signature", "A registration whose signature does not verify under its kid.",
        reg_msg("badsig", registration=forged), refused("wake.registration-invalid"))
+    rv("key-record-not-presented", "A registration whose protected header carries no `dsip_keys`: nobody holds a wake "
+       "key's record, so its kid does not resolve.",
+       reg_msg("norec", registration=E.sign(registration_payload(), WK, WK.kid)), refused("wake.registration-invalid"))
     rv("signer-not-key", "A registration signed by a key other than the one it names.",
        reg_msg("signer", registration=registration(signer=other)), refused("wake.registration-invalid"))
     rv("payload-extra-field", "A registration payload outside the WakeRegistration schema.",
-       reg_msg("extra", registration=E.sign({**registration_payload(), "identity": BOB}, WK, WK.kid)),
+       reg_msg("extra", registration=E.sign({**registration_payload(), "identity": BOB}, WK, WK.kid, rec(WK))),
        refused("wake.registration-invalid"))
     rv("payload-wrong-type", "A delegation is not a registration.",
-       reg_msg("deleg", registration=E.sign({**registration_payload(), "type": "DeviceDelegation"}, WK, WK.kid)),
+       reg_msg("deleg", registration=E.sign({**registration_payload(), "type": "DeviceDelegation"}, WK, WK.kid, rec(WK))),
        refused("wake.registration-invalid"))
     rv("payload-float", "A registration payload with a float fails the §10.3 rules.",
        reg_msg("float", registration=E.sign_bytes(E.encode_payload(registration_payload()).replace(
-           b'"issued_at":' + str(NOW - 60).encode(), b'"issued_at":' + str(NOW - 60).encode() + b".0"), WK, WK.kid)),
+           b'"issued_at":' + str(NOW - 60).encode(), b'"issued_at":' + str(NOW - 60).encode() + b".0"), WK, WK.kid, rec(WK))),
        refused("wake.registration-invalid"))
     rv("waker-mismatch", "A registration naming the mailbox, sent to the relay.",
        reg_msg("mbx", registration=registration(waker=MAILBOX)), refused("wake.waker-mismatch"))
@@ -277,8 +286,8 @@ def seal(session: str, hint: dict, secret_pub=None, pad=256, eph=EPHEMERAL, info
     pt = raw if raw is not None else E.encode_payload(hint)
     if raw is None:
         pt = pt + b" " * (pad - len(pt))
-    enc, ct = hpke_seal(secret_pub or x25519_public(SEAL_SECRET), info, session.encode("utf-8"), pt, eph)
-    return {"alg": "hpke-base-x25519-sha256-aes128gcm", "enc": b64url_encode(enc), "ct": b64url_encode(ct)}
+    enc, ct = hpke_seal(secret_pub or xwing_public(SEAL_SECRET), info, session.encode("utf-8"), pt, eph)
+    return {"alg": "hpke-base-xwing-sha256-aes256gcm", "enc": b64url_encode(enc), "ct": b64url_encode(ct)}
 
 
 def gateway_vectors() -> list[dict]:
@@ -598,13 +607,21 @@ ALICE, APH, ALAP = F.did("alice"), F.did("alice-phone"), F.did("alice-laptop")
 STEP = 2400            # ⅔ of a hint's hour
 
 
-def sched_hint(label, at, signer="alice-phone", subject=None, seq=None, ttl=3600, **over):
-    """A scheduled hint: a reachability hint (Hints Profile §2) issued at `at`, its `seq` its `issued_at`."""
-    from .dht import hint
-    from .common import signed
+def sched_bundle(signer: str) -> str:
+    """The credential bundle a fixture signer's hints name (Hints Profile §2.1)."""
+    from .dht import bundle
+    owner = {"alice": ("alice", None), "alice-phone": ("alice", "alice-phone"), "alice-laptop": ("alice", "alice-laptop"),
+             "mallory": ("alice", "alice-phone"), "bob-phone": ("bob", "bob-phone")}[signer]
+    return bundle(*owner)
+
+
+def sched_hint(label, at, signer="alice-phone", subject=None, seq=None, ttl=3600, credentials=None, **over):
+    """A scheduled hint: a reachability hint (Hints Profile §2) issued at `at`, its `seq` its `issued_at`, naming the
+    bundle of its signer; its protected header presents nothing."""
+    from .dht import hint, signed
     subject = subject or ALICE
     p = hint(f"sched-{label}", subject, subject, at if seq is None else seq, at=at, ttl=ttl,
-             uri="wss://relay.example.com/dsip")
+             uri="wss://relay.example.com/dsip", credentials=credentials or sched_bundle(signer))
     p.update(over)
     return signed(p, signer)
 
@@ -637,7 +654,10 @@ def schedule_vectors() -> list[dict]:
     sv("hint-a-frame", "A hint is an envelope object, not its compact text.", sched_msg("frame", ["a.b.c"]), False)
 
     def cv(vid, desc, value, expect, **ctx):
-        context = default_context(identity=ALICE, **ctx)
+        # the waker holds no key records and no delegations of its own: only the bundles it was given for the device
+        context = {"now": NOW, "did_documents": F.did_documents(), "bundles": [sched_bundle("alice-phone")],
+                   "seen_ids": [], "supported": F.SUPPORTED, "identity": ALICE}
+        context.update(ctx)
         out.append(wv(f"schedule-{vid}", desc, ref, {"check": "schedule", "schedule": value, "device": APH}, expect, context))
 
     def ok(entries, replace=False):
@@ -657,9 +677,11 @@ def schedule_vectors() -> list[dict]:
        "and never published (the trace drops it).", sched_msg("ok-old", [sched_hint("old", t - 7200), three[0]]),
        ok([entry(t - 7200), three_entries[0]]))
     cv("accepted-signed-by-sibling", "A hint signed by another device of the identity is the identity's hint.",
-       sched_msg("ok-sibling", [sched_hint("sib", t + 60, signer="alice-laptop")]), ok([entry(t + 60)]))
+       sched_msg("ok-sibling", [sched_hint("sib", t + 60, signer="alice-laptop")]), ok([entry(t + 60)]),
+       bundles=[sched_bundle("alice-laptop")])
     cv("accepted-signed-by-identity", "A hint signed by the identity key itself.",
-       sched_msg("ok-self", [sched_hint("self", t + 60, signer="alice")]), ok([entry(t + 60)]))
+       sched_msg("ok-self", [sched_hint("self", t + 60, signer="alice")]), ok([entry(t + 60)]),
+       bundles=[sched_bundle("alice")])
     cv("accepted-seq-not-issued-at", "`seq` need not be `issued_at`: it must only rise.",
        sched_msg("ok-seq", [sched_hint("s1", t + 60, seq=5), sched_hint("s2", t + 61, seq=6)]),
        ok([entry(t + 60, seq=5), entry(t + 61, seq=6)]))
@@ -676,7 +698,8 @@ def schedule_vectors() -> list[dict]:
     cv("signer-not-delegated", "Mallory signs a hint for Alice.",
        sched_msg("bad-signer", [sched_hint("mal", t + 60, signer="mallory")]), bad)
     cv("other-identity", "Bob's hint, valid as a hint, in the schedule of Alice's device.",
-       sched_msg("bad-identity", [sched_hint("bob", t + 60, signer="bob-phone", subject=F.did("bob"))]), bad)
+       sched_msg("bad-identity", [sched_hint("bob", t + 60, signer="bob-phone", subject=F.did("bob"))]), bad,
+       bundles=[sched_bundle("bob-phone")])
     cv("lifetime-over-an-hour", "A scheduled hint lives at most 3,600 s, as any hint.",
        sched_msg("bad-life", [sched_hint("life", t + 60, ttl=3601)]), bad)
     cv("not-a-hint", "A delegation is not a hint.", sched_msg("bad-type", [F.standard_delegations()[0]]), bad)
@@ -693,11 +716,36 @@ def schedule_vectors() -> list[dict]:
        sched_msg("bad-at", [sched_hint("e1", t + 60, seq=1), sched_hint("e2", t + 60, seq=2)]), bad)
     cv("out-of-order", "The hints are in the order of their times, not sorted by the waker.",
        sched_msg("bad-order", [three[1], three[0]]), bad)
-    short = [F.make_delegation(F.KEYS["alice"], ALICE, APH, expires_at=t + 3600)]
-    cv("delegation-ends-before-hint", "The device's delegation ends in an hour: a hint of two hours on does not verify at "
-       "its own time.", sched_msg("bad-deleg", [sched_hint("dg", t + 7200)]), bad, delegations=short)
+    from .dht import bundle
+    short = bundle("alice", keys=F.key_records("alice", "alice-phone"),
+                   delegation=F.make_delegation(F.KEYS["alice"], ALICE, APH, expires_at=t + 3600))
+    cv("delegation-ends-before-hint", "The delegation in the bundle ends in an hour: a hint of two hours on does not verify "
+       "at its own time.", sched_msg("bad-deleg", [sched_hint("dg", t + 7200, credentials=short)]), bad, bundles=[short])
     cv("delegation-covers-hint", "The same delegation covers a hint of half an hour on.",
-       sched_msg("ok-deleg", [sched_hint("dg2", t + 1800)]), ok([entry(t + 1800)]), delegations=short)
+       sched_msg("ok-deleg", [sched_hint("dg2", t + 1800, credentials=short)]), ok([entry(t + 1800)]), bundles=[short])
+
+    # the credential bundle (2.0, spec-gap 205)
+    B = sched_bundle("alice-phone")
+    from ..hints import bundle_name
+    carried_ok = acc(schedule={"device": APH, "replace": False, "entries": three_entries, "credentials": bundle_name(B)})
+    cv("bundle-carried", "The waker holds no bundle for the device; the message carries the one its hints name, and the "
+       "waker keeps it.", sched_msg("b-carried", three, credentials=B), carried_ok, bundles=[])
+    cv("bundle-carried-already-held", "A bundle the waker already holds may be carried again.",
+       sched_msg("b-again", three, credentials=B), carried_ok)
+    cv("bundle-missing", "The hints name a bundle the waker does not hold and the message does not carry: refused, and the "
+       "device sends the message again with the bundle.", sched_msg("b-missing", three), bad, bundles=[])
+    cv("bundle-carried-is-another", "The message carries a bundle of the identity that is not the one its hints name.",
+       sched_msg("b-other", three, credentials=sched_bundle("alice-laptop")), bad, bundles=[])
+    cv("bundle-carried-other-subject", "The carried bundle is another identity's: refused before any hint is read, though "
+       "the hints verify with a bundle the waker holds.", sched_msg("b-subject", three, credentials=sched_bundle("bob-phone")), bad)
+    cv("bundle-carried-invalid", "The carried bundle holds a stray key record.",
+       sched_msg("b-invalid", three, credentials=bundle("alice", "alice-phone", keys=F.key_records("alice", "alice-phone", "mallory")[:2] + F.key_records("mallory"))),
+       bad)
+    cv("bundle-not-a-string", "`credentials` is the bundle as a JSON string of its bytes, not an object.",
+       sched_msg("b-object", three, credentials=__import__("json").loads(B)), rej("schema-invalid"))
+    cv("hint-presents-in-header", "A scheduled hint whose protected header carries `dsip_keys` is not a 2.0 hint.",
+       sched_msg("b-header", [E.sign(__import__("json").loads(__import__("base64").urlsafe_b64decode(three[0]["payload"] + "==")),
+                                    F.KEYS["alice-phone"], F.KEYS["alice-phone"].kid, {"dsip_keys": F.key_records("alice-phone")})]), bad)
     cv("too-far", "One second past W-Schedule.", sched_msg("long-far", [sched_hint("far", t + 604_801)]), long)
     cv("too-many-held", "250 held and 7 more is 257.", sched_msg("long-count", [sched_hint(f"m{k}", t + 60 + k) for k in range(7)]),
        long, held=250)

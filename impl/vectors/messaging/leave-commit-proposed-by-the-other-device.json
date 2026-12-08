@@ -12,35 +12,35 @@
     "me": "did:web:example.com:users:bob",
     "proposer": {
       "identity": "did:web:alice.example",
-      "device": "did:key:z6MkAliceLaptopLeaveLeaveLeaveLeaveLeave2"
+      "device": "did:dsip:alicelaptopleaveleaveleaveleaveleave2aaaaaaaaaaaaaaa"
     },
     "removes": [
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAlicePhoneLeaveLeaveLeaveLeaveLeave1"
+        "device": "did:dsip:alicephoneleaveleaveleaveleaveleavexaaaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAliceLaptopLeaveLeaveLeaveLeaveLeave2"
+        "device": "did:dsip:alicelaptopleaveleaveleaveleaveleave2aaaaaaaaaaaaaaa"
       }
     ],
     "others": 0,
     "roster": [
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAlicePhoneLeaveLeaveLeaveLeaveLeave1"
+        "device": "did:dsip:alicephoneleaveleaveleaveleaveleavexaaaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:alice.example",
-        "device": "did:key:z6MkAliceLaptopLeaveLeaveLeaveLeaveLeave2"
+        "device": "did:dsip:alicelaptopleaveleaveleaveleaveleave2aaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:example.com:users:bob",
-        "device": "did:key:z6MkBobPhoneLeaveLeaveLeaveLeaveLeaveLeave"
+        "device": "did:dsip:bobphoneleaveleaveleaveleaveleaveleaveaaaaaaaaaaaaaa"
       },
       {
         "identity": "did:web:carol.example",
-        "device": "did:key:z6MkCarolPhoneLeaveLeaveLeaveLeaveLeave"
+        "device": "did:dsip:carolphoneleaveleaveleaveleaveleaveaaaaaaaaaaaaaaaaa"
       }
     ]
   },

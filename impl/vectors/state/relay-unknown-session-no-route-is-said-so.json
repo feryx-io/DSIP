@@ -19,9 +19,9 @@
           "recv": {
             "type": "bye",
             "id": "01K742SG00Z1KBXH8MZXDBHYYE",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "session": "01K7427620QEDZ0K2PAH5ZFXX2",
-            "to": "did:key:z6MkNobodyHereAtAll11111111111111111111111111",
+            "to": "did:dsip:nobodyhereatallxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaa",
             "reason": "user.hangup"
           }
         },
@@ -30,7 +30,7 @@
             {
               "send": {
                 "type": "error",
-                "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
                 "reason": "transport.unknown-recipient",
                 "in_reply_to": "01K742SG00Z1KBXH8MZXDBHYYE"
               }

@@ -3,7 +3,8 @@ from __future__ import annotations
 
 import json
 
-from .crypto import KeyPair, keypair_from_seed_name, b58_encode, ED25519_PUB_MULTICODEC
+from .crypto import KeyPair, keypair_from_seed_name, b64url_encode
+from . import pq
 from . import envelope as env
 
 NOW = 1760000000  # receiver clock used by default
@@ -18,10 +19,10 @@ BOB_WEB = "did:web:example.com:users:bob"
 RELAY_WEB = "did:web:relay.example.com"
 WEB_IDENTITIES = {BOB_WEB: "bob", RELAY_WEB: "relay"}
 
-VERSION = {"core": "1.0", "min_core": "1.0", "profiles": ["interactive-media/1.0"],
+VERSION = {"core": "2.0", "min_core": "2.0", "profiles": ["interactive-media/1.0"],
            "extensions": [], "critical": []}
 VERSION_TRANSPORT = {**VERSION, "profiles": []}
-SUPPORTED = {"core": "1.0", "profiles": ["interactive-media/1.0", "verified-broadcast/1.0"],
+SUPPORTED = {"core": "2.0", "profiles": ["interactive-media/1.0", "verified-broadcast/1.0"],
              "extensions": []}   # v0.7: provenance is a core message (§22.3), no extension id
 
 
@@ -37,28 +38,52 @@ def web_kid(web_did: str) -> str:
     return f"{web_did}#key-1"
 
 
+def jwk_pub(name: str) -> dict:
+    """A document's signing key (§7.2, spec-gap 198): an AKP JWK holding the 1,984-byte composite public key."""
+    return {"kty": "AKP", "alg": pq.ALG, "pub": b64url_encode(KEYS[name].public)}
+
+
+def jwk_ka(name: str) -> dict:
+    """A document's key agreement key (§7.2): an AKP JWK holding the 1,216-byte X-Wing encapsulation key."""
+    return {"kty": "AKP", "alg": "X-Wing", "pub": b64url_encode(KEYS[name].ka_public)}
+
+
 def multibase_pub(name: str) -> str:
-    return "z" + b58_encode(ED25519_PUB_MULTICODEC + KEYS[name].public)
+    """`next_public_key_multibase` (§7.5): `u` and the unpadded base64url of the composite public key."""
+    return "u" + b64url_encode(KEYS[name].public)
+
+
+def key_records(*names: str) -> list[str]:
+    """Key records (§7.2) of fixture keys, unpadded base64url, as `context.key_records` and `dsip_keys` carry them."""
+    return [KEYS[n].record_b64 for n in names]
+
+
+STANDARD_RECORD_NAMES = ("alice", "alice-phone", "alice-laptop", "bob", "bob-phone", "bob-laptop")
+
+
+def standard_key_records() -> list[str]:
+    """The key records a receiver holds beside `standard_delegations`: the alice/bob identities and their devices."""
+    return key_records(*STANDARD_RECORD_NAMES)
 
 
 def did_web_document(web_did: str, signaling_uri: str = "wss://relay.example.com/dsip") -> dict:
     """Minimal DID document for a did:web identity (spec §13.2 endpoint advertisement)."""
     name = WEB_IDENTITIES[web_did]
     return {
-        "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"],
+        "@context": ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/jwk/v1"],
         "id": web_did,
         "verificationMethod": [{
             "id": f"{web_did}#key-1",
-            "type": "Multikey",
+            "type": "JsonWebKey",
             "controller": web_did,
-            "publicKeyMultibase": multibase_pub(name),
+            "publicKeyJwk": jwk_pub(name),
         }],
         "authentication": [f"{web_did}#key-1"],
         "assertionMethod": [f"{web_did}#key-1"],
         "service": [{
             "id": f"{web_did}#dsip-signaling",
             "type": "DSIPSignaling",
-            "serviceEndpoint": {"uri": signaling_uri, "bindings": ["ws/1.0"]},
+            "serviceEndpoint": {"uri": signaling_uri, "bindings": ["ws/2.0"]},
         }],
     }
 
@@ -75,9 +100,9 @@ def did_web_document_rotated(web_did: str, new_name: str, new_frag: str = "key-2
     doc = did_web_document(web_did)
     doc["verificationMethod"] = [{
         "id": f"{web_did}#{new_frag}",
-        "type": "Multikey",
+        "type": "JsonWebKey",
         "controller": web_did,
-        "publicKeyMultibase": multibase_pub(new_name),
+        "publicKeyJwk": jwk_pub(new_name),
     }]
     doc["authentication"] = [f"{web_did}#{new_frag}"]
     doc["assertionMethod"] = [f"{web_did}#{new_frag}"]
@@ -86,23 +111,40 @@ def did_web_document_rotated(web_did: str, new_name: str, new_frag: str = "key-2
 
 # ---------------------------------------------------------------- delegations (§7.4)
 
+MESSAGING = "dsip.messaging"
+
+
+def mls_key(device: str) -> str:
+    """`mls_key` (§7.4; 2.0, spec-gap 203) of a fixture device: the unpadded base64url of its ML-DSA-44 public key."""
+    name = next(n for n in NAMES if KEYS[n].did == device)
+    return b64url_encode(KEYS[name].mls_public)
+
+
 def delegation_payload(subject: str, device: str, issued_at: int, expires_at: int,
-                       capabilities=("dsip.signaling", "dsip.media.interactive")) -> dict:
-    return {
+                       capabilities=("dsip.signaling", "dsip.media.interactive"), mls="auto") -> dict:
+    """§7.4. A delegation with `dsip.messaging` names the device's MLS key in `mls_key`, and no other does; `mls`
+    overrides that for the vectors that break the rule (a string, or None for no member)."""
+    p = {
         "type": "DeviceDelegation",
         "subject": subject,
         "device": device,
         "capabilities": list(capabilities),
-        "issued_at": issued_at,
-        "expires_at": expires_at,
     }
+    if mls == "auto":
+        mls = mls_key(device) if MESSAGING in capabilities else None
+    if mls is not None:
+        p["mls_key"] = mls
+    p.update(issued_at=issued_at, expires_at=expires_at)
+    return p
 
 
 def make_delegation(subject_signer: KeyPair, subject: str, device: str, *,
                     issued_at: int = NOW - 86400, expires_at: int = NOW + 86400 * 30,
                     capabilities=("dsip.signaling", "dsip.media.interactive"),
-                    signer_kid: str | None = None) -> dict:
-    payload = delegation_payload(subject, device, issued_at, expires_at, capabilities)
+                    signer_kid: str | None = None, mls="auto", header_extra: dict | None = None) -> dict:
+    payload = delegation_payload(subject, device, issued_at, expires_at, capabilities, mls)
+    if header_extra:
+        return env.sign(payload, subject_signer, signer_kid or subject_signer.kid, header_extra)
     return env.sign(payload, subject_signer, signer_kid or subject_signer.kid)
 
 
@@ -123,7 +165,7 @@ def standard_delegations() -> list[dict]:
 def public_fixtures() -> dict:
     """What `fixtures.json` records (public material only)."""
     return {
-        "keys": {n: {"did": KEYS[n].did, "kid": KEYS[n].kid, "public_key_multibase": multibase_pub(n)} for n in NAMES},
+        "keys": {n: {"did": KEYS[n].did, "kid": KEYS[n].kid, "key_record": KEYS[n].record_b64} for n in NAMES},
         "web_identities": {w: did(n) for w, n in WEB_IDENTITIES.items()},
         "did_documents": did_documents(),
         "delegations": standard_delegations(),

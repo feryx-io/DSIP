@@ -2,7 +2,7 @@
   "vector": "messaging/items-pages-fit-the-cap",
   "format": 1,
   "kind": "messaging",
-  "description": "Five items at MAX_MLS_BYTES under a limit of 200: one envelope would be about 170 KB, so the mailbox sends several, each within the cap, and the device reaches every item by following next (spec-gap 180). Paging by count alone sends one envelope the device must refuse.",
+  "description": "Five items at MAX_MLS_BYTES under a limit of 200: one envelope would be about 875 KB, so the mailbox sends several, each within the cap, and the device reaches every item by following next (spec-gap 180). Paging by count alone sends one envelope the device must refuse.",
   "spec_ref": [
     "M§5.4",
     "§13.2",
@@ -11,7 +11,7 @@
   "context": {
     "component": "mailbox-pages",
     "mailbox_key": "relay",
-    "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+    "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
     "now": 1760000000
   },
   "input": {
@@ -25,7 +25,7 @@
         "source": "did:web:mbx.alice.example",
         "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
         "seq": 1,
-        "mls_bytes": 24576
+        "mls_bytes": 131072
       },
       {
         "cursor": "c:0000000000000002",
@@ -34,7 +34,7 @@
         "source": "did:web:mbx.alice.example",
         "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
         "seq": 2,
-        "mls_bytes": 24576
+        "mls_bytes": 131072
       },
       {
         "cursor": "c:0000000000000003",
@@ -43,7 +43,7 @@
         "source": "did:web:mbx.alice.example",
         "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
         "seq": 3,
-        "mls_bytes": 24576
+        "mls_bytes": 131072
       },
       {
         "cursor": "c:0000000000000004",
@@ -52,7 +52,7 @@
         "source": "did:web:mbx.alice.example",
         "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
         "seq": 4,
-        "mls_bytes": 24576
+        "mls_bytes": 131072
       },
       {
         "cursor": "c:0000000000000005",
@@ -61,7 +61,7 @@
         "source": "did:web:mbx.alice.example",
         "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
         "seq": 5,
-        "mls_bytes": 24576
+        "mls_bytes": 131072
       }
     ]
   },

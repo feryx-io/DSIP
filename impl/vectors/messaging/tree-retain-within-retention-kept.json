@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/tree-retain-within-retention-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A tree no stored item names is kept until blob_retention_s after it was last named.",
+  "spec_ref": [
+    "M§8.4",
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "tree-retain",
+    "now": 1792591999,
+    "named_at": 1790000000,
+    "named_by_item": false
+  },
+  "expect": {
+    "keep": true
+  }
+}

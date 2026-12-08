@@ -17,8 +17,8 @@
       "did:web:example.com:users:bob"
     ],
     "devices": [
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-      "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
     ],
     "now": 1760000000,
     "mode": "sync",
@@ -38,7 +38,7 @@
         "event": {
           "config": {
             "id": "01K742SG004B4R844GFKSWCAXY",
-            "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "introductions_sent": [
               "01K742SG00B3XHTH8M5S66E4BY"
             ]
@@ -49,7 +49,7 @@
         "event": {
           "first_contact": {
             "id": "01K742SG003WS0123XMAGGPR03",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "sender_identity": "did:web:alice.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "introduction",
@@ -61,7 +61,7 @@
         "event": {
           "first_contact": {
             "id": "01K742SG0055MGNM3TPHV17TCE",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "sender_identity": "did:web:alice.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "introduction",
@@ -78,7 +78,7 @@
         "event": {
           "first_contact": {
             "id": "01K742SG00J1XCHR8G1856E6KZ",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "sender_identity": "did:web:alice.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "grant",
@@ -95,7 +95,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
               "in_reply_to": "01K742SG004B4R844GFKSWCAXY"
             }
           }
@@ -110,7 +110,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
               "in_reply_to": "01K742SG003WS0123XMAGGPR03",
               "cursor": "c:0000000000000001"
             }
@@ -128,7 +128,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
               "in_reply_to": "01K742SG0055MGNM3TPHV17TCE",
               "cursor": "c:0000000000000002"
             }
@@ -158,7 +158,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
               "in_reply_to": "01K742SG00J1XCHR8G1856E6KZ",
               "cursor": "c:0000000000000003"
             }

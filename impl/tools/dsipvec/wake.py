@@ -15,13 +15,13 @@ from . import envelope as E
 from .crypto import b64url_decode
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_DIR = REPO_ROOT / "v1.0" / "dsip-wake-schemas-draft" / "schemas"
+SCHEMA_DIR = REPO_ROOT / "v2.0" / "dsip-wake-schemas-draft" / "schemas"
 
 W_REGISTRATION_S = 2_592_000  # W§7
 W_COALESCE_S = 60             # W§7
 W_CALL_ENDED_S = 60           # W§7
 FUTURE_S = 300                # W§4.2 step 3: issued_at at most the replay window ahead (§12.9)
-HINT_ALG = "hpke-base-x25519-sha256-aes128gcm"  # W§6, M§6.9's suite
+HINT_ALG = "hpke-base-xwing-sha256-aes256gcm"  # W§6, M§6.9's suite
 HINT_INFO = b"dsip wake hint v1"
 HINT_BYTES = 256
 CALL_KINDS = ("call", "call-ended")
@@ -153,10 +153,12 @@ W_SCHEDULE_S = 604_800        # W§7
 SCHEDULE_MAX = 256            # W§4.5
 
 
-def scheduled_hint(env, ctx: dict) -> dict | None:
-    """W§4.5 check 1: a scheduled hint verifies as a hint with the clock at its own `issued_at` (README, check
+def scheduled_hint(env, ctx: dict, bundles: list) -> dict | None:
+    """W§4.5 check 1: a scheduled hint verifies as the Hints Profile §4 steps 1–2 require, with the clock at its own
+    `issued_at`, against the bundles the waker holds for the device and the one the message carries (README, check
     `schedule`). Returns its payload."""
     from .wire import _IntOnly, FloatFound
+    from . import hints as HINTS
     try:
         p = json.loads(b64url_decode(env["payload"]).decode("utf-8"), cls=_IntOnly)
     except (KeyError, TypeError, AttributeError, UnicodeDecodeError, ValueError, FloatFound, RecursionError):
@@ -165,7 +167,7 @@ def scheduled_hint(env, ctx: dict) -> dict | None:
     if not isinstance(at, int) or isinstance(at, bool):
         return None
     c = {**ctx, "now": at, "seen_ids": [], "existing": None}
-    verdict, ver = E.verify(env, E.Context.from_vector(c))
+    verdict, ver = HINTS.verify_hint(env, E.Context.from_vector(c), bundles)
     if not verdict.ok:
         return None
     from .harness import run_dht_tail
@@ -175,13 +177,21 @@ def scheduled_hint(env, ctx: dict) -> dict | None:
 
 
 def schedule(i: dict, ctx: dict) -> dict:
-    """W§4.5: the waker's checks on a verified `hint-schedule`, in order."""
+    """W§4.5: the waker's checks on a verified `hint-schedule`, in order. A bundle the message carries in
+    `credentials` (2.0, spec-gap 205) is checked first, as the Hints Profile §2.1 requires, for the identity the
+    device is bound for; a hint that names a bundle neither held (`context.bundles`) nor carried does not verify."""
+    from . import hints as HINTS
     p, now = i["schedule"], ctx["now"]
     if not schema_ok("hint-schedule", p):
         return reject("schema-invalid")
+    bundles = list(ctx.get("bundles") or [])
+    if "credentials" in p:
+        if not HINTS.check_bundle(p["credentials"], ctx["identity"], E.Context.from_vector(ctx))[0].ok:
+            return refuse("wake.schedule-invalid")
+        bundles.append(p["credentials"])
     entries, last = [], None
     for env in p["hints"]:
-        h = scheduled_hint(env, ctx)
+        h = scheduled_hint(env, ctx, bundles)
         if h is None or h["subject"] != ctx["identity"]:
             return refuse("wake.schedule-invalid")
         if last is not None and not (h["seq"] > last["seq"] and h["issued_at"] > last["issued_at"]):
@@ -192,7 +202,10 @@ def schedule(i: dict, ctx: dict) -> dict:
     if any(e["issued_at"] > now + W_SCHEDULE_S for e in entries) \
             or len(entries) + (0 if replace else ctx.get("held", 0)) > SCHEDULE_MAX:
         return refuse("wake.schedule-too-long")
-    return {"verdict": "accept", "schedule": {"device": i["device"], "replace": replace, "entries": entries}}
+    out = {"device": i["device"], "replace": replace, "entries": entries}
+    if "credentials" in p:
+        out["credentials"] = HINTS.bundle_name(p["credentials"])   # the bundle the waker now keeps with the schedule
+    return {"verdict": "accept", "schedule": out}
 
 
 class Schedules:

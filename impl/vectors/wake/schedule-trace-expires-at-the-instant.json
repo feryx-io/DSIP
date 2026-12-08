@@ -14,7 +14,7 @@
         "event": {
           "at": 1760000000,
           "schedule": {
-            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "entries": [
               {
                 "seq": 1760000010,
@@ -35,7 +35,7 @@
         "event": {
           "at": 1760000030,
           "schedule": {
-            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "entries": [
               {
                 "seq": 1760000030,
@@ -52,7 +52,7 @@
     {
       "emit": [],
       "held": {
-        "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": 1
+        "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": 1
       }
     },
     {
@@ -63,7 +63,7 @@
       "emit": [
         {
           "publish": {
-            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "seq": 1760000030
           }
         }

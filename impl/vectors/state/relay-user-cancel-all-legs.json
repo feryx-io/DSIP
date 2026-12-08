@@ -17,24 +17,24 @@
         "event": {
           "relay": "invite",
           "session": "01K742SG00YYNVBMYAQK1CB31F",
-          "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+          "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
           "to": "did:web:example.com:users:bob",
           "legs": [
-            "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-            "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ"
+            "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
           ]
         },
         "expect": {
           "emit": [
             {
               "deliver": {
-                "leg": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                "leg": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                 "type": "invite"
               }
             },
             {
               "deliver": {
-                "leg": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+                "leg": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
                 "type": "invite"
               }
             }
@@ -42,8 +42,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "delivered"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "delivered"
               },
               "outcome": null
             }
@@ -55,7 +55,7 @@
           "recv": {
             "type": "reject",
             "id": "01K742SGZ8SCSR8GKE82YBXK8X",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "session": "01K742SG00YYNVBMYAQK1CB31F",
             "reason": "endpoint.busy"
           }
@@ -65,8 +65,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "delivered",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "rejected"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "rejected"
               },
               "outcome": null
             }
@@ -78,7 +78,7 @@
           "recv": {
             "type": "cancel",
             "id": "01K742SHYGVJD6J78ER00JEBFH",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "session": "01K742SG00YYNVBMYAQK1CB31F",
             "reason": "user.cancelled"
           }
@@ -87,7 +87,7 @@
           "emit": [
             {
               "deliver": {
-                "leg": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+                "leg": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
                 "type": "cancel",
                 "reason": "user.cancelled"
               }
@@ -96,8 +96,8 @@
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "cancelled",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "rejected"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "cancelled",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "rejected"
               },
               "outcome": "cancelled"
             }
@@ -109,7 +109,7 @@
           "recv": {
             "type": "answer",
             "id": "01K742SHYGZEW641QMWMTFT7P1",
-            "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
             "session": "01K742SG00YYNVBMYAQK1CB31F",
             "answered_by": "user"
           }
@@ -119,15 +119,15 @@
             {
               "forward": {
                 "type": "answer",
-                "from": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn"
+                "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
               }
             }
           ],
           "attempts": {
             "01K742SG00YYNVBMYAQK1CB31F": {
               "legs": {
-                "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "cancelled",
-                "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "rejected"
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "cancelled",
+                "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "rejected"
               },
               "outcome": "cancelled"
             }

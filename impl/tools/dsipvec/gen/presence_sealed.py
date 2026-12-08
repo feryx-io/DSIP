@@ -15,29 +15,23 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 from .. import fixtures as F
-from ..messaging import hpke_seal, x25519_public
+from ..messaging import hpke_seal, xwing_public
 from .common import NOW, base, signed, default_context, vector, accept, reject, uid
 
 APH, BPH, BLA, CPH = F.did("alice-phone"), F.did("bob-phone"), F.did("bob-laptop"), F.did("carol-phone")
 ALICE, BOB, CAROL = F.did("alice"), F.did("bob"), F.did("carol")
-AUTH = "did:key:z6MkAuthorityRelay11111111111111111111111111"
+AUTH = "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa"
 P02 = "presence/0.2"
 
 
 def did_key_secret(name: str) -> bytes:
-    """The X25519 key agreement secret `did:key` derives from a fixture identity's Ed25519 seed (M§6.9), unclamped."""
-    return hashlib.sha512(hashlib.sha256(f"dsip-vector:{name}".encode()).digest()).digest()[:32]
-
-
-def clamped(sk: bytes) -> bytes:
-    b = bytearray(sk)
-    b[0] &= 248
-    b[31] = (b[31] & 127) | 64
-    return bytes(b)
+    """A fixture identity's key agreement secret `s` (P§12.1; 2.0, spec-gap 199): the 32-byte X-Wing seed behind the
+    `#ka` key of its key record. (The name is 1.0's, kept for the modules that import it.)"""
+    return F.KEYS[name].ka_seed
 
 
 def _hkdf(secret: bytes, info: bytes, n: int) -> bytes:
-    return HKDF(algorithm=hashes.SHA256(), length=n, salt=None, info=info).derive(clamped(secret))
+    return HKDF(algorithm=hashes.SHA256(), length=n, salt=None, info=info).derive(secret)
 
 
 def tag(secret: bytes, subject: str, label: str) -> str:
@@ -99,9 +93,6 @@ def presence_vectors() -> list[dict]:
            {"check": "audience-tag", "secret_hex": BOB_S.hex(), "subject": BOB, "label": "family"}, {"tag": FAMILY}),
         pv("audience-tag-per-label", "Another label gives another tag.", ["P§12.1"],
            {"check": "audience-tag", "secret_hex": BOB_S.hex(), "subject": BOB, "label": "work"}, {"tag": WORK}),
-        pv("audience-tag-from-clamped-secret", "The secret is used clamped (RFC 7748), so the clamped and unclamped "
-           "encodings of one key give the same tag (P§12.1).", ["P§12.1"],
-           {"check": "audience-tag", "secret_hex": clamped(BOB_S).hex(), "subject": BOB, "label": "family"}, {"tag": FAMILY}),
         pv("audience-tag-per-subject", "The subject is part of the derivation: the same secret and label under another "
            "subject name give another tag.", ["P§12.1"],
            {"check": "audience-tag", "secret_hex": BOB_S.hex(), "subject": F.BOB_WEB, "label": "family"},
@@ -168,7 +159,7 @@ def presence_vectors() -> list[dict]:
     return out
 
 
-def grant_with_keys(label, keys, to=ALICE, audience=None, alg="hpke-base-x25519-sha256-aes128gcm", recipient=None,
+def grant_with_keys(label, keys, to=ALICE, audience=None, alg="hpke-base-xwing-sha256-aes256gcm", recipient=None,
                     plaintext=None, aad_from=None):
     """A grant from Bob's phone to `to` carrying `keys` ({kid: key}) sealed to `recipient` (default: `to`'s secret)."""
     g = base("grant", label, BPH, NOW, to=to, session=uid(f"{label}-intro", NOW - 60), scope=["dsip.subscribe"],
@@ -181,7 +172,7 @@ def grant_with_keys(label, keys, to=ALICE, audience=None, alg="hpke-base-x25519-
     src = aad_from or g
     a = src["id"].encode() + b"\0" + src["from"].encode() + b"\0" + src["to"].encode()
     sk_e = hashlib.sha256(f"presence-hpke:{label}".encode()).digest()
-    pk_r = x25519_public(clamped(recipient or ALICE_S))
+    pk_r = xwing_public(recipient or ALICE_S)
     enc, ct = hpke_seal(pk_r, b"dsip presence keys v1", a, pt, sk_e)
     g["presence_keys"] = {"alg": alg, "enc": b64(enc), "ct": b64(ct)}
     return g

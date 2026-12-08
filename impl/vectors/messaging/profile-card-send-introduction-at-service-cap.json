@@ -19,8 +19,8 @@
         "profile-card/1.0"
       ]
     },
-    "encoded_size": 16384,
-    "service_introduction_max_bytes": 16384
+    "encoded_size": 45056,
+    "service_introduction_max_bytes": 45056
   },
   "expect": {
     "card": true

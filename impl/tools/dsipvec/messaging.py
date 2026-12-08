@@ -27,9 +27,9 @@ from jsonschema import Draft202012Validator
 from . import ulid as U
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_DIR = REPO_ROOT / "v1.0" / "dsip-messaging-schemas-draft" / "schemas"
+SCHEMA_DIR = REPO_ROOT / "v2.0" / "dsip-messaging-schemas-draft" / "schemas"
 
-MAX_MLS_BYTES = 24576          # M§5.1
+MAX_MLS_BYTES = 131072         # M§5.1 (2.0, spec-gap 200)
 MAX_LIFETIME_S = 60            # M§5.1: delivery envelopes, not records
 EPHEMERAL_LIFETIME_S = 10      # M§11.2
 ULID_TOLERANCE_S = 300         # M§8.1 (§20.6 applied to content)
@@ -41,10 +41,10 @@ ORIGIN_SKEW_S = 300            # M§14.2 (spec-gap 118): origin issued_at no lat
 HANDOVER_WAIT_S = 300          # M§7.4 (spec-gap 71): how long a mailbox holds a new hub off for the old hub's last items
 
 MESSAGE_SCHEMAS = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put",
-                   "mailbox-config"]
+                   "mailbox-config", "welcome-origin"]
 OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "call-event", "archive-record", "recording-acceptance",
                   "call-record", "profile-card"]
-MESSAGING_PROFILE = "messaging/1.0"
+MESSAGING_PROFILE = "messaging/2.0"
 # objects that are state, applied once by id and never a timeline entry (spec-gaps 63, 64, 68; a card, spec-gap 193)
 STATE_OBJECTS = ("receipt", "call-event", "profile-card")
 
@@ -74,7 +74,7 @@ DEPOSIT_REQUIRED = {
     "grant": {"envelope"},
 }
 DEPOSIT_ALLOWED = {
-    "handshake": {"mls", "seq", "welcome", "group_info", "ratchet_tree_blob", "grants"},
+    "handshake": {"mls", "seq", "welcome", "group_info", "ratchet_tree_blob", "grants", "origin"},
     "application": {"mls", "seq", "blobs"},
     # `seq`: the adding commit's, so the new member knows where it starts counting the group (spec-gap 83)
     "welcome": {"mls", "hub", "grants", "origin", "successor_of", "ratchet_tree_blob", "seq"},
@@ -84,8 +84,8 @@ DEPOSIT_ALLOWED = {
     "introduction": {"envelope"},
     "grant": {"envelope"},
 }
-INTRODUCTION_MAX_BYTES = 4096   # §19.4
-INTRODUCTION_CARD_MAX_BYTES = 16384  # §19.4, profile-card/1.0 (spec-gap 186)
+INTRODUCTION_MAX_BYTES = 32768   # §19.4 (2.0, spec-gap 200)
+INTRODUCTION_CARD_MAX_BYTES = 45056  # §19.4, profile-card/1.0 (spec-gap 186)
 PROFILE_CARD_EXT = "profile-card/1.0"
 SIZED_FIELDS = ("mls", "welcome", "group_info", "sealed", "archive")
 
@@ -150,8 +150,8 @@ def check_message(p: dict) -> dict:
 
 
 def introduction_cap(payload) -> int:
-    """§19.4 (profile-card/1.0, spec-gap 186): 16,384 for an introduction that carries `sealed` and lists the
-    extension, 4,096 for every other."""
+    """§19.4 (profile-card/1.0; spec-gaps 186, 200): 45,056 for an introduction that carries `sealed` and lists the
+    extension, 32,768 for every other."""
     d = payload.get("dsip") if isinstance(payload, dict) else None
     exts = d.get("extensions") if isinstance(d, dict) else None
     if "sealed" in payload and isinstance(exts, list) and PROFILE_CARD_EXT in exts:
@@ -161,7 +161,7 @@ def introduction_cap(payload) -> int:
 
 def introduction_cap_compact(envelope: str) -> int:
     """The cap of a carried compact envelope: its payload is read for `sealed` and the extension; one that cannot be
-    read as a JSON object stays at 4,096."""
+    read as a JSON object stays at 32,768."""
     parts = envelope.split(".")
     if len(parts) != 3 or not re.fullmatch(r"[A-Za-z0-9_-]+", parts[1]) or len(parts[1]) % 4 == 1:
         return INTRODUCTION_MAX_BYTES
@@ -1875,7 +1875,7 @@ class Resume:
 
 
 def items_pages(v: dict) -> dict:
-    """M§5.4 (spec-gap 180): a mailbox answers `sync` with `items` envelopes that each fit the `ws/1.0` cap (§13.2) as
+    """M§5.4 (spec-gap 180): a mailbox answers `sync` with `items` envelopes that each fit the `ws/2.0` cap (§13.2) as
     encoded and signed, never paging by count alone; the device follows `next` until it is `null`.
 
     The mailbox signs with the fixture key `context.mailbox_key`; each item's `mls` is `mls_bytes` zero bytes. What is
@@ -1888,13 +1888,13 @@ def items_pages(v: dict) -> dict:
     from . import envelope as env
     ctx, inp = v["context"], v["input"]
     key = keypair_from_seed_name(ctx["mailbox_key"])
-    kid = key.did + "#" + key.did.split(":")[-1]
+    kid = key.kid
     now, limit = ctx["now"], inp.get("limit", 200)
     stored = [{**{k: x for k, x in it.items() if k != "mls_bytes"}, "mls": b64(bytes(it["mls_bytes"]))} for it in inp["items"]]
     sync_id = U.encode(now * 1000, bytes(10))
 
     def frame(page: list, nxt, n: int) -> str:
-        payload = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": []},
+        payload = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": []},
                    "type": "items", "id": U.encode(now * 1000, n.to_bytes(10, "big")), "from": key.did, "to": ctx["device"],
                    "in_reply_to": sync_id, "items": page, "next": nxt, "issued_at": now, "expires_at": now + 30}
         return env.frame(env.sign(payload, key, kid))
@@ -1969,7 +1969,7 @@ def decode_extension(b: bytes) -> dict:
 def check_mls_credential(inp: dict, ctx: dict) -> dict:
     """M§6.2: the DSIP authentication service for an MLS leaf."""
     from . import envelope as E
-    from .crypto import public_from_did_key
+    from .crypto import b64url_decode
     cred = inp["credential"]
     if cred.get("credential_type") != CREDENTIAL_BASIC:
         return reject("credential-type")
@@ -1998,13 +1998,47 @@ def check_mls_credential(inp: dict, ctx: dict) -> dict:
     v = E.verify_delegation(deleg, names[0], device, E.Context.from_vector(ctx), capability=MESSAGING_CAPABILITY)
     if not v.ok:
         return reject(v.code)
-    try:
-        pub = public_from_did_key(device)
-    except Exception:
-        pub = None
-    if pub is None or pub.hex() != inp["signature_key_hex"]:  # M§6.2: leaf key = the device's Ed25519 key
+    # M§6.2 (2.0, spec-gap 203): the leaf key is the ML-DSA-44 key the delegation names in `mls_key`
+    mls_key = json.loads(b64url_decode(parts[1]).decode("utf-8"))["mls_key"]
+    if b64url_decode(mls_key).hex() != inp["signature_key_hex"]:
         return reject("credential-key-mismatch")
     return accept(identity=names[0], device=device)
+
+
+def check_welcome_origin(inp: dict, ctx: dict) -> dict:
+    """M§14.2 (2.0, spec-gap 208): a hub-forwarded welcome's `origin`, verified as a credential. Stages 2–7 of the
+    envelope pipeline with a hello's binding (kid → from → on_behalf_of), no replay window and no expiry; then the
+    payload is a `welcome-origin`, for this group, for this Welcome."""
+    import hashlib
+    from dataclasses import replace
+    from . import envelope as E
+    from .crypto import b64url_decode
+    o = inp.get("origin")
+    parts = o.split(".") if isinstance(o, str) else []
+    if len(parts) != 3:
+        return reject("origin-invalid")
+    c = E.Context.from_vector(ctx)
+    v, ver = E.verify_raw({"protected": parts[0], "payload": parts[1], "signature": parts[2]}, c)
+    if not v.ok:
+        return reject("origin-invalid")
+    p = ver.payload
+    if p["type"] != "welcome-origin" or not schema_ok("welcome-origin", p):
+        return reject("origin-invalid")
+    c = replace(c, key_records=list(c.key_records) + list(ver.header.get("dsip_keys") or []))
+    presented = list(c.delegations) + [d for d in (ver.header.get("delegations") or []) if isinstance(d, dict)]
+    # the adder is an MLS member: its delegation is one for messaging (M§6.2), not for calls
+    if not E.check_binding(p["from"], ver.signer_did, presented, c, capability=MESSAGING_CAPABILITY).ok:
+        return reject("origin-invalid")
+    if not E.check_binding(p["on_behalf_of"], p["from"], presented, c, capability=MESSAGING_CAPABILITY).ok:
+        return reject("origin-invalid")
+    if p["group"] != inp.get("group"):
+        return reject("origin-group")
+    mls = inp.get("mls")
+    if not isinstance(mls, str) or not re.fullmatch(r"[A-Za-z0-9_-]*", mls) or len(mls) % 4 == 1:
+        return reject("origin-welcome")  # no bytes, so no Welcome it could name
+    if hashlib.sha256(b64url_decode(mls)).hexdigest() != p["welcome_sha256"]:
+        return reject("origin-welcome")
+    return accept(identity=p["on_behalf_of"], device=p["from"], issued_at=p["issued_at"])
 
 
 def check_conversation_bytes(data: bytes) -> dict:
@@ -2069,86 +2103,33 @@ def registration_on_removal(inp: dict) -> dict:
 # ---------------------------------------------------------------- first contact: HPKE and sealed introductions (M§6.9, M§14.1)
 
 import hashlib as _hashlib
-import hmac as _hmac
 
-HPKE_KEM_ID, HPKE_KDF_ID, HPKE_AEAD_ID = 0x0020, 0x0001, 0x0001  # DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, AES-128-GCM
-SEALED_ALG = "hpke-base-x25519-sha256-aes128gcm"
+from . import pq
+
+SEALED_ALG = "hpke-base-xwing-sha256-aes256gcm"   # §10.4 (2.0, spec-gap 199): X-Wing / HKDF-SHA256 / AES-256-GCM
 SEALED_INFO = b"dsip sealed introduction v1"
 PURPOSE_MAX_CHARS = 280  # §19.4
 
 
-def _i2osp(n: int, w: int) -> bytes:
-    return n.to_bytes(w, "big")
-
-
-_KEM_SUITE = b"KEM" + _i2osp(HPKE_KEM_ID, 2)
-_HPKE_SUITE = b"HPKE" + _i2osp(HPKE_KEM_ID, 2) + _i2osp(HPKE_KDF_ID, 2) + _i2osp(HPKE_AEAD_ID, 2)
-
-
-def _labeled_extract(salt: bytes, label: bytes, ikm: bytes, suite: bytes) -> bytes:
-    return _hmac.new(salt or b"\0" * 32, b"HPKE-v1" + suite + label + ikm, _hashlib.sha256).digest()
-
-
-def _labeled_expand(prk: bytes, label: bytes, info: bytes, n: int, suite: bytes) -> bytes:
-    labeled = _i2osp(n, 2) + b"HPKE-v1" + suite + label + info
-    out, t, i = b"", b"", 1
-    while len(out) < n:
-        t = _hmac.new(prk, t + labeled + bytes([i]), _hashlib.sha256).digest()
-        out += t
-        i += 1
-    return out[:n]
-
-
-def _x25519(sk: bytes, pk: bytes) -> bytes:
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey, X25519PublicKey
-    return X25519PrivateKey.from_private_bytes(sk).exchange(X25519PublicKey.from_public_bytes(pk))
-
-
-def x25519_public(sk: bytes) -> bytes:
-    from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
-    from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
-    return X25519PrivateKey.from_private_bytes(sk).public_key().public_bytes(Encoding.Raw, PublicFormat.Raw)
-
-
-def _shared_secret(dh: bytes, enc: bytes, pk_r: bytes) -> bytes:
-    prk = _labeled_extract(b"", b"eae_prk", dh, _KEM_SUITE)
-    return _labeled_expand(prk, b"shared_secret", enc + pk_r, 32, _KEM_SUITE)
-
-
-def _key_schedule(shared: bytes, info: bytes) -> tuple:
-    ctx = _i2osp(0, 1) + _labeled_extract(b"", b"psk_id_hash", b"", _HPKE_SUITE) + _labeled_extract(b"", b"info_hash", info, _HPKE_SUITE)
-    secret = _labeled_extract(shared, b"secret", b"", _HPKE_SUITE)
-    return _labeled_expand(secret, b"key", ctx, 16, _HPKE_SUITE), _labeled_expand(secret, b"base_nonce", ctx, 12, _HPKE_SUITE)
+def xwing_public(seed: bytes) -> bytes:
+    """The 1,216-byte X-Wing encapsulation key of a 32-byte seed (§10.4)."""
+    return pq.xwing_public(seed)
 
 
 def hpke_seal(pk_r: bytes, info: bytes, aad: bytes, pt: bytes, sk_e: bytes) -> tuple:
-    """RFC 9180 base mode, single shot, with the ephemeral key supplied (generator use: deterministic vectors)."""
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    enc = x25519_public(sk_e)
-    key, nonce = _key_schedule(_shared_secret(_x25519(sk_e, pk_r), enc, pk_r), info)
-    return enc, AESGCM(key).encrypt(nonce, pt, aad or None)
+    """RFC 9180 base mode, single shot, with the sender's randomness supplied (generator use: deterministic
+    vectors). `sk_e` is 32 bytes; X-Wing's 64-byte encapsulation seed is SHAKE256 of it."""
+    return pq.hpke_seal(pk_r, info, aad, pt, _hashlib.shake_256(sk_e).digest(64))
 
 
 def hpke_open(enc: bytes, sk_r: bytes, info: bytes, aad: bytes, ct: bytes):
-    """RFC 9180 base mode, single shot; None when it does not open."""
-    from cryptography.exceptions import InvalidTag
-    from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-    try:
-        pk_r = x25519_public(sk_r)
-        key, nonce = _key_schedule(_shared_secret(_x25519(sk_r, enc), enc, pk_r), info)
-        return AESGCM(key).decrypt(nonce, ct, aad or None)
-    except (InvalidTag, ValueError):
-        return None
+    """RFC 9180 base mode, single shot; `sk_r` is the recipient's 32-byte X-Wing seed. None when it does not open."""
+    return pq.hpke_open(sk_r, enc, info, aad, ct)
 
 
 def hpke_derive_sk(ikm: bytes) -> bytes:
-    """RFC 9180 §7.1.3 DeriveKeyPair for X25519."""
-    return _labeled_expand(_labeled_extract(b"", b"dkp_prk", ikm, _KEM_SUITE), b"sk", b"", 32, _KEM_SUITE)
-
-
-def x25519_from_ed25519_seed(seed: bytes) -> bytes:
-    """M§6.9: the X25519 key agreement key of an Ed25519 key, as the did:key method derives it (clamped by X25519)."""
-    return _hashlib.sha512(seed).digest()[:32]
+    """A 32-byte secret for a vector, from a label (generator use only; no part of the protocol)."""
+    return _hashlib.sha256(b"dsip-vector:secret:" + ikm).digest()
 
 
 def sealed_aad(p: dict) -> bytes:
@@ -2174,7 +2155,7 @@ def open_sealed_introduction(p: dict, recipient_seed: bytes) -> dict:
         return v
     if "sealed" not in p:
         return accept(purpose=p.get("purpose"))
-    sk = x25519_from_ed25519_seed(recipient_seed)
+    sk = recipient_seed
     from .crypto import b64url_decode
     pt = hpke_open(b64url_decode(p["sealed"]["enc"]), sk, SEALED_INFO, sealed_aad(p), b64url_decode(p["sealed"]["ct"]))
     if pt is None:
@@ -2244,7 +2225,7 @@ def open_grant_profile(g: dict, recipient_seed: bytes) -> dict:
         enc, ct = b64url_decode(pr["enc"]), b64url_decode(pr["ct"])
     except ValueError:
         return reject("sealed-open-failed")
-    pt = hpke_open(enc, x25519_from_ed25519_seed(recipient_seed), PROFILE_INFO, sealed_aad(g), ct)
+    pt = hpke_open(enc, recipient_seed, PROFILE_INFO, sealed_aad(g), ct)
     if pt is None:
         return reject("sealed-open-failed")
     from .wire import parse_payload  # §10.3: UTF-8, a JSON object, no floats
@@ -2346,6 +2327,7 @@ def blob_replicate(inp: dict) -> dict:
 
 
 BLOB_REPLICATION_ATTEMPTS = 5   # spec-gap 67
+BLOB_RETENTION_S = 2592000      # M§8.4 rule 8 RECOMMENDED: 30 days
 
 
 def blob_fetch(inp: dict) -> dict:
@@ -2378,6 +2360,15 @@ def items_blobs(inp: dict) -> dict:
     return {"blobs": out}
 
 
+def tree_retain(inp: dict) -> dict:
+    """M§8.4 (2.0, spec-gap 211): whether a mailbox still has to keep a ratchet tree it holds. It keeps one that an
+    item it stores names (a welcome not yet gone, a group's latest group-info), and any tree until `blob_retention_s`
+    has passed since a deposit or item it handled last named it; after that it may delete it."""
+    if inp.get("named_by_item"):
+        return {"keep": True}
+    return {"keep": inp["now"] - inp["named_at"] < inp.get("blob_retention_s", BLOB_RETENTION_S)}
+
+
 def blob_sources(inp: dict) -> dict:
     """M§8.4 rules 6–7 (spec-gap 65): where a device fetches a content blob from, in order. A manifest entry for the
     same `sha256` and `size` at another `uri` (its own mailbox's copy) comes first, then the `uri` in the content
@@ -2394,7 +2385,7 @@ def select_mailbox(inp: dict) -> dict:
     """M§4.2: the DID document is authoritative; hints serve only identities with no document entry.
 
     Entries are usable when they satisfy the service schema (wss, bindings, mailbox DID) and
-    advertise `messaging/1.0`. Order is by `priority` (absent = 0), stable within a priority. The
+    advertise `messaging/2.0`. Order is by `priority` (absent = 0), stable within a priority. The
     selected mailbox is the first usable one that accepts a connection; the owner's devices sync
     every usable one.
     """
@@ -2450,6 +2441,8 @@ def run(v: dict) -> dict:
         return decode_extension(bytes.fromhex(inp["hex"]))
     if check == "mls-credential":
         return check_mls_credential(inp, v["context"])
+    if check == "welcome-origin":
+        return check_welcome_origin(inp, v["context"])
     if check == "mls-conversation-bytes":
         return check_conversation_bytes(bytes.fromhex(inp["data_hex"]))
     if check == "seal":
@@ -2460,18 +2453,14 @@ def run(v: dict) -> dict:
         pt = hpke_open(bytes.fromhex(inp["enc_hex"]), bytes.fromhex(inp["sk_r_hex"]), bytes.fromhex(inp["info_hex"]),
                        bytes.fromhex(inp["aad_hex"]), bytes.fromhex(inp["ct_hex"]))
         return reject("hpke-open-failed") if pt is None else accept(plaintext_hex=pt.hex())
-    if check == "hpke-derive-key-pair":
-        sk = hpke_derive_sk(bytes.fromhex(inp["ikm_hex"]))
-        return {"sk_hex": sk.hex(), "pk_hex": x25519_public(sk).hex()}
-    if check == "x25519-key-agreement":
-        sk = x25519_from_ed25519_seed(bytes.fromhex(inp["ed25519_seed_hex"]))
-        return {"x25519_pk_hex": x25519_public(sk).hex()}
+    if check == "xwing-public":
+        return {"pk_hex": xwing_public(bytes.fromhex(inp["seed_hex"])).hex()}
     if check == "introduction":
         return check_introduction(inp["payload"])
     if check == "sealed-introduction-open":
-        return open_sealed_introduction(inp["payload"], bytes.fromhex(inp["recipient_ed25519_seed_hex"]))
+        return open_sealed_introduction(inp["payload"], bytes.fromhex(inp["recipient_seed_hex"]))
     if check == "grant-profile-open":
-        return open_grant_profile(inp["grant"], bytes.fromhex(inp["recipient_ed25519_seed_hex"]))
+        return open_grant_profile(inp["grant"], bytes.fromhex(inp["recipient_seed_hex"]))
     if check == "profile-card-send":
         return profile_card_send(inp)
     if check == "registration-on-removal":
@@ -2486,6 +2475,8 @@ def run(v: dict) -> dict:
         return items_blobs(inp)
     if check == "blob-sources":
         return blob_sources(inp)
+    if check == "tree-retain":
+        return tree_retain(inp)
     if check == "blob-get":
         return blob_get(inp)
     if check == "voicemail-offer":

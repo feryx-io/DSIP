@@ -19,7 +19,7 @@
       "document": null,
       "out_of_band": []
     },
-    "encoded_size": 9700
+    "encoded_size": 30000
   },
   "expect": {
     "card": true

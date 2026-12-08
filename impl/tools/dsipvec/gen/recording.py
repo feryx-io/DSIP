@@ -170,10 +170,10 @@ def consent_vectors() -> list[dict]:
 def conversation_vectors() -> list[dict]:
     out = []
     R = ["C§5"]
-    alice = {"device": "did:key:z6MkAlice1", "subject": "did:web:alice.example", "capabilities": ["dsip.signaling", "dsip.messaging"]}
-    bob = {"device": "did:key:z6MkBob1", "subject": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
-    bobrec = {"device": "did:key:z6MkBobRec", "subject": BOB, "capabilities": ["dsip.signaling", "dsip.messaging", "dsip.record"]}
-    rec2 = {"device": "did:key:z6MkAcmeRec", "subject": "did:web:acme.example", "capabilities": ["dsip.messaging", "dsip.record"]}
+    alice = {"device": "did:dsip:alicexaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": "did:web:alice.example", "capabilities": ["dsip.signaling", "dsip.messaging"]}
+    bob = {"device": "did:dsip:bobxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
+    bobrec = {"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB, "capabilities": ["dsip.signaling", "dsip.messaging", "dsip.record"]}
+    rec2 = {"device": "did:dsip:acmerecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": "did:web:acme.example", "capabilities": ["dsip.messaging", "dsip.record"]}
 
     def cv(vid, desc, inp, want):
         out.append(rv(f"conversation-{vid}", desc, R, {"check": "conversation", **inp}, want))
@@ -181,21 +181,21 @@ def conversation_vectors() -> list[dict]:
        {"recorded": False, "recorders": [], "may_send": True})
     cv("recorded-not-accepted", "A recorder device of Bob's: the conversation is recorded and Alice may not send yet.",
        {"leaves": [alice, bob, bobrec], "accepted": []},
-       {"recorded": True, "recorders": [{"device": "did:key:z6MkBobRec", "subject": BOB}], "may_send": False})
-    cv("recorded-accepted", "Once accepted, Alice may send.", {"leaves": [alice, bob, bobrec], "accepted": ["did:key:z6MkBobRec"]},
-       {"recorded": True, "recorders": [{"device": "did:key:z6MkBobRec", "subject": BOB}], "may_send": True})
+       {"recorded": True, "recorders": [{"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB}], "may_send": False})
+    cv("recorded-accepted", "Once accepted, Alice may send.", {"leaves": [alice, bob, bobrec], "accepted": ["did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+       {"recorded": True, "recorders": [{"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB}], "may_send": True})
     cv("second-recorder-asks-again", "Acceptance is per set of recorder devices: a new recorder blocks sending again.",
-       {"leaves": [alice, bob, bobrec, rec2], "accepted": ["did:key:z6MkBobRec"]},
-       {"recorded": True, "recorders": [{"device": "did:key:z6MkAcmeRec", "subject": "did:web:acme.example"},
-                                        {"device": "did:key:z6MkBobRec", "subject": BOB}], "may_send": False})
+       {"leaves": [alice, bob, bobrec, rec2], "accepted": ["did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]},
+       {"recorded": True, "recorders": [{"device": "did:dsip:acmerecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": "did:web:acme.example"},
+                                        {"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB}], "may_send": False})
     cv("recorder-content-not-rendered", "Content from the recorder leaf is not rendered: a recorder is receive-only.",
-       {"leaves": [alice, bob, bobrec], "accepted": ["did:key:z6MkBobRec"], "sender": "did:key:z6MkBobRec"},
-       {"recorded": True, "recorders": [{"device": "did:key:z6MkBobRec", "subject": BOB}], "may_send": True, "render_sender": False})
+       {"leaves": [alice, bob, bobrec], "accepted": ["did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "sender": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+       {"recorded": True, "recorders": [{"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB}], "may_send": True, "render_sender": False})
     cv("member-content-rendered", "Bob's own device speaks for Bob.",
-       {"leaves": [alice, bob, bobrec], "accepted": [], "sender": "did:key:z6MkBob1"},
-       {"recorded": True, "recorders": [{"device": "did:key:z6MkBobRec", "subject": BOB}], "may_send": False, "render_sender": True})
+       {"leaves": [alice, bob, bobrec], "accepted": [], "sender": "did:dsip:bobxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
+       {"recorded": True, "recorders": [{"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "subject": BOB}], "may_send": False, "render_sender": True})
     cv("unknown-sender-not-rendered", "A sender that is no leaf is unauthenticated.",
-       {"leaves": [alice, bob], "accepted": [], "sender": "did:key:z6MkStranger"},
+       {"leaves": [alice, bob], "accepted": [], "sender": "did:dsip:strangeraaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
        {"recorded": False, "recorders": [], "may_send": True, "render_sender": False})
     return out
 
@@ -247,45 +247,45 @@ def session_vectors() -> list[dict]:
 def add_devices_vectors() -> list[dict]:
     out = []
     R = ["C§5", "M§7.2"]
-    ALICE_PHONE = {"device": "did:key:z6MkAlicePhone", "identity": "did:web:alice.example", "capabilities": ["dsip.signaling", "dsip.messaging"]}
-    BOB_PHONE = {"device": "did:key:z6MkBobPhone", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
-    BOB_LAPTOP = {"device": "did:key:z6MkBobLaptop", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
-    BOB_REC = {"device": "did:key:z6MkBobRec", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging", "dsip.record"]}
+    ALICE_PHONE = {"device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "identity": "did:web:alice.example", "capabilities": ["dsip.signaling", "dsip.messaging"]}
+    BOB_PHONE = {"device": "did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
+    BOB_LAPTOP = {"device": "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging"]}
+    BOB_REC = {"device": "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "identity": BOB, "capabilities": ["dsip.signaling", "dsip.messaging", "dsip.record"]}
 
     def av(vid, desc, inp, want, refs=R):
         out.append(rv(f"add-devices-{vid}", desc, refs, {"check": "add-devices", **inp}, want))
-    def conv(kps, self_device="did:key:z6MkAlicePhone", target=BOB, purpose="conversation"):
-        me = BOB if "Bob" in self_device else "did:web:alice.example"
+    def conv(kps, self_device="did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", target=BOB, purpose="conversation"):
+        me = BOB if "bob" in self_device else "did:web:alice.example"
         return {"target": target, "self_identity": me, "self_device": self_device, "purpose": purpose, "key_packages": kps}
     av("all-devices-with-recorder", "Every device of the identity is added, the recorder included, so a new conversation is recorded too.",
-       conv([BOB_PHONE, BOB_REC, BOB_LAPTOP]), {"add": ["did:key:z6MkBobPhone", "did:key:z6MkBobRec", "did:key:z6MkBobLaptop"]})
+       conv([BOB_PHONE, BOB_REC, BOB_LAPTOP]), {"add": ["did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     av("recorder-only", "Only the recorder has KeyPackages: the identity is not added — a recorder never stands in for the person.",
        conv([BOB_REC]), {"refused": "recorder-only"})
     av("own-other-devices", "The creator adds its own other devices, the recorder included, never itself.",
-       conv([BOB_PHONE, BOB_LAPTOP, BOB_REC], self_device="did:key:z6MkBobPhone"), {"add": ["did:key:z6MkBobLaptop", "did:key:z6MkBobRec"]})
+       conv([BOB_PHONE, BOB_LAPTOP, BOB_REC], self_device="did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), {"add": ["did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     av("own-only-recorder-left", "Besides itself the creator's identity has only its recorder: it is added — the person is "
-       "present through the creating device.", conv([BOB_PHONE, BOB_REC], self_device="did:key:z6MkBobPhone"),
-       {"add": ["did:key:z6MkBobRec"]})
+       "present through the creating device.", conv([BOB_PHONE, BOB_REC], self_device="did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"),
+       {"add": ["did:dsip:bobrecaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     av("personal-never-recorder", "The personal group never takes a recorder device.",
-       conv([BOB_PHONE, BOB_REC, BOB_LAPTOP], self_device="did:key:z6MkBobPhone", purpose="personal"), {"add": ["did:key:z6MkBobLaptop"]})
+       conv([BOB_PHONE, BOB_REC, BOB_LAPTOP], self_device="did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", purpose="personal"), {"add": ["did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     av("personal-only-recorder", "For the personal group a lone recorder leaves nothing to add.",
-       conv([BOB_PHONE, BOB_REC], self_device="did:key:z6MkBobPhone", purpose="personal"), {"refused": "no-key-packages"})
+       conv([BOB_PHONE, BOB_REC], self_device="did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", purpose="personal"), {"refused": "no-key-packages"})
     av("none", "No KeyPackage at all.", conv([]), {"refused": "no-key-packages"})
     av("other-identity-ignored", "Entries for another identity are not candidates.", conv([ALICE_PHONE, BOB_PHONE]),
-       {"add": ["did:key:z6MkBobPhone"]})
+       {"add": ["did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     av("duplicate-device-once", "A device with two KeyPackages (one-time and last resort) is added once.",
-       conv([BOB_PHONE, BOB_PHONE, BOB_LAPTOP]), {"add": ["did:key:z6MkBobPhone", "did:key:z6MkBobLaptop"]})
+       conv([BOB_PHONE, BOB_PHONE, BOB_LAPTOP]), {"add": ["did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]})
     # C§9 (v0.13, spec-gap 123): a record-keeper's devices all carry dsip.record, so the party cannot add it; the
     # record-keeper opens the conversation instead, its recorder device adding the party's devices.
-    KEEPER = {"device": "did:key:z6MkKeeper", "identity": REC, "capabilities": ["dsip.messaging", "dsip.record"]}
+    KEEPER = {"device": "did:dsip:keeperaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "identity": REC, "capabilities": ["dsip.messaging", "dsip.record"]}
     av("party-cannot-add-record-keeper", "A party adding its record-keeper finds only recorder devices: refused, so the "
        "record-keeper opens the conversation (C§9).", {"target": REC, "self_identity": "did:web:alice.example",
-       "self_device": "did:key:z6MkAlicePhone", "purpose": "conversation", "key_packages": [KEEPER]}, {"refused": "recorder-only"},
+       "self_device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "purpose": "conversation", "key_packages": [KEEPER]}, {"refused": "recorder-only"},
        ["C§5", "C§9", "M§7.2"])
     av("record-keeper-opens", "The record-keeper's recorder device opens the conversation with a party: every device of "
-       "the party is added (C§9).", {"target": BOB, "self_identity": REC, "self_device": "did:key:z6MkKeeper",
+       "the party is added (C§9).", {"target": BOB, "self_identity": REC, "self_device": "did:dsip:keeperaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
        "purpose": "conversation", "key_packages": [BOB_PHONE, BOB_LAPTOP, KEEPER]},
-       {"add": ["did:key:z6MkBobPhone", "did:key:z6MkBobLaptop"]}, ["C§5", "C§9", "M§7.2"])
+       {"add": ["did:dsip:bobphoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:boblaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]}, ["C§5", "C§9", "M§7.2"])
     return out
 
 

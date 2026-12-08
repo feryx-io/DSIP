@@ -1,0 +1,25 @@
+{
+  "vector": "messaging/blob-replicate-ratchet-tree-fetch",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A sync-mode member mailbox fetches the ratchet tree a welcome it stored names: entry is the item's ratchet_tree_blob (spec-gap 210).",
+  "spec_ref": [
+    "M§8.4",
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "blob-replicate",
+    "mode": "sync",
+    "max_blob_bytes": 16777216,
+    "stored": [],
+    "entry": {
+      "uri": "https://mbx.alice.example/blobs/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+      "size": 172985
+    }
+  },
+  "expect": {
+    "action": "fetch"
+  }
+}

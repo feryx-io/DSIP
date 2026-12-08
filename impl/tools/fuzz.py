@@ -42,8 +42,14 @@ NOW = 1760000000
 
 ALICE, BOB, CAROL, MALLORY = ("did:web:alice.example", "did:web:example.com:users:bob", "did:web:carol.example",
                               "did:web:mallory.example")
-A1, A2, B1, B2, C1, M1 = ("did:key:z6MkA1", "did:key:z6MkA2", "did:key:z6MkB1", "did:key:z6MkB2", "did:key:z6MkC1",
-                          "did:key:z6MkM1")
+def _pd(label: str) -> str:
+    """A did:dsip-shaped placeholder for a label: it names no key record, and nothing resolves it."""
+    import base64, hashlib
+    return "did:dsip:" + base64.b32encode(hashlib.sha256(label.encode()).digest()).decode().lower().rstrip("=")
+
+
+A1, A2, B1, B2, C1, M1 = ("did:dsip:axaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:a2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:bxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:b2aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:cxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+                          "did:dsip:mxaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
 DEVICES = {ALICE: [A1, A2], BOB: [B1, B2], CAROL: [C1], MALLORY: [M1]}
 IDENTITY = {d: i for i, ds in DEVICES.items() for d in ds}
 HUB_A, HUB_B, ROGUE, RELAY = ("did:web:mbx.alice.example", "did:web:mbx.bob.example", "did:web:rogue.example",
@@ -154,7 +160,7 @@ def gen_enrolment(r: random.Random):
     # spec-gap 130: owner operations, releases, operator releases (spec-gap 164) and hellos from configured, enrolled
     # and unknown identities, and time across the idle bound, with the bound and expiry varied; at times admission codes
     # (spec-gap 185): issued ones with uses and expiries, presented or not, valid, spent, expired or never issued
-    ids = ["did:web:alice.example", "did:key:z6MkBob", "did:key:z6MkCarol", "did:key:z6MkDave", "did:key:z6MkErin"]
+    ids = ["did:web:alice.example", "did:dsip:bobaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:carolaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:daveaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:erinaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
     codes = ["code-a", "code-b", "code-c", "code-x"]  # code-x is never issued
     ev = []
 
@@ -659,7 +665,7 @@ def gen_relay(r: random.Random):
 def gen_deposit_fields(r: random.Random):
     """One table row: a deposit class with one extra field (spec-gap 80)."""
     mls, blob = "bWxz", {"uri": "https://mbx.alice.example/blobs/" + "9f" * 32, "sha256": "9f" * 32, "size": 10}
-    base = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["messaging/1.0"], "extensions": [], "critical": []},
+    base = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["messaging/2.0"], "extensions": [], "critical": []},
             "type": "deposit", "id": ulid(1), "from": A1, "to": HUB_A, "issued_at": NOW, "expires_at": NOW + 30}
     classes = {
         "handshake": {"group": G1, "mls": mls}, "application": {"group": G1, "mls": mls},
@@ -891,7 +897,7 @@ def gen_profile_card_object(r: random.Random):
 def gen_call_record(r: random.Random):
     """A call record at the record-keeper (Recording Profile C§9; README `check: "object"`): devices, conversation
     kinds, outcomes and times in every order, some fields missing or malformed."""
-    dev, other = "did:key:z6MkAlicePhone", "did:key:z6MkAliceLaptop"
+    dev, other = "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "did:dsip:alicelaptopaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
     t = [NOW + r.choice([0, 0, 1, 5, -3]) for _ in range(3)]
     o = {"object": "call-record", "session": ulid(1), "device": r.choice([dev, dev, dev, other]),
          "direction": r.choice(["inbound", "outbound", "outbound", "sideways"]), "peer": BOB,
@@ -933,9 +939,9 @@ def gen_alias_query(r: random.Random):
 
 def gen_alias_monitor(r: random.Random):
     """Who may monitor (T§8; README `check: "alias-monitor"`)."""
-    dids = ["did:web:alice.example", "did:web:mallory.example", "did:web:carol.example", "did:key:z6MkAlice"]
+    dids = ["did:web:alice.example", "did:web:mallory.example", "did:web:carol.example", "did:dsip:aliceaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"]
     prov = "did:web:example.com"
-    payload = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": [], "extensions": [], "critical": []}, "type": "alias-monitor",
+    payload = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": [], "extensions": [], "critical": []}, "type": "alias-monitor",
                "id": "01K742SG00ALIASMQN1T0R0001", "from": r.choice(dids), "issued_at": 1790000000, "expires_at": 1790000060,
                "to": prov if r.random() < 0.8 else r.choice(["did:web:other.example", "did:web:EXAMPLE.com"]), "alias": r.choice(ALIASES)}
     return "alias-transparency", "alias-monitor", {}, {"payload": payload, "provider": prov,
@@ -946,7 +952,7 @@ def gen_alias_head(r: random.Random):
     """A tree head from a peer (T§9; README `check: "alias-head"`): signed heads, then field and byte mutations."""
     sys.path.insert(0, str(REPO / "impl/tools"))
     from dsipvec import kt
-    from dsipvec.crypto import keypair_from_seed_name, b64url_encode as b64
+    from dsipvec.crypto import ed_keypair_from_seed_name as keypair_from_seed_name, b64url_encode as b64
     from dsipvec.gen.kt import VRF_PK
     sig = keypair_from_seed_name("kt-provider")
     cfg = bytes.fromhex("0002" + "01" + "0020" + sig.public.hex() + "0020" + VRF_PK
@@ -984,10 +990,10 @@ def gen_alias_lookup(r: random.Random):
 def gen_leave(r: random.Random):
     """An identity's pending Remove proposals at a member's device (M§7.3 "Leaving"; README `check: "leave-proposals"`)."""
     ids = ["did:web:alice.example", "did:web:bob.example", "did:web:carol.example"]
-    devs = {i: [f"did:key:z6Mk{i[8:13]}Dev{n}" for n in range(3)] for i in ids}
+    devs = {i: [_pd(f"{i}-dev{n}") for n in range(3)] for i in ids}
     roster = [{"identity": i, "device": d} for i in ids for d in devs[i][:r.randint(1, 3)]]
     who = r.choice(ids)
-    pool = [x for x in roster if x["identity"] == who] * 2 + [{"identity": who, "device": f"did:key:z6Mk{who[8:13]}Gone"}] + roster
+    pool = [x for x in roster if x["identity"] == who] * 2 + [{"identity": who, "device": _pd(f"{who}-gone")}] + roster
     removes = [r.choice(pool) for _ in range(r.randint(0, 4))]
     return "messaging", "leave-proposals", {}, {"me": r.choice(ids), "proposer": {"identity": who, "device": devs[who][0]},
                                                 "removes": removes, "others": r.choice([0, 0, 0, 1, 2]), "roster": roster}
@@ -996,7 +1002,7 @@ def gen_leave(r: random.Random):
 def gen_roster_change(r: random.Random):
     """A commit's adds and removes against a roster, from a member's view (M§7.3; README `check: "roster-change"`)."""
     ids = ["did:web:alice.example", "did:web:bob.example", "did:web:carol.example", "did:web:dave.example"]
-    devs = {i: [f"did:key:z6Mk{i[8:13]}Dev{n}" for n in range(4)] for i in ids}
+    devs = {i: [_pd(f"{i}-dev{n}") for n in range(4)] for i in ids}
     roster = [{"identity": i, "device": d} for i in ids[:3] for d in devs[i][:r.randint(1, 3)]]
     committer = r.choice(ids[:3] + [""])
     leaf = lambda: {"identity": (i := r.choice(ids)), "device": r.choice(devs[i])}
@@ -1040,7 +1046,7 @@ def gen_presence_sealed(r: random.Random):
         if r.random() < 0.3:
             pt = r.choice([b'{"keys": []}', b'{"keys": [1]}', b'{"keys": [], "x": 1}', b"[]", b"\xff"]).ljust(r.choice([200, 256, 512]), b" ")
         g = S.grant_with_keys(f"fz{r.randint(0, 9999)}", held, audience=audience, plaintext=pt,
-                              alg=r.choice(["hpke-base-x25519-sha256-aes128gcm"] * 5 + ["x"]))
+                              alg=r.choice(["hpke-base-xwing-sha256-aes256gcm"] * 5 + ["x"]))
         if r.random() < 0.2:
             g[r.choice(["id", "from", "to"])] = S.CAROL
         if r.random() < 0.2:
@@ -1435,8 +1441,9 @@ def gen_wake_register(r: random.Random):
            "handle": "h-fuzz-0001", "issued_at": issued, "expires_at": issued + life}
     if r.random() < 0.1:
         reg["extra"] = 1
-    env = E.sign(reg, signer, signer.kid)
-    p = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+    # a registration presents its wake key's record (W§4.2); one in ten forgets it
+    env = E.sign(reg, signer, signer.kid, None if r.random() < 0.1 else {"dsip_keys": [signer.record_b64]})
+    p = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
          "type": "wake-register", "id": ulid(50), "from": B1, "to": RELAY, "registration": env,
          "issued_at": NOW, "expires_at": NOW + 30}
     if r.random() < 0.3:
@@ -1489,12 +1496,12 @@ def gen_schedule(r: random.Random):
         who = r.choice(["alice-phone"] * 6 + ["alice", "alice-laptop", "mallory", "bob-phone"])
         subject = F.did("bob") if who == "bob-phone" and r.random() < 0.7 else alice
         p = {"dsip": F.VERSION_TRANSPORT, "type": r.choice(["reachability-hint"] * 12 + ["presence"]), "id": U.deterministic(at * 1000, f"fuzz-sched-{k}"),
-             "from": subject, "subject": subject, "endpoints": [{"uri": "wss://relay.example.com/dsip", "bindings": ["ws/1.0"]}],
+             "from": subject, "subject": subject, "endpoints": [{"uri": "wss://relay.example.com/dsip", "bindings": ["ws/2.0"]}],
              "seq": seq, "issued_at": at, "expires_at": at + r.choice([3600, 3600, 3600, 3601, 0, 60])}
         if r.random() < 0.05:
             del p["seq"]
         hints.append(E.sign(p, F.KEYS[who], F.KEYS[who].kid))
-    msg = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
+    msg = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["wake/0.1"], "extensions": [], "critical": []},
            "type": "hint-schedule", "id": ulid(70), "from": phone, "to": "did:web:mbx.example.com", "hints": hints, "issued_at": NOW, "expires_at": NOW + 30}
     if r.random() < 0.3:
         msg["replace"] = True

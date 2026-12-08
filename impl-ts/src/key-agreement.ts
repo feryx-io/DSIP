@@ -1,14 +1,15 @@
 /**
- * Key agreement delegation: an identity-signed credential naming an independent X25519 key, and the
- * X25519 key agreement key a sender seals to.
+ * Key agreement delegation: an identity-signed credential naming an X-Wing key, and the X-Wing key
+ * agreement key a sender seals to.
  *
- * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179), §10.4 rule 3 (the recipient key),
- * DHT Hints Profile §2 and §4 step 2 (the hint's `key_agreement` member). Contract:
+ * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179; 2.0, spec-gaps 197, 199), §10.4 rule 3
+ * (the recipient key), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
  * `impl/vectors/README.md`, "Kind: `key-agreement`".
  */
-import type { Json, JsonObject } from "./did.js";
-import { base58Decode, base58Encode, ed25519FromMultibase } from "./encoding.js";
-import { openCredential, type ReceiverContext } from "./envelope.js";
+import { akpPublicKey, type Json, type JsonObject } from "./did.js";
+import { b64urlDecode } from "./encoding.js";
+import { decodePayload, keySources, openCredential, type ReceiverContext } from "./envelope.js";
+import { isDidDsip, recordKeyAgreementKey, XWING_PUBLIC_BYTES, type KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { reject, type Verdict } from "./verdict.js";
 
@@ -16,89 +17,59 @@ import { reject, type Verdict } from "./verdict.js";
 export const MAX_KEY_AGREEMENT_VALIDITY_S = 31_536_000;
 /** How far ahead `issued_at` may be. Spec: §7.3 (`issued_at ≤ now + 300`). */
 const FUTURE_S = 300;
-/** Multicodec `x25519-pub`. Spec: §7.3 (`key` is encoded as did:key encodes an X25519 key). */
-const X25519_PUB = [0xec, 0x01];
-
-/** The 32 raw bytes of a `z6LS…` multibase X25519 key, or `null`. Spec: §7.3 */
-export function x25519FromMultibase(multibase: string): Buffer | null {
-  if (!multibase.startsWith("z")) return null;
-  const raw = base58Decode(multibase.slice(1));
-  if (!raw || raw.length !== 34 || raw[0] !== X25519_PUB[0] || raw[1] !== X25519_PUB[1]) return null;
-  return raw.subarray(2);
-}
-
-/** Multibase base58btc of `x25519-pub` and the key. Spec: §7.3 */
-export function x25519ToMultibase(key: Uint8Array): string {
-  return "z" + base58Encode(Buffer.concat([Buffer.from(X25519_PUB), Buffer.from(key)]));
-}
-
-const P = 2n ** 255n - 19n;
-
-function modPow(base: bigint, exp: bigint): bigint {
-  let result = 1n;
-  let b = ((base % P) + P) % P;
-  for (let e = exp; e > 0n; e >>= 1n) {
-    if (e & 1n) result = (result * b) % P;
-    b = (b * b) % P;
-  }
-  return result;
-}
-
-/**
- * The X25519 public key the did:key method derives from an Ed25519 public key: the Montgomery
- * `u = (1 + y) / (1 − y) mod 2^255 − 19`, little-endian.
- *
- * Spec: §7.3, §10.4 rule 3, M§6.9 (the derived key); README "Kind: `key-agreement`".
- */
-export function x25519FromEd25519Public(ed25519: Uint8Array): Buffer {
-  let y = 0n;
-  for (let i = 31; i >= 0; i--) y = (y << 8n) | BigInt(ed25519[i]!);
-  y &= (1n << 255n) - 1n; // the top bit is the sign of x
-  const u = (((1n + y) % P) * modPow(1n - y, P - 2n)) % P;
-  const out = Buffer.alloc(32);
-  let n = u;
-  for (let i = 0; i < 32; i++, n >>= 8n) out[i] = Number(n & 0xffn);
-  return out;
-}
+/** Spec: §7.2 (spec-gap 198) — the JWK `alg` of a document's `keyAgreement` method DSIP reads. */
+const XWING_JWK_ALG = "X-Wing";
 
 /** A verified key agreement delegation. */
 export interface KeyAgreementDelegation {
   subject: string;
+  /** The X-Wing encapsulation key, unpadded base64url, as the payload gives it. */
   key: string;
-  x25519: Buffer;
   issued_at: number;
   expires_at: number;
 }
 
+/** What a key agreement delegation is verified with besides the receiver's context. */
+export interface KeyAgreementOptions {
+  /** The subject it must be for. */
+  subject?: string;
+  /** Key records presented with it (a credential bundle's `keys`). Spec: DHT Hints Profile §2.1 */
+  records?: KeyRecords;
+  /** Judge its times at its own `issued_at`: expiry is not checked. Spec: DHT Hints Profile §2.1 */
+  atOwnIssuedAt?: boolean;
+}
+
 /**
- * Verify one key agreement delegation at `ctx.now`, optionally for `subject`.
+ * Verify one key agreement delegation at `ctx.now`.
  *
  * Spec: §7.3 — a credential (stages 2–6 as a delegation, no replay window, no dedup), valid against
- * `key-agreement-delegation`, signed directly by a verification key of its subject (never a device,
- * whatever delegation it holds), `issued_at < expires_at ≤ issued_at + 31,536,000`,
- * `issued_at ≤ now + 300`, `now < expires_at`. Refusal order: README "Kind: `key-agreement`".
+ * `key-agreement-delegation` (whose pattern admits exactly the unpadded base64url of 1,216 bytes as
+ * `key`), signed directly by a verification key of its subject (never a device, whatever delegation
+ * it holds), `issued_at < expires_at ≤ issued_at + 31,536,000`, `issued_at ≤ now + 300`,
+ * `now < expires_at`. Refusal order: README "Kind: `key-agreement`".
  */
 export function verifyKeyAgreement(
   value: Json | undefined,
   ctx: ReceiverContext,
   schemas: SchemaSet,
-  subject?: string,
+  options: KeyAgreementOptions = {},
 ): KeyAgreementDelegation | ReturnType<typeof reject> {
-  const opened = openCredential(value, ctx.did_documents ?? {});
+  const held = keySources(ctx);
+  const sources = options.records ? { documents: held.documents, records: options.records } : held;
+  const opened = openCredential(value, sources);
   if ("verdict" in opened) return reject("credential-invalid");
   const p = opened.payload;
-  // §7.3, vectors README (kind `key-agreement`): `key` must also decode to 0xec 0x01 + 32 bytes, which the
-  // schema's pattern does not assure; a key that does not is `schema-invalid`.
-  const x25519 = schemas.valid("key-agreement-delegation", p) ? x25519FromMultibase(p["key"] as string) : null;
-  if (!x25519) return reject("schema-invalid");
-  if (opened.signer !== p["subject"]) return reject("not-subject-signed");
-  if (subject !== undefined && p["subject"] !== subject) return reject("subject-mismatch");
+  if (!schemas.valid("key-agreement-delegation", p)) return reject("schema-invalid");
+  const subject = p["subject"] as string;
+  if (opened.signer !== subject) return reject("not-subject-signed");
+  if (options.subject !== undefined && subject !== options.subject) return reject("subject-mismatch");
   const issued = p["issued_at"] as number;
   const expires = p["expires_at"] as number;
   if (!(issued < expires && expires <= issued + MAX_KEY_AGREEMENT_VALIDITY_S)) return reject("validity-invalid");
-  if (issued > ctx.now + FUTURE_S) return reject("not-yet-valid");
-  if (ctx.now >= expires) return reject("expired");
-  return { subject: p["subject"] as string, key: p["key"] as string, x25519, issued_at: issued, expires_at: expires };
+  const now = options.atOwnIssuedAt ? issued : ctx.now;
+  if (issued > now + FUTURE_S) return reject("not-yet-valid");
+  if (now >= expires) return reject("expired");
+  return { subject, key: p["key"] as string, issued_at: issued, expires_at: expires };
 }
 
 function isDelegation(v: KeyAgreementDelegation | ReturnType<typeof reject>): v is KeyAgreementDelegation {
@@ -119,7 +90,7 @@ export function currentKeyAgreement(
 ): KeyAgreementDelegation | null {
   let best: KeyAgreementDelegation | null = null;
   for (const c of candidates) {
-    const d = verifyKeyAgreement(c, ctx, schemas, did);
+    const d = verifyKeyAgreement(c, ctx, schemas, { subject: did });
     if (!isDelegation(d)) continue;
     if (!best || d.issued_at > best.issued_at || (d.issued_at === best.issued_at && d.key < best.key)) best = d;
   }
@@ -127,34 +98,38 @@ export function currentKeyAgreement(
 }
 
 /**
- * The X25519 key agreement key of `did`: the document's `keyAgreement` method, else the current
- * verified key agreement delegation, else for `did:key` the derived key, else none.
+ * The X-Wing key agreement key of `did`: the document's `keyAgreement` method, else the current
+ * verified key agreement delegation, else for a `did:dsip` the `#ka` key of its key record, else none.
+ * Nothing is derived from a signing key.
  *
  * Spec: §7.3 (the key agreement key, in §8.1 order; a delegation is ignored when the document names
- * one), §10.4 rule 3.
+ * one), §10.4 rule 3, §7.2 (a `keyAgreement` method DSIP reads is an AKP JWK with `alg` `X-Wing`;
+ * any other is ignored).
  */
 export function recipientKey(
   did: string,
   delegations: Json[],
-  documentKeyAgreement: string | undefined,
+  documentKeyAgreement: Json | undefined,
   ctx: ReceiverContext,
   schemas: SchemaSet,
 ): JsonObject {
-  const found = (source: string, key: string, raw: Buffer | null): JsonObject =>
-    raw ? { verdict: "accept", source, key, x25519_pk_hex: raw.toString("hex") } : { verdict: "accept", source, key };
-  if (documentKeyAgreement !== undefined) {
-    return found("document", documentKeyAgreement, x25519FromMultibase(documentKeyAgreement));
+  if (akpPublicKey(documentKeyAgreement, XWING_JWK_ALG, XWING_PUBLIC_BYTES)) {
+    return { verdict: "accept", source: "document", key: (documentKeyAgreement as JsonObject)["pub"]! };
   }
   const current = currentKeyAgreement(did, delegations, ctx, schemas);
-  if (current) return found("delegation", current.key, current.x25519);
-  if (did.startsWith("did:key:")) {
-    const ed = ed25519FromMultibase(did.slice("did:key:".length));
-    if (ed) {
-      const x = x25519FromEd25519Public(ed);
-      return found("derived", x25519ToMultibase(x), x);
-    }
-  }
+  if (current) return { verdict: "accept", source: "delegation", key: current.key };
+  const record = isDidDsip(did) ? keySources(ctx).records.get(did) : undefined;
+  if (record) return { verdict: "accept", source: "record", key: recordKeyAgreementKey(record).toString("base64url") };
   return { verdict: "accept", source: "none" };
+}
+
+/** The `issued_at` an envelope's payload claims, before anything is verified; `null` when it has none. */
+export function claimedIssuedAt(envelope: Json | undefined): number | null {
+  const payload = envelope && typeof envelope === "object" && !Array.isArray(envelope) ? envelope["payload"] : undefined;
+  const bytes = typeof payload === "string" ? b64urlDecode(payload) : null;
+  const decoded = bytes ? decodePayload(bytes) : null;
+  const issued = decoded?.ok ? decoded.value["issued_at"] : undefined;
+  return Number.isInteger(issued) ? (issued as number) : null;
 }
 
 /** Kind `key-agreement`: checks `delegation` and `recipient-key`. Contract: README "Kind: `key-agreement`". */
@@ -163,20 +138,12 @@ export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: Sch
   switch (input["check"]) {
     case "delegation": {
       const subject = typeof input["subject"] === "string" ? input["subject"] : undefined;
-      const d = verifyKeyAgreement(input["delegation"], rctx, schemas, subject);
+      const d = verifyKeyAgreement(input["delegation"], rctx, schemas, { subject });
       if (!isDelegation(d)) return d;
-      return { verdict: "accept", subject: d.subject, key: d.key, x25519_pk_hex: d.x25519.toString("hex"), expires_at: d.expires_at };
+      return { verdict: "accept", subject: d.subject, key: d.key, expires_at: d.expires_at };
     }
-    case "recipient-key": {
-      const doc = input["document_key_agreement"];
-      return recipientKey(
-        input["did"] as string,
-        (input["delegations"] ?? []) as Json[],
-        typeof doc === "string" ? doc : undefined,
-        rctx,
-        schemas,
-      ) as Verdict;
-    }
+    case "recipient-key":
+      return recipientKey(input["did"] as string, (input["delegations"] ?? []) as Json[], input["document_key_agreement"], rctx, schemas) as Verdict;
     default:
       throw new Error(`unknown key-agreement check ${String(input["check"])}`);
   }

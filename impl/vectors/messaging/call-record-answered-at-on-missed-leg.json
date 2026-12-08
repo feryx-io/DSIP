@@ -10,14 +10,14 @@
     "conversation": "01K742SG00AX1F6HVTRWBW227R",
     "conversation_kind": "direct",
     "leaf_identity": "did:web:alice.example",
-    "leaf_device": "did:key:z6MkAlicePhone"
+    "leaf_device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
   },
   "input": {
     "check": "object",
     "object": {
       "object": "call-record",
       "session": "01K742SG00XZRF7H1Z8WN9CGAD",
-      "device": "did:key:z6MkAlicePhone",
+      "device": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
       "direction": "inbound",
       "peer": "did:web:carol.example",
       "relay": "did:web:relay.alice.example",

@@ -23,7 +23,7 @@ IMPL = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(IMPL / "tools"))
 
 import dsip_rs  # noqa: E402
-from dsipvec import fixtures as F, envelope as E, ulid as U  # noqa: E402
+from dsipvec import fixtures as F, envelope as E, hints as H, ulid as U  # noqa: E402
 
 BIN = dsip_rs.RS / "target" / "debug" / "dsip-dht-node"
 
@@ -67,18 +67,28 @@ class Node:
         self.proc.wait()
 
 
+def bundle_text(subject_name: str, device_name: str, delegation: dict) -> str:
+    """The credential bundle of a device's hints (DHT Hints Profile §2.1): the subject's and the device's key
+    records and the device's delegation. Its bytes are published once; every hint names them by SHA-256."""
+    return json.dumps({"subject": F.did(subject_name), "keys": [F.KEYS[subject_name].record_b64, F.KEYS[device_name].record_b64],
+                       "delegation": delegation}, separators=(",", ":"))
+
+
 def hint_frame(signer: str, subject: str, seq: int, ttl: int = 3600, uri: str = "wss://relay-a.example/dsip",
-               delegation: dict | None = None) -> str:
-    """A hint claims `from = subject`; the signing device sits in `kid` and the header delegation proves
-    the device acts for the subject (vectors dht/valid-delegated-device). Without a valid delegation the
-    binding check fails (signer-mismatch) — which is exactly what the poisoning attempts below rely on."""
+               bundle: str | None = None) -> str:
+    """A hint claims `from = subject`; the signing device sits in `kid`, the protected header presents nothing, and
+    the bundle the payload names proves the device acts for the subject (vectors dht/valid-delegated-device). A
+    signer the bundle holds no key record of does not resolve (kid-unresolvable), which is what the poisoning
+    attempts below rely on."""
     now = int(time.time())
     payload = {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": U.deterministic(now * 1000, f"{signer}{seq}{time.time()}"),
                "from": subject, "subject": subject,
-               "endpoints": [{"uri": uri, "bindings": ["ws/1.0"]}], "seq": seq, "issued_at": now, "expires_at": now + ttl}
+               "endpoints": [{"uri": uri, "bindings": ["ws/2.0"]}]}
+    if bundle is not None:
+        payload["credentials"] = H.bundle_name(bundle)
+    payload.update(seq=seq, issued_at=now, expires_at=now + ttl)
     k = F.KEYS[signer]
-    env = E.sign(payload, k, k.kid, header_extra={"delegations": [delegation]} if delegation else None)
-    return E.frame(env)
+    return E.frame(E.sign(payload, k, k.kid))
 
 
 def main() -> int:
@@ -95,6 +105,7 @@ def main() -> int:
     now = int(time.time())
     alice = F.did("alice")
     alice_deleg = F.make_delegation(F.KEYS["alice"], alice, F.did("alice-phone"), issued_at=now - 60, expires_at=now + 86400)
+    alice_bundle = bundle_text("alice", "alice-phone", alice_deleg)
     results: dict[str, dict] = {}
     nodes: list[Node] = []
     t0 = time.time()
@@ -110,20 +121,22 @@ def main() -> int:
         time.sleep(2.5)  # let identify/bootstrap populate routing tables
         print(f"{len(nodes)} nodes up in {time.time() - t0:.1f}s")
 
-        # 1. publish/resolve round-trip (did:key — zero external resolution)
-        f1 = hint_frame("alice-phone", alice, 1, delegation=alice_deleg)
+        # 1. publish/resolve round-trip (did:dsip: the bundle is published once, then the hint; zero external resolution)
+        f1 = hint_frame("alice-phone", alice, 1, bundle=alice_bundle)
+        pubb = nodes[1].rpc(op="publish_bundle", bundle=alice_bundle)
         pub = nodes[1].rpc(op="publish", frame=f1)
         got = nodes[-1].rpc(op="get", did=alice)
         check("round_trip", pub.get("ok") and got.get("winner") and got["winner"]["seq"] == 1
               and got["winner"]["endpoints"][0]["uri"] == "wss://relay-a.example/dsip",
-              acknowledged=pub.get("acknowledged"), returned=got.get("returned"), publish_error=pub.get("error"))
+              acknowledged=pub.get("acknowledged"), returned=got.get("returned"),
+              publish_error=pub.get("error") or pubb.get("error"))
 
         # 2. seq conflict: newer wins; older is superseded everywhere
-        f2 = hint_frame("alice-phone", alice, 2, uri="wss://relay-b.example/dsip", delegation=alice_deleg)
+        f2 = hint_frame("alice-phone", alice, 2, uri="wss://relay-b.example/dsip", bundle=alice_bundle)
         nodes[2].rpc(op="publish", frame=f2)
         got = nodes[3].rpc(op="get", did=alice)
         newer_wins = got.get("winner") and got["winner"]["seq"] == 2
-        f0 = hint_frame("alice-phone", alice, 1, uri="wss://stale.example/dsip", delegation=alice_deleg)
+        f0 = hint_frame("alice-phone", alice, 1, uri="wss://stale.example/dsip", bundle=alice_bundle)
         stale_pub = nodes[4 % len(nodes)].rpc(op="publish", frame=f0)      # honest node refuses (it already holds seq 2)
         nodes[4 % len(nodes)].rpc(op="put_raw", did=alice, frame=f0)        # so force it in raw; peers must supersede it
         time.sleep(1)
@@ -135,8 +148,9 @@ def main() -> int:
 
         # 3. poisoning: unsigned-by-subject records injected raw must be rejected by honest nodes
         before = {n.idx: n.rpc(op="stats")["stats"] for n in nodes}
-        fm = hint_frame("mallory", alice, 99, uri="wss://evil.example/dsip")          # mallory signs for alice
-        fc = hint_frame("carol-phone", alice, 99, uri="wss://evil.example/dsip")      # carol's device, no delegation from alice
+        # mallory signs for alice, naming alice's own bundle; carol's device names no bundle at all
+        fm = hint_frame("mallory", alice, 99, uri="wss://evil.example/dsip", bundle=alice_bundle)
+        fc = hint_frame("carol-phone", alice, 99, uri="wss://evil.example/dsip")
         honest_refusal = nodes[1].rpc(op="publish", frame=fm)
         nodes[1].rpc(op="put_raw", did=alice, frame=fm)
         nodes[2].rpc(op="put_raw", did=alice, frame=fc)
@@ -155,18 +169,20 @@ def main() -> int:
         #     node 3's PUTs and drops the rest unverified as rate-limited.
         before = {n.idx: n.rpc(op="stats")["stats"]["puts_rejected"] for n in nodes}
         for i in range(40):
-            nodes[3].rpc(op="put_raw", did=alice, frame=hint_frame("mallory", alice, 1000 + i, uri="wss://evil.example/dsip"))
+            nodes[3].rpc(op="put_raw", did=alice, frame=hint_frame("mallory", alice, 1000 + i, uri="wss://evil.example/dsip", bundle=alice_bundle))
         time.sleep(1)
         after = {n.idx: n.rpc(op="stats")["stats"]["puts_rejected"] for n in nodes}
-        delta = {i: {k: after[i].get(k, 0) - before[i].get(k, 0) for k in ("signer-mismatch", "rate-limited")}
+        delta = {i: {k: after[i].get(k, 0) - before[i].get(k, 0) for k in ("kid-unresolvable", "rate-limited")}
                  for i in after if i != 3}
-        check("flood_rate_limited", all(d["signer-mismatch"] <= 20 for d in delta.values())
+        check("flood_rate_limited", all(d["kid-unresolvable"] <= 20 for d in delta.values())
               and any(d["rate-limited"] > 0 for d in delta.values()), per_node=delta)
 
         # 4. expiry lapse: a short-lived hint for bob stops resolving
         bob = F.did("bob")
         bob_deleg = F.make_delegation(F.KEYS["bob"], bob, F.did("bob-phone"), issued_at=now - 60, expires_at=now + 86400)
-        fe = hint_frame("bob-phone", bob, 1, ttl=3, delegation=bob_deleg)
+        bob_bundle = bundle_text("bob", "bob-phone", bob_deleg)
+        fe = hint_frame("bob-phone", bob, 1, ttl=3, bundle=bob_bundle)
+        nodes[1].rpc(op="publish_bundle", bundle=bob_bundle)
         nodes[1].rpc(op="publish", frame=fe)
         live = nodes[2].rpc(op="get", did=bob)
         time.sleep(4)

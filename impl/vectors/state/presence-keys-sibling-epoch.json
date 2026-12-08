@@ -12,21 +12,21 @@
     "component": "endpoint",
     "start": 1760000000,
     "self": {
-      "device": "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn",
-      "identity": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R"
+      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
     },
     "identities": {
-      "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6MkfhenvjQ7awdpVWzPaeBuPkXCBLwzJKyosCrTL3huMb66": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-      "did:key:z6Mks11tjMeRnE1JceWhyT7zEToX4z3L6BuKaM13PbTEdApn": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-      "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G",
-      "did:key:z6Mkr5zRdWGRkpCCHgLN6Ns4dBrFdcuzfbbuTrbX5NQhCTUG": "did:key:z6Mkh3q5XkqsXHbLaNNXzXBhxi3tPDf7bzkuSXskTUku5Ha4"
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+      "did:dsip:fhe44hjxxwyssm6g3hyhbvryk2gbfk3z4gg6gdmudppbg53bdk4q": "did:dsip:fl3ha5k35muh2vrrljxayp5a5aaypkip5wnaprx5tu4vvpcfzyqa"
     },
     "presence_keys": {
       "sealed": [
         "main",
-        "k-tkxij7ahuhkuvpff"
+        "k-epgrave3q55hpuyy"
       ],
       "grant_ids": [
         "01K742V0TGKMHGY3CY84SANQ59",
@@ -42,8 +42,8 @@
           "recv": {
             "type": "introduction",
             "id": "01K742SG00JXCCGN7MGQQXPTH4",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
-            "to": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "purpose": "Met at the meetup."
           }
         },
@@ -51,7 +51,7 @@
           "emit": [
             {
               "ui": "introduction_received",
-              "from": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf"
+              "from": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
             }
           ],
           "sessions": {}
@@ -66,24 +66,24 @@
             "dsip.subscribe"
           ],
           "valid_until": 1791536000,
-          "presence_audience": "k-tkxij7ahuhkuvpff"
+          "presence_audience": "k-epgrave3q55hpuyy"
         },
         "expect": {
           "emit": [
             {
               "send": {
                 "type": "grant",
-                "to": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
                 "session": "01K742SG00JXCCGN7MGQQXPTH4",
                 "id": "01K742SGZ8HQH80FQFSXM8P2QA",
                 "scope": [
                   "dsip.subscribe"
                 ],
                 "valid_until": 1791536000,
-                "presence_audience": "k-tkxij7ahuhkuvpff",
+                "presence_audience": "k-epgrave3q55hpuyy",
                 "presence_keys": [
                   "main.0",
-                  "k-tkxij7ahuhkuvpff.0"
+                  "k-epgrave3q55hpuyy.0"
                 ]
               }
             }
@@ -96,8 +96,8 @@
           "recv": {
             "type": "introduction",
             "id": "01K742SG002ZTN0QJ52KNC2C9H",
-            "from": "did:key:z6Mks5FEYf8Z7WygGqzyejjnf3VHupKMYBv4bKgEfW52wqmL",
-            "to": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "purpose": "Met at the meetup."
           }
         },
@@ -105,7 +105,7 @@
           "emit": [
             {
               "ui": "introduction_received",
-              "from": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G"
+              "from": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
             }
           ],
           "sessions": {}
@@ -126,7 +126,7 @@
             {
               "send": {
                 "type": "grant",
-                "to": "did:key:z6Mkt5yU6sK3v7gxFHncQbmZ7VQvnVuJBGrDAbqhZp2gDW7G",
+                "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
                 "session": "01K742SG002ZTN0QJ52KNC2C9H",
                 "id": "01K742SHYGCFJHVVTF5MX4K61A",
                 "scope": [
@@ -146,10 +146,10 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SG00G0WPNXDT3FJZKDBA",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "id": "01K742SG00Z6ACDDMG3WD29G8Q",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "kid": "main.0"
           }
         },
@@ -159,7 +159,7 @@
           "presence_keys": {
             "epochs": {
               "main": 0,
-              "k-tkxij7ahuhkuvpff": 0
+              "k-epgrave3q55hpuyy": 0
             },
             "due": {},
             "chains": {},
@@ -171,34 +171,34 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SG0066JVHESDDR799DYF",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "kid": "k-tkxij7ahuhkuvpff.2"
+            "id": "01K742SG00WNPPQGEVFEJXNBHA",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "kid": "k-epgrave3q55hpuyy.2"
           }
         },
         "expect": {
           "emit": [
             {
               "keys": "seen",
-              "scope": "k-tkxij7ahuhkuvpff",
+              "scope": "k-epgrave3q55hpuyy",
               "epoch": 2
             },
             {
               "send": {
                 "type": "grant",
-                "to": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
                 "session": "01K742SGZ8HQH80FQFSXM8P2QA",
                 "id": "01K742V0TGKMHGY3CY84SANQ59",
                 "scope": [
                   "dsip.subscribe"
                 ],
                 "valid_until": 1791536000,
-                "presence_audience": "k-tkxij7ahuhkuvpff",
+                "presence_audience": "k-epgrave3q55hpuyy",
                 "presence_keys": [
                   "main.0",
-                  "k-tkxij7ahuhkuvpff.2"
+                  "k-epgrave3q55hpuyy.2"
                 ]
               }
             }
@@ -207,7 +207,7 @@
           "presence_keys": {
             "epochs": {
               "main": 0,
-              "k-tkxij7ahuhkuvpff": 2
+              "k-epgrave3q55hpuyy": 2
             },
             "due": {},
             "chains": {
@@ -233,10 +233,10 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SG00FYJ9F5815S8QK4CP",
-            "from": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
-            "subject": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
-            "device": "did:key:z6Mkg9oRSg6APtrMJP8iekQm8yPc9ore3E4SJ5bF7Cw1qFCu",
+            "id": "01K742SG00G8JH2M5ABDYCAGHQ",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+            "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "kid": "main.5"
           }
         },
@@ -246,7 +246,7 @@
           "presence_keys": {
             "epochs": {
               "main": 0,
-              "k-tkxij7ahuhkuvpff": 2
+              "k-epgrave3q55hpuyy": 2
             },
             "due": {},
             "chains": {
@@ -262,10 +262,10 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SG006D3C7EQWZZB8W8X4",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ"
+            "id": "01K742SG0070JQEVV1SMP2QB71",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
           }
         },
         "expect": {
@@ -277,18 +277,18 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SG009E7YYPPXXEJE7766",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "kid": "k-s4kxqsgrog77hbae.0"
+            "id": "01K742SG00HWMFFQBNE5AR69FD",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "kid": "k-gkzf7iuimnc5sl7m.0"
           }
         },
         "expect": {
           "emit": [
             {
               "keys": "seen",
-              "scope": "k-s4kxqsgrog77hbae",
+              "scope": "k-gkzf7iuimnc5sl7m",
               "epoch": 0
             }
           ],
@@ -296,8 +296,8 @@
           "presence_keys": {
             "epochs": {
               "main": 0,
-              "k-tkxij7ahuhkuvpff": 2,
-              "k-s4kxqsgrog77hbae": 0
+              "k-epgrave3q55hpuyy": 2,
+              "k-gkzf7iuimnc5sl7m": 0
             },
             "due": {},
             "chains": {
@@ -329,17 +329,17 @@
             {
               "send": {
                 "type": "grant",
-                "to": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
                 "session": "01K742V0TGKMHGY3CY84SANQ59",
                 "id": "01K742V1SRF4JQGX8WPDERGPN0",
                 "scope": [
                   "dsip.subscribe"
                 ],
                 "valid_until": 1791536000,
-                "presence_audience": "k-tkxij7ahuhkuvpff",
+                "presence_audience": "k-epgrave3q55hpuyy",
                 "presence_keys": [
                   "main.1",
-                  "k-tkxij7ahuhkuvpff.2"
+                  "k-epgrave3q55hpuyy.2"
                 ]
               }
             }
@@ -348,8 +348,8 @@
           "presence_keys": {
             "epochs": {
               "main": 1,
-              "k-tkxij7ahuhkuvpff": 2,
-              "k-s4kxqsgrog77hbae": 0
+              "k-epgrave3q55hpuyy": 2,
+              "k-gkzf7iuimnc5sl7m": 0
             },
             "due": {},
             "chains": {
@@ -384,10 +384,10 @@
         "event": {
           "recv": {
             "type": "presence",
-            "id": "01K742SGZ86YMPMKGMAM6CJBK4",
-            "from": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
-            "subject": "did:key:z6MkrgXgMcSfqUQ6bhMEL1dhqvPYU4YaueY56Mw8aee9YN4R",
-            "device": "did:key:z6Mkj2BxyZQc1YnUdPNkRDAd1GP2ZigPPhh6ZfYwf5HRMrtJ",
+            "id": "01K742SGZ8004NJWX7VDXA1ZW1",
+            "from": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
             "kid": "main.4"
           }
         },
@@ -401,17 +401,17 @@
             {
               "send": {
                 "type": "grant",
-                "to": "did:key:z6MkhzX9qTeXBWkucyMVric1E9JrqUD5LPAkD2BNavakAptf",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
                 "session": "01K742V1SRF4JQGX8WPDERGPN0",
                 "id": "01K742V2S0118S5Z82A61T9CFV",
                 "scope": [
                   "dsip.subscribe"
                 ],
                 "valid_until": 1791536000,
-                "presence_audience": "k-tkxij7ahuhkuvpff",
+                "presence_audience": "k-epgrave3q55hpuyy",
                 "presence_keys": [
                   "main.4",
-                  "k-tkxij7ahuhkuvpff.2"
+                  "k-epgrave3q55hpuyy.2"
                 ]
               }
             }
@@ -420,8 +420,8 @@
           "presence_keys": {
             "epochs": {
               "main": 4,
-              "k-tkxij7ahuhkuvpff": 2,
-              "k-s4kxqsgrog77hbae": 0
+              "k-epgrave3q55hpuyy": 2,
+              "k-gkzf7iuimnc5sl7m": 0
             },
             "due": {},
             "chains": {
@@ -470,7 +470,7 @@
             },
             {
               "keys": "rotated",
-              "scope": "k-tkxij7ahuhkuvpff",
+              "scope": "k-epgrave3q55hpuyy",
               "epoch": 3
             }
           ],
@@ -478,8 +478,8 @@
           "presence_keys": {
             "epochs": {
               "main": 4,
-              "k-tkxij7ahuhkuvpff": 3,
-              "k-s4kxqsgrog77hbae": 0
+              "k-epgrave3q55hpuyy": 3,
+              "k-gkzf7iuimnc5sl7m": 0
             },
             "due": {
               "main": 1760000060
@@ -512,8 +512,8 @@
           "presence_keys": {
             "epochs": {
               "main": 5,
-              "k-tkxij7ahuhkuvpff": 3,
-              "k-s4kxqsgrog77hbae": 0
+              "k-epgrave3q55hpuyy": 3,
+              "k-gkzf7iuimnc5sl7m": 0
             },
             "due": {},
             "chains": {},

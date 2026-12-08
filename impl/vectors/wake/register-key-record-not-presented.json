@@ -1,0 +1,48 @@
+{
+  "vector": "wake/register-key-record-not-presented",
+  "format": 1,
+  "kind": "wake",
+  "description": "A registration whose protected header carries no `dsip_keys`: nobody holds a wake key's record, so its kid does not resolve.",
+  "spec_ref": [
+    "W§4.1",
+    "W§4.2"
+  ],
+  "context": {
+    "waker": "did:web:relay.example.com",
+    "now": 1760000000,
+    "gateways": [
+      "did:web:push.dsip.example"
+    ]
+  },
+  "input": {
+    "check": "register",
+    "register": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "wake/0.1"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "wake-register",
+      "id": "01K742SG0018WEJ26N7KRGQPBX",
+      "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "to": "did:web:relay.example.com",
+      "registration": {
+        "protected": "eyJhbGciOiJNTC1EU0EtNjUtRWQyNTUxOSIsImtpZCI6ImRpZDpkc2lwOmFjaWN0NXhka3hyM3ZiN2JrYm1qZTQ1YTN2czRuc201a2Q1aG9mZGhmNjRkNTVremw3NHEjc2lnIiwidHlwIjoiZHNpcCtqc29uIn0",
+        "payload": "eyJ0eXBlIjoiV2FrZVJlZ2lzdHJhdGlvbiIsImtleSI6ImRpZDpkc2lwOmFjaWN0NXhka3hyM3ZiN2JrYm1qZTQ1YTN2czRuc201a2Q1aG9mZGhmNjRkNTVremw3NHEiLCJ3YWtlciI6ImRpZDp3ZWI6cmVsYXkuZXhhbXBsZS5jb20iLCJnYXRld2F5IjoiZGlkOndlYjpwdXNoLmRzaXAuZXhhbXBsZSIsImhhbmRsZSI6ImgtYXBucy1ib2ItcGhvbmUtMDAwMSIsImlzc3VlZF9hdCI6MTc1OTk5OTk0MCwiZXhwaXJlc19hdCI6MTc2MjU5MTk0MH0",
+        "signature": "6ig5H8_bp65ww5oRjPS1zLCgmj34L36PD7Rf-uWSljBivFAtpgOdBJSFG2CZmKf8Q5NGNFS7-Ta8nOOybYPs7a8G63DyKqvqVqVUkc0VyKTli_R-VksrGKq3NZUyo4-DeCWwuNi__YvV8zU1SxPlq9EmZlVJHXJqyG2tq96zRMDaIKnRn0hMijSa_u5VQVmsSH3dg84EBOtNSNWgjuCg4qM1aAkZlgWwtC9LsJlNpZv_42lYdCkbgKxeaveCjHgS-ktLMI568cj5t-Rs8qLAVHGPscO_lOaYkh7h2JDlnxyKWGcn96xAcawpaJ-wBJDC9i4o6F9jXbSMSTArhg12_MPfxdNZjo3UVycD-mqFIUpfltCqnIECQiVuIMWWmKHnPcyOS2iwqAK0URRbGdNKzoWW2gS9WBHa7pt1oRsc-Li0F7cmIIsPR-I2SRkyKMkhGM7BdPOOLBUqCa-nOVB_JIfUmJbFmFmsM2kxOnKzYdVxEDycOEOSSWU4aAUnpxMfzk50R9Btnv6Hs4D3LiUnTSxMeAov7DjoYUtTsq56ku1ED0N9oaX_Mx66HpcL752Dk_FJaVjmhYCco_VfIRfuyu9phnYC2AzjXg0H3cLXNH3h5RiPuTygUuWqnklyRZZa_0MaCn73-mMTtH31jyRkKUCjQAlBzFsXbNSutTBgLXatuLc3nT-WE51L9GoqpVeZfMzIyDNLe_tjRQ-fDOBCzdkdBePVIfhaYFc0syVb-_3Zj2g4ST1oxzbK4SzXkhbFB0XLsLczNXccTcSKoURKgCiNOrznJvZSnOVUrxM07nZb6F7okKDcttDHhKPxSnUp-GgofkpKDVkY8Wfv4n9lzQj2YM4EyAV1UMgsunEknBmjTIIsaC659RF6nhCXzP0IzhCyo_KgTjJdrGrjCbMhZl-Mv3-iaFNQoZdn9jrmTuSlu32OCSDVTfFHa6QdO9UpUrpyk-q7HYVacawkQcPn8GsxuQf1BqQpt9a5ZRQ7i8RZfRzC4sL5XAm2urxWb5IlpQ4eWblcw-b0BX8qHgUDdvoHZ5W9U8KXSUwrpKzHuntrFlonNHP9xIYzUzbKQhUtY_62jAgE7qH9Qx4Qux6gC_OxCUsbEUwI-WezR-J3r6M5hSrNUJWobPVtVZcI3mLsZ1m4B7EennlprJs2Jk8YI8jxstXG4SRhKfrzVUW27KlAOGaANc9DzxldMelph7zpNL88xiTtpSOYWO54PUcvY795K7459_rgvFFFOKDXLY_DA1sxwxlQL0ZiOwBJ6FEaf_-sMuqi1VyW-1SdFPfUmQHp-b6DgAK5XSTg690SHO28wsCjDg0f4TC94y4coo3CNOU5X5ZJ12kYXimIFItgkq9Sd2IYggLPEJczbqH7oM26D2LkVHmoNZNYK4VMPfUiyr0SPXZ7WZrU6sZXNvADSnMWLtBmVaGWa_nvVG-vCHk5P7drzNNZqGBOLYVrDVYZq8zQGbJyPEAi9ZnNfbfaG9g24la08-xbw5SKHZoSPErGtkHGwL-Tepny_lBQO3g0fabIrlKUUKcPhIwN17AxBOV9iwJ9u90Z8ZTN4ZT_4E_Obh9zEtWACivNuwuyzeXeK30rXBHy8TbXgPr5_AUN6NJ_7Szfs7tWZY6Wxl5zRK5Pc7n5nrXlHOTlYs5avWpq4DHqm7eDHxFZVtap7QB5CZCG4He4nduEcDOisz9zsjpDJHAlu4MZ5yCLi8FXjK5FlVQ6o855rhK150zEtpYOxAP_uC2NO3EtEJixGa9rZR8XY6e2Q9ZbB9tFHyE74-2lbUlCRoX8K_2sSD60HL3d2dzfFyuiL25iXBRZRXRLaLsjf3rILVo3Fvh4mzpNLNhYXc7N5N3BrsdiZkFS36XB1dgEpyJdDV9v74nrdf-xwwvp2m1kXUaU9LG5HAQiQeY0L78_neHsQNkFf0ii4GmL5NbSAWmbsufapQhYR3vP9q8LgwJyE68FOukuq-Ozx9qccxp4LeON060fCtIOi6NE8aX5KaRFEvlXLcEMRbYBf5Df75j51yqtt1TqJQ7QA6scypFPta1cCPL51lack79HJ-MWlhz-g32cW20c2dM2f5LN6Tv0rM_moVd4Oyd9AsrKutA7ok2KK1sWf5ZOLrqRvuC2MKXDgX21qkJ-dd0kdTdJLqbKNmZnzOVzVIb-SgQJnTBovw1Lu2xttq--V8BxLA7Il0vljO2RiumURomDoCglpGAxC3tIbCs8ARfdFD7qhrcHrYO9tO9Jzvu7sw2IXLs8caLljehInM0PBKyKysBQYUd0x7g9qMaHuckLCaGo7dkxWW20QbFGAsF73vn306BdmPc5FKsKYva4L_sXmuUCc29VHX0i28Qd6g7V00-4kptiWavHWkC-5Hbxy-6ZUQw6PDTB4zr29EELYuZb03lYKLTFPn-vuTBI187jtxV8joymDWVDhnBl95krVAKT8FUHzY8IPsc30RAmn10WgCXK3AoAfA7i2eHNmdANlLFWSZVZm4pGgw0lpYw-nQaZDd3fRPP58Lp-fqO6gsaS3s3tWXiW3g1GGRkSlj1pyjYzM6EpJjgJZahELSNms05CVYyYVLpgqaKJXHJYfQbt2PSN5-PGmgkOMTApv5VIh4JOCY0K5FIZILUlkYuUENRiVr_2U6Wppe0cwiRykY8R8xdZmJTjU8s10LgxRpdzQblGhwtKPaxlkWlAuwM5h4e54AWAsLjmA_9sIvQlZh6UM8570_Ph1iLMNHLMTOfRqDUnwt_EN30EMyH8m_kt28xLmBHZuKJiuwYXF2Nn_aukxCp4hye2uRr5V2d2eSkQ053epiTED-zf8YWO15ITc_p7g5LjRTG8WNla-sVId5GL1xH7VNOQFdt7nshiZfvm3n7gO-KHE3XFZFRfRqyswbFLV4TikJyL_XqqLURFd_rH8mTsaI_gGoh9ZR8QF3kJH_X4funMBFtG96VJnwaIZ6ZwN0E1XuEC5IfpWslgBhYhHgNSXD8uS0k-IcJT6G2ys17G7YwsxD3rvt_PVHkRjEoWfZb82XsoUuApnsfryRi-Lz1O7BC5aGwjfhpHeuRsCg8Pck6kS2kJKNt5F_PSB030RjdhTLOm7XDae0GEb0cm_37i7LYgT1NXjZiR5BHIaBveCDJXbYhNk_pTQdtOOQX3C8bBx-xaZrSQ4Wl18DI6RWar3YDbBU1DUEfhQRGM_fLNYZlXxKyPpiITydx0GcDM12E8o6CKtgEbKALuEGJNgChQr4VHRV9dy_CuVa0dHXSFgLQVZuj56Kr-x2dI-op7sUqlEI7HFkXlXZZAM1kAs2vBxLUe4SyHjSCAw6TxNLUFyAeDZU3l165HoOucEljcqXEQi-R2-NiXsZf25tkQa4gWVt_ZHvlkR5b-miFTO5hd_qM0h_xRK09CBx5BqCpBfT7rC7YXNDCk61yXplEiYmCMWZzHPei3dKCfWIoT6DmgBRWFP9WHUGW4vGjgQFXY1QmFDYs8CeSdOgzaMBvMfu1zZq81qI-Aw-5RT9uzHAGpZL_XhaLluBSxKXab2Z1TV8g2AMf6MBOzdbx1mVnaMAq91yElS5wuCAXlDyxkU454_F0wfdAoICNHufP3lIve1MKakyLq2WeNt5k474hQts8zCCcG0WTEt86bmLuehrYMPes1NHGc2jpWQPIPCllxUMse1JiIpMSszCCFB0xjrpC_pD8mlw7P0XdxUIxLVf-abS24FIkw0CqT1b8zmQPc9T9Yos3ZUIOeF85jn88AXvRP0HV0JnigbiJP5QENlK0BN7IxbtHgbyR1IW5bJfLTsi7vN00aIZZ5wUC0hl2Zh1H-CWnGK2h9-G_qOu9Hto8JMD4RDR2ZKrwYxJEYMsxWa1nPEAErCFf6E-jOsEepbq5N0a-uQMHP9-4zmQShBKpudHZfwblMTL9vk8i_8aft8UoeVbuAc0YlprjHQ0aci_ZIhX4dP8DDFD0Pu8Js5E1FNXIqbd_CZQA5OIGbTYA68GmnJUdvaSHbK7sLEhlKLWTC_Zd7wVcRCUs0hElDTLm9nW4CD1zd0D5TuIPb8Zj5i38z3g4q2jN7GVBd13d-rtSEe18NjiTEBxN5hDN4g9fJPdTQ6wH1NdXopnd4MvSIHE1597qCK19Jc5qm7oeExR-Bdkog7_vaPJPjvSC-H2m1w_3Iog-bAzGHPc40PCv4goZTNolLHu3CmqqaWIZnfpokSU5iMBHPE1cYUsd2wlyWBjNnFyXfow-_ps7cC614wXdEGLniwKJe3Oku6X4Kb-0R8KT3NqKyTflGm4VzxFM8Fe9I8MoI9lj_CbWjr0fhNbuXoQBKznIE3A7sYNN1EXpAT3N9hJDX-NfcCC9ZeqgjL0NGcIqV4vr7Aiw29f5g2_0AAAAAAAAAAAAAAAAAAAAAAAAAAAAACAoPGR4hM967-7D-VRsS8Jevs3J2s4RW_gncrq9LI6ZtvikQCvZ2d3uxzvtU24n0yKQaTjWDE7I8bBH-SIvW7sF7ZelVAQ"
+      },
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    },
+    "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "registration-invalid",
+    "reason": "wake.registration-invalid"
+  }
+}

@@ -54,7 +54,7 @@ PROFILE_SEALED = "presence/0.2"
 PLAINTEXT_LEN = 128           # P§12.2: every sealed state is this long before encryption
 NONCE_LEN, TAG_LEN = 12, 16   # AES-256-GCM as M§11.1
 SEALED_LEN = NONCE_LEN + PLAINTEXT_LEN + TAG_LEN
-KEYS_ALG = "hpke-base-x25519-sha256-aes128gcm"  # P§12.3, the sealed purpose's suite (§19.4)
+KEYS_ALG = "hpke-base-xwing-sha256-aes256gcm"  # P§12.3, the sealed purpose's suite (§19.4)
 KEYS_INFO = b"dsip presence keys v1"
 TOKEN = re.compile(r"[a-z][a-z0-9-]*")
 
@@ -65,15 +65,6 @@ def _b64d(s: str) -> bytes:
 
 def _b64e(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
-
-
-def clamp(sk: bytes) -> bytes:
-    """RFC 7748 decodeScalar25519: P§12.1 derives from the key agreement secret as clamped."""
-    b = bytearray(sk)
-    b[0] &= 248
-    b[31] &= 127
-    b[31] |= 64
-    return bytes(b)
 
 
 def hkdf(ikm: bytes, info: bytes, n: int) -> bytes:
@@ -89,13 +80,13 @@ def hkdf(ikm: bytes, info: bytes, n: int) -> bytes:
 
 def audience_tag(secret: bytes, subject: str, label: str) -> str:
     """P§12.1: the wire name of an audience the subject labels `label`."""
-    raw = hkdf(clamp(secret), b"dsip presence audience v1\0" + subject.encode() + b"\0" + label.encode(), 10)
+    raw = hkdf(secret, b"dsip presence audience v1\0" + subject.encode() + b"\0" + label.encode(), 10)
     return "k-" + base64.b32encode(raw).decode().lower().rstrip("=")
 
 
 def presence_key(secret: bytes, subject: str, kid: str) -> bytes:
     """P§12.1: the 32-byte key a `kid` names."""
-    return hkdf(clamp(secret), b"dsip presence key v1\0" + subject.encode() + b"\0" + kid.encode(), 32)
+    return hkdf(secret, b"dsip presence key v1\0" + subject.encode() + b"\0" + kid.encode(), 32)
 
 
 def record_aad(r: dict) -> bytes:
@@ -153,7 +144,7 @@ def open_grant_keys(g: dict, recipient_secret: bytes) -> dict:
         enc, ct = _b64d(pk["enc"]), _b64d(pk["ct"])
     except ValueError:
         return {"verdict": "reject", "code": "sealed-open-failed"}
-    pt = hpke_open(enc, clamp(recipient_secret), KEYS_INFO, aad, ct)
+    pt = hpke_open(enc, recipient_secret, KEYS_INFO, aad, ct)
     if pt is None:
         return {"verdict": "reject", "code": "sealed-open-failed"}
     bad = {"verdict": "reject", "code": "sealed-plaintext-invalid"}

@@ -11,7 +11,7 @@ from .common import NOW, base, signed, default_context, vector, accept, reject, 
 
 APH, BPH, BLA = F.did("alice-phone"), F.did("bob-phone"), F.did("bob-laptop")
 ALICE, BOB = F.did("alice"), F.did("bob")
-AUTH = "did:key:z6MkAuthorityRelay11111111111111111111111111"
+AUTH = "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa"
 
 
 def record(label, device=BPH, seq=1, state="busy", at=NOW, ttl=300, subject=F.BOB_WEB, frm=None, to=F.RELAY_WEB, **kw):
@@ -406,7 +406,7 @@ def admission_vectors() -> list[dict]:
     body per subscription, and a grant's expiry and revocation ending what it admitted."""
     from .state import IDENTITIES
 
-    CPH, CAROL, MAL = F.did("carol-phone"), F.did("carol"), F.did("mallory")  # mallory: a did:key identity on its own
+    CPH, CAROL, MAL = F.did("carol-phone"), F.did("carol"), F.did("mallory")  # mallory: a did:dsip identity on its own
 
     def step(event, emit, **snaps):
         return {"event": event, "expect": {"emit": emit, **snaps}}

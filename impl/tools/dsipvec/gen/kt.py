@@ -6,7 +6,7 @@ are computed here and confirmed by the KEYTRANS editor's implementation (katie) 
 """
 from __future__ import annotations
 
-from ..crypto import keypair_from_seed_name
+from ..crypto import ed_keypair_from_seed_name
 from .. import kt
 from .. import kt_vrf as vrf
 from .common import vector
@@ -157,7 +157,7 @@ def vectors() -> list[dict]:
                       {"check": "log-root", "entries": entries}, {"root": root.hex()}))
 
     # --- Configuration and tree heads -----------------------------------------------------------------
-    sig = keypair_from_seed_name("kt-provider")
+    sig = ed_keypair_from_seed_name("kt-provider")
     cfg = {"ciphersuite": 2, "mode": 1, "signature_public_key": sig.public.hex(), "vrf_public_key": VRF_PK,
            "max_ahead": 60000, "max_behind": 86400000, "reasonable_monitoring_window": 3600000, "maximum_lifetime": None}
     cb = kt.configuration({**cfg, **{k: bytes.fromhex(cfg[k]) for k in ("signature_public_key", "vrf_public_key")}})
@@ -245,7 +245,7 @@ def stage2_vectors(sig, hand: str) -> list[dict]:
 
     # --- T§8 owner monitoring ---------------------------------------------------------------------------
     ALICE, MALLORY, CAROL, PROV = "did:web:alice.example", "did:web:mallory.example", "did:web:carol.example", "did:web:example.com"
-    base = {"dsip": {"core": "1.0", "min_core": "1.0", "profiles": [], "extensions": [], "critical": []}, "type": "alias-monitor",
+    base = {"dsip": {"core": "2.0", "min_core": "2.0", "profiles": [], "extensions": [], "critical": []}, "type": "alias-monitor",
             "id": "01K742SG00ALIASMQN1T0R0001", "from": ALICE, "to": PROV, "issued_at": 1790000000, "expires_at": 1790000060,
             "alias": "alice@example.com"}
 
@@ -304,7 +304,7 @@ def stage2_vectors(sig, hand: str) -> list[dict]:
     h("bad-signature-before-fork", "A forged head proves nothing: its signature is checked before any comparison.",
       claim(head(5, r5b), r5), {"outcome": "invalid", "reason": "bad-signature"}, held=[(5, r5b)])
     h("bad-signature-other-key", "Signed by a key other than the pinned Configuration's.",
-      claim(head(5, r5, signer=keypair_from_seed_name("kt-impostor")), r5), {"outcome": "invalid", "reason": "bad-signature"})
+      claim(head(5, r5, signer=ed_keypair_from_seed_name("kt-impostor")), r5), {"outcome": "invalid", "reason": "bad-signature"})
     h("short-signature", "A TreeHead with a 63-byte signature parses, and does not verify.", claim(head(5, r5, sig_len=63), r5),
       {"outcome": "invalid", "reason": "bad-signature"})
     # the root's last character, its low (unused) bit set: the same 32 bytes decoded
