@@ -27,11 +27,14 @@ Full plan: `impl/docs/dsip_poc_dev_plan.md`. Read it before large changes.
 ## Repository map
 
 ```
-v0.5/ … v0.17/, v1.0/  Spec snapshots. v1.0 (DSIP Core 1.0) is current, final at poc-v1.0; 1.x errata and drafts change in place within §11.4 (v0.17 final at poc-v0.17). NEVER edit v0.5 … v0.17.
-v1.0/dsip-schemas…  Canonical JSON Schemas (draft 2020-12) + generate_schemas.py
-v1.0/dsip-messaging-schemas-draft/  Messaging Profile schema set (own generator)
+v0.5/ … v0.17/, v1.0/, v2.0/  Spec snapshots. v2.0 (DSIP Core 2.0, draft, post-quantum) is current: the suite passes it at poc-v2.0,
+                    and it changes in place while it is a draft (v2.0/README.md says what it changes from 1.0).
+                    v1.0 is final at poc-v1.0 and 2.0 does not negotiate with it (§11.4). NEVER edit v0.5 … v0.17;
+                    change v1.0 only on an explicit request.
+v2.0/dsip-schemas…  Canonical JSON Schemas (draft 2020-12) + generate_schemas.py
+v2.0/dsip-messaging-schemas-draft/  Messaging Profile schema set (own generator); dsip-wake-schemas-draft/ likewise
 impl/               Conformance: vectors, tools, docs (spec versions tracked via git tags
-                    poc-v0.6, …, poc-v1.0, never via folder placement); dsip-rs.rev pins dsip-rs
+                    poc-v0.6, …, poc-v2.0, never via folder placement); dsip-rs.rev pins dsip-rs
 impl/vectors/       Language-neutral JSON test vectors (envelope/ payload/
                     semantic/ state/ transport/ dht/ broadcast/ media-binding/
                     gateway/ trust/ messaging/ device-events/ recording/ tn-binding/ wake/ …)
@@ -84,7 +87,7 @@ its code).
    treat a DHT record, cache entry, or relay claim as authoritative.
 
 5. **Schemas are canonical in the spec folder.** Edit
-   `v1.0/…/generate_schemas.py`, never the generated schema files.
+   `v2.0/…/generate_schemas.py`, never the generated schema files.
    dsip-rs's `dsip-schema` embeds schemas from the spec folder at build time
    (here, this checkout's, via `DSIP_SPEC`); the freshness check fails the build
    on drift. Regenerate after edits.
@@ -102,7 +105,7 @@ This applies to `impl-ts` here and to dsip-rs's crates, which DSIP's CI lints.
 
 - Every module, public type, and public function implementing normative
   behavior carries a doc comment (rustdoc; TSDoc in `impl-ts`) with a `Spec:`
-  line citing the current (1.0) section (e.g. `Spec: §12.6`, `Spec: M§6.5`). Grep-able,
+  line citing the current (2.0) section (e.g. `Spec: §12.6`, `Spec: M§6.5`). Grep-able,
   consistent format; `spec_lint.py --check` enforces the Rust module headers.
 - Where code resolves a choice the spec leaves open, add an `Impl:` line
   explaining the decision. `Spec:` = citation, `Impl:` = decision. Never mix.
@@ -121,9 +124,10 @@ This applies to `impl-ts` here and to dsip-rs's crates, which DSIP's CI lints.
 
 ```bash
 # Schemas: regenerate after editing the generator, then sanity-check
-python3 v1.0/dsip-schemas-v1.0/dsip-schemas/generate_schemas.py v1.0/dsip-schemas-v1.0/dsip-schemas/schemas
-python3 v1.0/dsip-schemas-v1.0/dsip-schemas/validate_samples.py
-python3 v1.0/dsip-messaging-schemas-draft/generate_schemas.py v1.0/dsip-messaging-schemas-draft/schemas
+python3 v2.0/dsip-schemas-v2.0/dsip-schemas/generate_schemas.py v2.0/dsip-schemas-v2.0/dsip-schemas/schemas
+python3 v2.0/dsip-schemas-v2.0/dsip-schemas/validate_samples.py
+python3 v2.0/dsip-messaging-schemas-draft/generate_schemas.py v2.0/dsip-messaging-schemas-draft/schemas
+python3 v2.0/dsip-wake-schemas-draft/generate_schemas.py v2.0/dsip-wake-schemas-draft/schemas
 
 # Vectors: regenerate + Python verdicts
 python3 impl/tools/generate_vectors.py
@@ -150,31 +154,32 @@ python3 impl/tools/dht_testnet.py --nodes 5
 pip installs in this environment need `--break-system-packages`.
 `dsip-rs/target/debug` grows without bound (impl/target filled the disk before): `cargo clean --profile dev` there when short of space.
 
-## Key spec sections (1.0; numbering unchanged from v0.6) you will cite constantly
+## Key spec sections (2.0; numbering unchanged from v0.6) you will cite constantly
 
 | Section | Topic |
 |---|---|
+| §7.2 | `did:dsip`: the DID is the hash of a key record, presented in `dsip_keys` |
 | §7.3–7.5 | Identity vs device keys, delegation, rotation |
 | §8.1–8.5 | Discovery authority order, conflict rules, DHT status |
 | §9.3 | Presence subscription protocol (subscribe/notify) |
-| §10.2–10.3 | Envelope signature semantics, payload rules |
+| §10.2–10.4 | Envelope signature semantics (`ML-DSA-65-Ed25519`), payload rules, sealing (HPKE X-Wing) |
 | §12.4–12.10 | State machine, cancel/answer race, glare, forking, renegotiation, timers |
-| §13.2 | ws/1.0 binding, hello, anti-splicing, 65,536-byte cap |
+| §13.2 | ws/2.0 binding, hello, anti-splicing, 524,288-byte cap |
 | §14.3–14.4 | answered_by, screening pattern |
 | §15 | Reason codes: `category.condition`, category fallback |
 | §19.4 | First contact: introduction/grant |
 | §22 | Verified Broadcast profile |
-| B§2–B§8 | WebRTC Media Binding 1.0 (`v1.0/dsip-webrtc-media-binding-v1.0.md`) — cite as `B§n` |
-| G§n | Gateway Profile 1.0 (`v1.0/dsip-gateway-profile-v1.0.md`) — cite as `G§n` |
-| M§n | Messaging Profile 1.0 (`v1.0/dsip-messaging-profile-v1.0.md`) — cite as `M§n` |
-| R§n | RTP/SRTP Media Binding, draft (`v1.0/dsip-rtp-srtp-media-binding-v1.0-draft.md`) — cite as `R§n` |
-| T§n | Alias Transparency Profile, draft (`v1.0/dsip-alias-transparency-profile-v1.0-draft.md`) — cite as `T§n` |
-| E§n | Device Events Profile 1.0 (`v1.0/dsip-device-events-profile-v1.0.md`) — cite as `E§n` |
-| C§n | Recording Profile, draft (`v1.0/dsip-recording-profile-v1.0-draft.md`) — cite as `C§n` |
-| N§n | Number Attestation Profile, draft (`v1.0/dsip-number-attestation-profile-v1.0-draft.md`) — cite as `N§n` |
-| P§n | Presence Profile, draft (`v1.0/dsip-presence-profile-v1.0-draft.md`) — cite as `P§n` |
-| W§n | Wake Profile, draft (`v1.0/dsip-wake-profile-v1.0-draft.md`) — cite as `W§n` |
-| — | DHT Reachability Hints Profile, draft (`v1.0/dsip-dht-hints-profile-v1.0-draft.md`) — no prefix of its own; cite core §8.3 / §8.5 |
+| B§2–B§8 | WebRTC Media Binding 1.0 (`v2.0/dsip-webrtc-media-binding-v2.0.md`) — cite as `B§n` |
+| G§n | Gateway Profile 1.0 (`v2.0/dsip-gateway-profile-v2.0.md`) — cite as `G§n` |
+| M§n | Messaging Profile 2.0 (`v2.0/dsip-messaging-profile-v2.0.md`) — cite as `M§n` |
+| R§n | RTP/SRTP Media Binding, draft (`v2.0/dsip-rtp-srtp-media-binding-v2.0-draft.md`) — cite as `R§n` |
+| T§n | Alias Transparency Profile, draft (`v2.0/dsip-alias-transparency-profile-v2.0-draft.md`) — cite as `T§n` |
+| E§n | Device Events Profile 1.0 (`v2.0/dsip-device-events-profile-v2.0.md`) — cite as `E§n` |
+| C§n | Recording Profile, draft (`v2.0/dsip-recording-profile-v2.0-draft.md`) — cite as `C§n` |
+| N§n | Number Attestation Profile, draft (`v2.0/dsip-number-attestation-profile-v2.0-draft.md`) — cite as `N§n` |
+| P§n | Presence Profile, draft (`v2.0/dsip-presence-profile-v2.0-draft.md`) — cite as `P§n` |
+| W§n | Wake Profile, draft (`v2.0/dsip-wake-profile-v2.0-draft.md`) — cite as `W§n` |
+| — | DHT Reachability Hints Profile, draft (`v2.0/dsip-dht-hints-profile-v2.0-draft.md`) — no prefix of its own; cite core §8.3 / §8.5 |
 
 ## Semantic checks (post-schema, must-implement)
 
@@ -190,8 +195,8 @@ failure is reported is normative in `impl/vectors/README.md`.
 
 ## Things Claude should NOT do
 
-- Do not edit generated schema files, anything in `v0.5/` … `v0.17/`,
-  or renumber spec sections without an explicit request.
+- Do not edit generated schema files, anything in `v0.5/` … `v0.17/` (or `v1.0/`
+  without an explicit request), or renumber spec sections without an explicit request.
 - Do not resolve a spec ambiguity silently — implement a choice only alongside
   an `Impl:` comment and a `spec-gap` issue.
 - Do not weaken a vector to make an implementation pass. If a vector looks
