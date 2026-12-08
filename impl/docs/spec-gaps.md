@@ -5952,6 +5952,14 @@ that moved is not held back; an enrolment is released when idle (M§4.1), which 
 left goes on answering. Proposed for M§4.2: "A mailbox that serves an identity (M§4.1) for which it finds neither a
 document entry nor a verified hint delivers to itself."
 
+*The same for a hint that names no mailbox (2026-12-08).* A device signs a hint when its relay binds it and another,
+naming its mailbox, when its mailbox does. A hub that looked in between found a verified hint with no `DSIPMailbox`
+endpoint and had "no mailbox" for an identity enrolled at itself. A GroupInfo fanned out then has no `seq` and is not
+sent again, so the identity's next device found no personal group to join (M§6.8). Found by dsip-rs's browser test
+`messaging-rejoin`, once its services ran fast enough to lose the race. dsip-rs now treats such a hint as it treats
+none: delivered to itself, and not cached. The proposed sentence would read "neither a document entry nor a verified
+hint that names a mailbox".
+
 **(ii) Everyone else.** A hub at another mailbox, and a caller's relay or device, still find nothing. Decided
 (2026-11-30, user): **the identity's mailbox keeps the hint alive while its devices sleep**, rather than services
 remembering an expired location (contradicts Hints Profile §4 rule 4, and mis-routes an identity that moved) or a
