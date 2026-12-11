@@ -412,6 +412,25 @@ export class Endpoint {
         return this.issueGrant(followed, old.grantee, e["id"] as string, old.scope, old.valid_until,
           old.presence_audience, [followed, ...old.chain]);
       }
+      case "renew_grant": {
+        // §19.4 "Renewing a grant" (spec-gap 213): a grant that follows a live grant we issued only to last longer;
+        // one we did not issue, already followed or revoked, or past its valid_until is unknown
+        const followed = e["grant"] as string;
+        const old = this.grantsIssued.get(followed);
+        if (old === undefined || old.valid_until <= this.now) return void this.emit.push({ refused: "unknown-grant" });
+        const until = e["valid_until"] as number;
+        // §19.4 (spec-gap 213): a following grant whose valid_until is not later is not a renewal (one that ends
+        // sooner changes the share, and is issued and revoked as a changed share is); nothing sent, the followed kept
+        if (until <= old.valid_until) return void this.emit.push({ refused: "not-a-renewal" });
+        // §19.4 (spec-gap 213): it permits exactly what the followed grant did, for longer, so the followed grant
+        // MUST NOT be revoked at the authority (no `revoke`). P§12.5: nor is this an ending, so nothing rotates
+        this.grantsIssued.delete(followed); // withdrawn at the granting side
+        // Same scope and audience, the later valid_until, the keys of its scopes at their current epochs (P§12.3);
+        // the followed grant heads the new grant's chain, before its own (P§12.5, spec-gap 159), so the share ends,
+        // and its scopes rotate, at the new valid_until
+        return this.issueGrant(followed, old.grantee, e["id"] as string, old.scope, until,
+          old.presence_audience, [followed, ...old.chain]);
+      }
       case "reject_introduction": {
         const intro = e["introduction"] as string;
         const from = this.requests.get(intro);

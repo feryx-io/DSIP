@@ -357,6 +357,22 @@ class Endpoint:
             self.issue_grant(ev["id"], old["grantee"], old["scope"], old["valid_until"], ev["grant"], old["audience"],
                              [ev["grant"]] + old["chain"])
             return
+        if kind == "renew_grant":
+            # §19.4 (spec-gap 213): a grant that follows a live grant we issued only to last longer permits what the
+            # followed grant did, so the followed grant heads its chain and is not revoked
+            old = self.grants_issued.get(ev["grant"])
+            if old is None or old["valid_until"] <= self.now:
+                self.emit({"refused": "unknown-grant"})
+                return
+            if ev["valid_until"] <= old["valid_until"]:
+                # a grant that ends no later renews nothing, and one that ends sooner is a changed share (spec-gap 150):
+                # the followed grant would go on admitting at the authority past the new one
+                self.emit({"refused": "not-a-renewal"})
+                return
+            del self.grants_issued[ev["grant"]]
+            self.issue_grant(ev["id"], old["grantee"], old["scope"], ev["valid_until"], ev["grant"], old["audience"],
+                             [ev["grant"]] + old["chain"])
+            return
         if kind == "reject_introduction":
             req = self.requests.pop(ev["introduction"], None)
             if req is None:

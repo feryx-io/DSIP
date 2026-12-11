@@ -1,0 +1,371 @@
+{
+  "vector": "state/presence-keys-renewal-rotates-nothing",
+  "format": 1,
+  "kind": "state",
+  "description": "§19.4 (spec-gap 213): a grant that follows a grant only to last longer carries the keys of the followed grant's scopes at their current epochs, revokes nothing and rotates nothing, and the followed grant heads its chain (spec-gap 159). The share now ends at the renewal's valid_until: nothing rotates when the followed grant's own valid_until passes, and the scopes it carried rotate when the renewal's does. A rotation meanwhile follows the renewal, with the renewal's valid_until.",
+  "spec_ref": [
+    "P§12.3",
+    "P§12.5",
+    "§19.4"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+      "did:dsip:fhe44hjxxwyssm6g3hyhbvryk2gbfk3z4gg6gdmudppbg53bdk4q": "did:dsip:fl3ha5k35muh2vrrljxayp5a5aaypkip5wnaprx5tu4vvpcfzyqa"
+    },
+    "presence_keys": {
+      "sealed": [
+        "main",
+        "k-epgrave3q55hpuyy"
+      ],
+      "grant_ids": [
+        "01K742V0TGKMHGY3CY84SANQ59"
+      ]
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "recv": {
+            "type": "introduction",
+            "id": "01K742SG00JXCCGN7MGQQXPTH4",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "purpose": "Met at the meetup."
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "introduction_received",
+              "from": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+            }
+          ],
+          "sessions": {}
+        }
+      },
+      {
+        "event": {
+          "local": "grant",
+          "introduction": "01K742SG00JXCCGN7MGQQXPTH4",
+          "id": "01K742SGZ8HQH80FQFSXM8P2QA",
+          "scope": [
+            "dsip.invite",
+            "dsip.subscribe"
+          ],
+          "valid_until": 1760001000,
+          "presence_audience": "k-epgrave3q55hpuyy"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "grant",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+                "session": "01K742SG00JXCCGN7MGQQXPTH4",
+                "id": "01K742SGZ8HQH80FQFSXM8P2QA",
+                "scope": [
+                  "dsip.invite",
+                  "dsip.subscribe"
+                ],
+                "valid_until": 1760001000,
+                "presence_audience": "k-epgrave3q55hpuyy",
+                "presence_keys": [
+                  "main.0",
+                  "k-epgrave3q55hpuyy.0"
+                ]
+              }
+            }
+          ],
+          "sessions": {}
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "introduction",
+            "id": "01K742SG002ZTN0QJ52KNC2C9H",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "purpose": "Met at the meetup."
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "introduction_received",
+              "from": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+            }
+          ],
+          "sessions": {}
+        }
+      },
+      {
+        "event": {
+          "local": "grant",
+          "introduction": "01K742SG002ZTN0QJ52KNC2C9H",
+          "id": "01K742SHYGCFJHVVTF5MX4K61A",
+          "scope": [
+            "dsip.subscribe"
+          ],
+          "valid_until": 1791536000
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "grant",
+                "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+                "session": "01K742SG002ZTN0QJ52KNC2C9H",
+                "id": "01K742SHYGCFJHVVTF5MX4K61A",
+                "scope": [
+                  "dsip.subscribe"
+                ],
+                "valid_until": 1791536000,
+                "presence_keys": [
+                  "main.0"
+                ]
+              }
+            }
+          ],
+          "sessions": {}
+        }
+      },
+      {
+        "event": {
+          "local": "renew_grant",
+          "grant": "01K742SGZ8HQH80FQFSXM8P2QA",
+          "id": "01K742SSRGYFW2XBVPZBP7YFZZ",
+          "valid_until": 1760003000
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "grant",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+                "session": "01K742SGZ8HQH80FQFSXM8P2QA",
+                "id": "01K742SSRGYFW2XBVPZBP7YFZZ",
+                "scope": [
+                  "dsip.invite",
+                  "dsip.subscribe"
+                ],
+                "valid_until": 1760003000,
+                "presence_audience": "k-epgrave3q55hpuyy",
+                "presence_keys": [
+                  "main.0",
+                  "k-epgrave3q55hpuyy.0"
+                ]
+              }
+            }
+          ],
+          "sessions": {},
+          "presence_keys": {
+            "epochs": {
+              "main": 0,
+              "k-epgrave3q55hpuyy": 0
+            },
+            "due": {},
+            "chains": {
+              "01K742SSRGYFW2XBVPZBP7YFZZ": [
+                "01K742SGZ8HQH80FQFSXM8P2QA"
+              ]
+            },
+            "held": {}
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742SHYGCFJHVVTF5MX4K61A",
+              "01K742SSRGYFW2XBVPZBP7YFZZ"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 1000
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {},
+          "presence_keys": {
+            "epochs": {
+              "main": 0,
+              "k-epgrave3q55hpuyy": 0
+            },
+            "due": {},
+            "chains": {
+              "01K742SSRGYFW2XBVPZBP7YFZZ": [
+                "01K742SGZ8HQH80FQFSXM8P2QA"
+              ]
+            },
+            "held": {}
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742SHYGCFJHVVTF5MX4K61A",
+              "01K742SSRGYFW2XBVPZBP7YFZZ"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "local": "revoke",
+          "grant": "01K742SHYGCFJHVVTF5MX4K61A"
+        },
+        "expect": {
+          "emit": [
+            {
+              "revoke": [
+                "01K742SHYGCFJHVVTF5MX4K61A"
+              ]
+            },
+            {
+              "keys": "rotated",
+              "scope": "main",
+              "epoch": 1
+            },
+            {
+              "send": {
+                "type": "grant",
+                "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+                "session": "01K742SSRGYFW2XBVPZBP7YFZZ",
+                "id": "01K742V0TGKMHGY3CY84SANQ59",
+                "scope": [
+                  "dsip.invite",
+                  "dsip.subscribe"
+                ],
+                "valid_until": 1760003000,
+                "presence_audience": "k-epgrave3q55hpuyy",
+                "presence_keys": [
+                  "main.1",
+                  "k-epgrave3q55hpuyy.0"
+                ]
+              }
+            }
+          ],
+          "sessions": {},
+          "presence_keys": {
+            "epochs": {
+              "main": 1,
+              "k-epgrave3q55hpuyy": 0
+            },
+            "due": {},
+            "chains": {
+              "01K742V0TGKMHGY3CY84SANQ59": [
+                "01K742SSRGYFW2XBVPZBP7YFZZ",
+                "01K742SGZ8HQH80FQFSXM8P2QA"
+              ]
+            },
+            "held": {}
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742V0TGKMHGY3CY84SANQ59"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 1999
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {},
+          "presence_keys": {
+            "epochs": {
+              "main": 1,
+              "k-epgrave3q55hpuyy": 0
+            },
+            "due": {},
+            "chains": {
+              "01K742V0TGKMHGY3CY84SANQ59": [
+                "01K742SSRGYFW2XBVPZBP7YFZZ",
+                "01K742SGZ8HQH80FQFSXM8P2QA"
+              ]
+            },
+            "held": {}
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742V0TGKMHGY3CY84SANQ59"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 1
+        },
+        "expect": {
+          "emit": [
+            {
+              "keys": "rotated",
+              "scope": "main",
+              "epoch": 2
+            },
+            {
+              "keys": "rotated",
+              "scope": "k-epgrave3q55hpuyy",
+              "epoch": 1
+            }
+          ],
+          "sessions": {},
+          "presence_keys": {
+            "epochs": {
+              "main": 2,
+              "k-epgrave3q55hpuyy": 1
+            },
+            "due": {},
+            "chains": {
+              "01K742V0TGKMHGY3CY84SANQ59": [
+                "01K742SSRGYFW2XBVPZBP7YFZZ",
+                "01K742SGZ8HQH80FQFSXM8P2QA"
+              ]
+            },
+            "held": {}
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742V0TGKMHGY3CY84SANQ59"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

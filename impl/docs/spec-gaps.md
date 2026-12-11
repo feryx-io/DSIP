@@ -6471,3 +6471,47 @@ another identity on the claim of an unfinished add, which nothing on the wire ca
 
 No vector: the limits are vectored where they are enforced (`mailbox.object-too-large`, the `ws/2.0` frame), and
 how a committer divides its adds is not on the wire.
+
+## 213. §19.4, P§7, P§12.5 — nothing renews a grant without ending what it admitted
+
+**Found** 2026-12-11, on devices: a call between two installs that had never introduced themselves rang (the app
+left the engine's first-contact rule off). Turning it on (dsip-app 0.10.2) made a grant's `valid_until` matter for
+calls: the app issues grants for 30 days and never renews them, so an accepted contact would be refused
+`policy.first-contact-required` a month later, as its presence share already ended then. **Decided (2026-12-11,
+user): (a), a following grant that lasts longer and does not revoke.**
+
+§19.4 lets a grantor replace a live grant by a grant that follows it (spec-gap 150), with a `valid_until` of its
+own; issuing it revokes the followed grant at the grantor's authority, and P§7 has the authority end every presence
+subscription that grant admitted with `policy.terminated`, which before the grant's `valid_until` is the grantee's
+sign that the grant was revoked (spec-gap 190): it stops showing the grantor's card. So each renewal would end and
+restart every watch and drop the card, as a changed card did before spec-gap 192. That gap's exception, a following
+grant that does not revoke, requires the same `valid_until`.
+
+Choices:
+
+- **(a) A following grant that only lasts longer does not revoke.** Same `scope` and `presence_audience`, a later
+  `valid_until`; the followed grant heads the new one's chain, as for a changed card (spec-gap 192) and a key
+  rotation (spec-gap 159). Nothing on the wire is new. The followed grant still admits at the authority until its
+  own `valid_until`, so the grantee subscribes again with the renewal, and a chain no longer has one `valid_until`
+  for all its grants.
+- **(b) Revoke and re-grant as the text has it** (spec-gap 150). No spec change; presence ends and begins at each
+  renewal and the grantee drops the card until the new grant arrives.
+- **(c) No renewal: longer grants.** Nothing to build; a contact still ends silently when the grant does, and a
+  grant cannot be made shorter later without revoking it.
+
+**Chosen: (a).** §19.4 "Renewing a grant"; P§7 "Renewing a share"; P§12.5 "Rotation chains": the chain's
+`valid_until` is its newest grant's, the share ends and its scopes rotate then, and each revocation of the chain
+names it. Decided with it:
+
+- A following grant whose `valid_until` is not later is not a renewal. One that ends sooner must revoke, as a
+  changed share does: the followed grant would otherwise admit at the authority after the new one ended.
+- Only a live grant is renewed. After its `valid_until` the contact introduces itself again.
+- When to renew is the grantor's policy, not the protocol's.
+
+Vectors (hand-authored): `state/first-contact-renew`, `state/first-contact-renew-admits-past-the-first-end`,
+`state/presence-keys-renewal-rotates-nothing`. The trace format gains the local event `renew_grant` and the
+refusal `not-a-renewal` (vectors README). The grantee's side needs none: to it a renewal is a grant that follows a
+grant (`state/first-contact-initiator-regranted`).
+
+Not vectored: the grantee subscribing again with the renewal (a host's doing, like every renewal of a watch), and
+the `valid_until` a chain's revocations name (the trace emits the grants to revoke, not the revocations).
