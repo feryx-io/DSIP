@@ -6515,3 +6515,31 @@ grant (`state/first-contact-initiator-regranted`).
 
 Not vectored: the grantee subscribing again with the renewal (a host's doing, like every renewal of a watch), and
 the `valid_until` a chain's revocations name (the trace emits the grants to revoke, not the revocations).
+
+## 214. B§7, §20.9 — nothing makes a call's media keys safe against recorded traffic
+
+**Found** 2026-12-11, checking what of 2.0 is post-quantum. §20.9 says what 2.0 leaves out: DTLS-SRTP's key exchange
+is the DTLS stack's, and an endpoint "MUST negotiate a hybrid post-quantum key exchange there when its stack offers
+one, or use SDES inside a sealed body". Neither exists for a call between two endpoints: no DTLS stack in use
+offers a hybrid group (OpenSSL's are TLS 1.3 groups and its DTLS is 1.2; webrtc-rs has P-256, P-384 and X25519),
+and SDES is the RTP binding's keying (R§3), which has no ICE (R§1) and so does not connect two endpoints behind
+NATs. A recorded call opens once its elliptic-curve exchange falls. **Decided (2026-12-11, user): (a), sealed
+contributions mixed into the DTLS-SRTP keys.**
+
+Choices:
+
+- **(a) Keep DTLS-SRTP and mix in sealed secrets.** Offer and answer each carry 32 random octets (`pq`) in a
+  sealed `transports` (§10.4, X-Wing); the SRTP keying material is HKDF over what DTLS exports, salted with both.
+  Breaking a recorded call takes the DTLS exchange *and* X-Wing (or both parties' key agreement keys), and DTLS's
+  forward secrecy stays. Needs a media stack whose SRTP keys the endpoint can replace: not a browser.
+- **(b) SDES in the sealed SDP of the WebRTC binding, no DTLS.** Simpler to state; the keys are then only as
+  secret as the static key agreement keys they were sealed to, for ever: forward secrecy is lost.
+- **(c) A second encryption of each frame (SFrame, §6.2's reserved `sframe-e2ee/1.0`)** keyed through sealed
+  bodies. Works in browsers and is the way to group calls; a profile of its own and the most to build.
+
+**Chosen: (a)**, as B§7.1: the member, when it may be sent (only sealed; an answer only when offered), the
+derivation with its worked example, three refusals (`binding-pq-invalid`, `binding-pq-in-clear`,
+`binding-pq-unsolicited`). Not negotiated by an extension token: a descriptor member an endpoint does not know is
+ignored, and the answer's own `pq` is the signed statement that the answerer applies it. Left open: (c), for
+browsers and groups; a way for an endpoint to show its user that a call's keys are post-quantum when the peer is
+a browser (it is the absence of `pq` in the signed answer).

@@ -2,13 +2,17 @@
 
 Spec: B§2 (descriptor and SDP; authority rule B§2.1; SDP profile B§2.2), B§3 (roles, DTLS role
 from a=setup, codec mapping), B§4 (candidate exchange: carriage, timing/buffering, attribution),
-B§5 (renegotiation on the same transport; ICE restart unsupported), B§6.1 (one answer per offer).
+B§5 (renegotiation on the same transport; ICE restart unsupported), B§6.1 (one answer per offer),
+B§7.1 (post-quantum media keys: the `pq` member and the SRTP keying material, spec-gap 214).
 
 Everything here is pure: an SDP mini-parser plus stateless checks and two tiny state machines.
 `B§` distinguishes binding sections from Core `§` sections in citations and coverage.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -106,7 +110,52 @@ def _reject(code: str, reason: str, detail: str) -> Verdict:
     return Verdict.reject(code, reason, detail=detail)
 
 
-def check_description(payload: dict, *, is_answer: bool, offer_sdp: Sdp | None = None) -> Verdict:
+def pq_octets(value: Any) -> bytes | None:
+    """B§7.1: the 32 octets of a `pq` member, or None when it is not their unpadded base64url (43 characters of the
+    URL-safe alphabet, the one encoding of those octets)."""
+    if not isinstance(value, str) or len(value) != 43 or any(c not in _B64URL for c in value):
+        return None
+    octets = base64.urlsafe_b64decode(value + "=")
+    return octets if base64.urlsafe_b64encode(octets).rstrip(b"=").decode() == value else None
+
+
+_B64URL = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+
+
+def pq_keys(ekm: bytes, pq_offer: Any, pq_answer: Any, offer_id: str, answer_id: str) -> bytes:
+    """B§7.1: the keying material SRTP uses. With a `pq` on both the offer and the answer it is HKDF-SHA-256 over
+    RFC 5764's `EKM`, salted with the two contributions and bound to the two message ids; otherwise `EKM`."""
+    o, a = pq_octets(pq_offer), pq_octets(pq_answer)
+    if o is None or a is None:
+        return ekm
+    prk = hmac.new(o + a, ekm, hashlib.sha256).digest()
+    info = b"dsip pq-media v1\x00" + offer_id.encode("ascii") + b"\x00" + answer_id.encode("ascii")
+    okm, block, i = b"", b"", 1
+    while len(okm) < len(ekm):
+        block = hmac.new(prk, block + info + bytes([i]), hashlib.sha256).digest()
+        okm += block
+        i += 1
+    return okm[:len(ekm)]
+
+
+def _check_pq(t: dict, *, bad: str, sealed: list, offer: dict | None) -> Verdict | None:
+    """B§7.1 "Refusing", after every other check: a `pq` that is not one; one that did not arrive sealed; on an
+    answer, one the offer did not ask for."""
+    if "pq" not in t:
+        return None
+    if pq_octets(t["pq"]) is None:
+        return _reject("binding-pq-invalid", bad, "transports[0].pq is not the base64url of 32 octets")
+    if "transports" not in sealed:
+        return _reject("binding-pq-in-clear", bad, "transports[0].pq in a transports that was not sealed")
+    if offer is not None:
+        otr = (offer.get("transports") or [{}])[0]
+        if not isinstance(otr, dict) or pq_octets(otr.get("pq")) is None:
+            return _reject("binding-pq-unsolicited", bad, "the offer carried no pq")
+    return None
+
+
+def check_description(payload: dict, *, is_answer: bool, offer_sdp: Sdp | None = None, sealed: list | None = None,
+                      offer: dict | None = None) -> Verdict:
     """B§2.1/B§2.2/B§3.3: the descriptor and its SDP must agree; the SDP must carry the profile.
 
     Offers fail with `media.unsupported` (or `media.offer-required` without SDP); answers fail
@@ -161,19 +210,19 @@ def check_description(payload: dict, *, is_answer: bool, offer_sdp: Sdp | None =
                 return _reject("binding-setup-invalid", bad, f"section {i}: answer a=setup:{setup} (must be active or passive)")
         elif setup != "actpass":
             return _reject("binding-setup-invalid", bad, f"section {i}: offer a=setup:{setup} (must be actpass)")
-    return Verdict.accept()
+    return _check_pq(t, bad=bad, sealed=sealed or [], offer=offer if is_answer else None) or Verdict.accept()
 
 
-def check_offer(payload: dict) -> Verdict:
-    """B§2: an `invite`/`update` offer."""
-    return check_description(payload, is_answer=False)
+def check_offer(payload: dict, sealed: list | None = None) -> Verdict:
+    """B§2: an `invite`/`update` offer. `sealed`: the fields of it that arrived sealed (§10.4), for B§7.1."""
+    return check_description(payload, is_answer=False, sealed=sealed)
 
 
-def check_answer(offer: dict, answer: dict) -> Verdict:
+def check_answer(offer: dict, answer: dict, sealed: list | None = None) -> Verdict:
     """B§2/B§3.1: an `answer` against the offer it selects from; also the ICE-credential rule on re-answers."""
     otr = (offer.get("transports") or [{}])[0]
     osdp = parse_sdp(otr.get("sdp") or "") if isinstance(otr.get("sdp"), str) else None
-    return check_description(answer, is_answer=True, offer_sdp=osdp)
+    return check_description(answer, is_answer=True, offer_sdp=osdp, sealed=sealed, offer=offer)
 
 
 def dtls_roles(offer_setup: str, answer_setup: str) -> dict:
@@ -326,9 +375,11 @@ def run(v: dict) -> Any:
     inp, ctx = v["input"], v.get("context", {})
     check = inp["check"]
     if check == "offer":
-        return check_offer(inp["payload"]).to_expect()
+        return check_offer(inp["payload"], inp.get("sealed")).to_expect()
     if check == "answer":
-        return check_answer(inp["offer"], inp["payload"]).to_expect()
+        return check_answer(inp["offer"], inp["payload"], inp.get("sealed")).to_expect()
+    if check == "pq-keys":
+        return {"keys": pq_keys(bytes.fromhex(inp["ekm"]), inp.get("pq_offer"), inp.get("pq_answer"), inp["offer_id"], inp["answer_id"]).hex()}
     if check == "role":
         return dtls_roles(inp["offer_setup"], inp["answer_setup"])
     if check == "one-answer":

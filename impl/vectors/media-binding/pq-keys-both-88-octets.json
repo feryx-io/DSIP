@@ -1,0 +1,21 @@
+{
+  "vector": "media-binding/pq-keys-both-88-octets",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "An 88-octet export (SRTP_AEAD_AES_256_GCM): three blocks of HKDF-Expand, cut to the export's length.",
+  "spec_ref": [
+    "B§7.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "pq-keys",
+    "ekm": "808182838485868788898a8b8c8d8e8f909192939495969798999a9b9c9d9e9fa0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebfc0c1c2c3c4c5c6c7c8c9cacbcccdcecfd0d1d2d3d4d5d6d7",
+    "offer_id": "01JEVQ3K5T0000000000000001",
+    "answer_id": "01JEVQ3K5T0000000000000002",
+    "pq_offer": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "pq_answer": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+  },
+  "expect": {
+    "keys": "56541e63eec14b38544405649e7f5511d0f8b3b1d5e250365ffaeb60f79b94253aed67c36ed252b94abb24277bb6d55dbc8b065c92a888e22e614073cd392efe96faacfcdebde0371387fd0357b64bb819031269ce04e39a"
+  }
+}

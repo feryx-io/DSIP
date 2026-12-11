@@ -1,0 +1,21 @@
+{
+  "vector": "media-binding/pq-keys-order-matters",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "The salt is the offer's contribution, then the answer's: the same two the other way round give other keys.",
+  "spec_ref": [
+    "B§7.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "pq-keys",
+    "ekm": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b",
+    "offer_id": "01JEVQ3K5T0000000000000001",
+    "answer_id": "01JEVQ3K5T0000000000000002",
+    "pq_offer": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8",
+    "pq_answer": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+  },
+  "expect": {
+    "keys": "a18dcb920f1cea5f334489b6856d8dfc351f42b3c12551cbe821e7defdb93d1750ea01ce3b8a3e32e25c7e60fd2d4fd5670cb41ed0eb432ad28901e6"
+  }
+}

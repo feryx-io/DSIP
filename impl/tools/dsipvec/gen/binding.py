@@ -242,4 +242,90 @@ def vectors() -> list[dict]:
     out.append(bv("one-answer-invalid-first-then-valid", "The first leg's answer is not an answer (actpass) → bye media.failed to it; the second valid one is applied.",
                   ["B§6.1", "B§8"], {"check": "one-answer", "offer": off, "answers": [answer(frm=BPH, s=sdp(setup="actpass")), answer(frm=BLA)]},
                   {"applied": BLA, "legs": [{"from": BPH, "bye": "media.failed", "code": "binding-setup-invalid"}, {"from": BLA, "applied": True}]}))
+    out += pq_vectors()
+    return out
+
+
+# ---- B§7.1 post-quantum media keys (spec-gap 214)
+PQ_O = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"   # octets 00 … 1f
+PQ_A = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"   # octets 20 … 3f
+SEALED = ["media", "transports"]
+
+
+def with_pq(body, pq):
+    body = copy.deepcopy(body)
+    body["transports"][0]["pq"] = pq
+    return body
+
+
+def okm(ekm: bytes, pq_o: str, pq_a: str, offer_id: str, answer_id: str) -> str:
+    """B§7.1's OKM by the `cryptography` library's HKDF: not the harness's own (`dsipvec.binding.pq_keys`)."""
+    import base64
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    dec = lambda v: base64.urlsafe_b64decode(v + "=")
+    info = b"dsip pq-media v1\x00" + offer_id.encode() + b"\x00" + answer_id.encode()
+    return HKDF(hashes.SHA256(), len(ekm), dec(pq_o) + dec(pq_a), info).derive(ekm).hex()
+
+
+def pq_vectors() -> list[dict]:
+    out = []
+    refs = ["B§7.1", "§10.4"]
+    off = lambda pq, sealed=None: {"check": "offer", "payload": with_pq(offer(), pq), **({"sealed": sealed} if sealed is not None else {})}
+    out.append(bv("offer-pq-sealed-valid", "An offer whose sealed transports carries a contribution to the SRTP keys.", refs,
+                  off(PQ_O, SEALED), accept()))
+    out.append(bv("offer-pq-in-clear", "A contribution in an offer that was not sealed is known to whoever carried it: refused.", refs,
+                  off(PQ_O), reject("binding-pq-in-clear", "media.unsupported")))
+    out.append(bv("offer-pq-transports-not-sealed", "The seal that counts is the one over `transports`: sealing `media` alone leaves `pq` in clear.", refs,
+                  off(PQ_O, ["media"]), reject("binding-pq-in-clear", "media.unsupported")))
+    out.append(bv("offer-pq-too-short", "31 octets (42 characters) is not a contribution.", ["B§7.1"],
+                  off("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHg", SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-too-long", "33 octets (44 characters) is not a contribution.", ["B§7.1"],
+                  off("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8g", SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-padded", "The base64url is unpadded: 43 characters and `=` is refused.", ["B§7.1"],
+                  off(PQ_O + "=", SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-not-url-alphabet", "`+` and `/` are not base64url.", ["B§7.1"],
+                  off("+/ECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8", SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-not-canonical", "43 characters whose last one sets bits no octet holds (`9` for `8`) are the encoding of no 32 octets.", ["B§7.1"],
+                  off(PQ_O[:-1] + "9", SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-not-a-string", "A number is not a contribution.", ["B§7.1"],
+                  off(7, SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-invalid-before-in-clear", "Order: what `pq` is comes before whether it was sealed.", ["B§7.1"],
+                  off("short"), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-after-the-sdp-checks", "Order: the checks of B§2–B§7 come first; a plain-RTP offer with a contribution in clear fails the encryption floor.", ["B§7.1", "B§7"],
+                  {"check": "offer", "payload": with_pq(offer(s=sdp(protocol="RTP/AVP")), PQ_O)}, reject("binding-encryption", "media.encryption-required")))
+
+    ans = lambda o, a, sealed=None: {"check": "answer", "offer": o, "payload": a, **({"sealed": sealed} if sealed is not None else {})}
+    o_pq = with_pq(offer(), PQ_O)
+    out.append(bv("answer-pq-valid", "The offer carried a contribution and the sealed answer carries its own: the keys are B§7.1's.", refs,
+                  ans(o_pq, with_pq(answer(), PQ_A), SEALED), accept()))
+    out.append(bv("answer-without-pq-to-an-offer-with", "An answerer that does not implement B§7.1 sends none: a valid answer, keyed by DTLS alone.", ["B§7.1"],
+                  ans(o_pq, answer()), accept()))
+    out.append(bv("answer-pq-unsolicited", "An answer may carry a contribution only when the offer did.", ["B§7.1"],
+                  ans(offer(), with_pq(answer(), PQ_A), SEALED), reject("binding-pq-unsolicited", "media.failed")))
+    out.append(bv("answer-pq-in-clear", "A contribution in an answer that was not sealed fails the leg.", refs,
+                  ans(o_pq, with_pq(answer(), PQ_A)), reject("binding-pq-in-clear", "media.failed")))
+    out.append(bv("answer-pq-invalid", "An answer's contribution that is not 32 octets fails the leg.", ["B§7.1"],
+                  ans(o_pq, with_pq(answer(), PQ_A[:-2]), SEALED), reject("binding-pq-invalid", "media.failed")))
+    out.append(bv("answer-pq-in-clear-before-unsolicited", "Order: not sealed comes before not asked for.", ["B§7.1"],
+                  ans(offer(), with_pq(answer(), PQ_A)), reject("binding-pq-in-clear", "media.failed")))
+
+    oid, aid, aid2 = "01JEVQ3K5T0000000000000001", "01JEVQ3K5T0000000000000002", "01JEVQ3K5T0000000000000003"
+    ekm60, ekm88 = bytes(range(0x40, 0x40 + 60)), bytes(range(0x80, 0x80 + 88))
+    keys = lambda ekm, o, a, answer_id=aid: {"check": "pq-keys", "ekm": ekm.hex(), "offer_id": oid, "answer_id": answer_id,
+                                             **({"pq_offer": o} if o else {}), **({"pq_answer": a} if a else {})}
+    out.append(bv("pq-keys-both", "B§7.1's worked example: both contributions, a 60-octet export (SRTP_AES128_CM_HMAC_SHA1_80).", ["B§7.1"],
+                  keys(ekm60, PQ_O, PQ_A), {"keys": okm(ekm60, PQ_O, PQ_A, oid, aid)}))
+    assert out[-1]["expect"]["keys"] == ("e7cb5e96e9b219d966597dfb31fb2a2478d4ceecad80a3f4283a4349bcc91013"
+                                         "fdbf0b1505b8ab04af1630b641ea2169b692cf6e9553b08a5d926338"), "B§7.1's worked example"
+    out.append(bv("pq-keys-both-88-octets", "An 88-octet export (SRTP_AEAD_AES_256_GCM): three blocks of HKDF-Expand, cut to the export's length.", ["B§7.1"],
+                  keys(ekm88, PQ_O, PQ_A), {"keys": okm(ekm88, PQ_O, PQ_A, oid, aid)}))
+    out.append(bv("pq-keys-order-matters", "The salt is the offer's contribution, then the answer's: the same two the other way round give other keys.", ["B§7.1"],
+                  keys(ekm60, PQ_A, PQ_O), {"keys": okm(ekm60, PQ_A, PQ_O, oid, aid)}))
+    out.append(bv("pq-keys-bound-to-the-answer", "The ids are in `info`: another answer's id gives other keys (each leg of a fork has its own).", ["B§7.1", "B§6.1"],
+                  keys(ekm60, PQ_O, PQ_A, aid2), {"keys": okm(ekm60, PQ_O, PQ_A, oid, aid2)}))
+    out.append(bv("pq-keys-offer-only", "The answer carried none: RFC 5764's keys, unchanged.", ["B§7.1"],
+                  keys(ekm60, PQ_O, None), {"keys": ekm60.hex()}))
+    out.append(bv("pq-keys-neither", "Neither carried one: RFC 5764's keys, unchanged.", ["B§7.1"],
+                  keys(ekm60, None, None), {"keys": ekm60.hex()}))
     return out

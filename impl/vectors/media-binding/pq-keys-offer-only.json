@@ -1,0 +1,20 @@
+{
+  "vector": "media-binding/pq-keys-offer-only",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "The answer carried none: RFC 5764's keys, unchanged.",
+  "spec_ref": [
+    "B§7.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "pq-keys",
+    "ekm": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b",
+    "offer_id": "01JEVQ3K5T0000000000000001",
+    "answer_id": "01JEVQ3K5T0000000000000002",
+    "pq_offer": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+  },
+  "expect": {
+    "keys": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b"
+  }
+}
