@@ -536,9 +536,13 @@ def gen_endpoint(r: random.Random):
                                     # spec-gap 151: an invite names only a live dsip.invite grant held from the callee
                                     "scope": r.choice([["dsip.invite"], ["dsip.invite"], ["dsip.subscribe"]]),
                                     "valid_until": NOW + r.choice([60, 100000])}})
-            elif y < 0.95:
+            elif y < 0.94:
                 # spec-gap 192: a grant that follows a grant for a changed card revokes nothing
                 ev.append({"local": "regrant_card", "grant": r.choice(grant_ids), "id": r.choice(grant_ids)})
+            elif y < 0.97:
+                # spec-gap 213: nor does one that only lasts longer; a valid_until that is not later is refused
+                ev.append({"local": "renew_grant", "grant": r.choice(grant_ids), "id": r.choice(grant_ids),
+                           "valid_until": NOW + r.choice([10, 60, 100, 100000, 200000])})
             else:
                 ev.append({"local": "regrant", "grant": r.choice(grant_ids), "id": r.choice(grant_ids),
                            "scope": r.choice([["dsip.invite"], ["dsip.invite", "dsip.subscribe"]]),
@@ -590,8 +594,11 @@ def gen_presence_keys(r: random.Random):
         elif x < 0.50:
             ev.append({"local": "regrant", "grant": r.choice(grant_ids + pool[:8]), "id": r.choice(grant_ids), "scope": scope,
                        "valid_until": NOW + r.choice([30, 100000]), **extra})
-        elif x < 0.54:
+        elif x < 0.52:
             ev.append({"local": "regrant_card", "grant": r.choice(grant_ids + pool[:8]), "id": r.choice(grant_ids)})
+        elif x < 0.54:
+            ev.append({"local": "renew_grant", "grant": r.choice(grant_ids + pool[:8]), "id": r.choice(grant_ids),
+                       "valid_until": NOW + r.choice([20, 100, 3600, 100000, 200000])})
         elif x < 0.62:
             m = {"type": "presence", "id": mid(), "from": r.choice([A2, A2, B1]), "subject": r.choice([ALICE, ALICE, BOB])}
             if r.random() < 0.85:

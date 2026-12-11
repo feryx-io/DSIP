@@ -199,6 +199,11 @@ records (P§12): the authority then routes by an opaque tag and never sees a sta
 - **Changing a share** (spec-gap 150). A share's audience or length changes by a grant that follows it (§19.4): the
   grantor revokes the old grant, with its rotation chain, at its authority as above, which ends what it admitted, and the grantee subscribes again
   presenting the new one. A following grant without `dsip.subscribe` ends the share and keeps the calls.
+- **Renewing a share** (spec-gap 213). A share is made longer by a grant that follows it with the same `scope` and
+  `presence_audience` and a later `valid_until` (core §19.4 "Renewing a grant"). The grantor does not revoke the
+  followed grant for it. The followed grant admits at the authority until its own `valid_until`, when the
+  subscriptions it admitted end as any expiry does (above); a grantee that holds the renewal subscribes again
+  presenting it, when it takes it or at the latest then.
 
 ## P§8 Timers
 
@@ -356,7 +361,11 @@ A client MAY say that it holds presence it cannot read.
   early or changes (P§7), the device revokes every grant of the chain, not only the newest. A chain whose `valid_until`
   has passed needs no revocation. A grant that followed another only to carry a changed profile card (core §19.4,
   spec-gap 192) joins the chain the same way: it changes nothing the grantee may do, and the grant it followed is not
-  revoked.
+  revoked. So does a grant that followed another only to last longer (core §19.4 "Renewing a grant", spec-gap 213),
+  with one difference: the chain's `valid_until` is then that of its newest grant, the share ends and its scopes
+  rotate at that instant and not when an earlier grant of the chain reaches its own, and a re-grant for a rotation
+  carries it. The revocation of each grant of such a chain names the chain's `valid_until`, which is no earlier than
+  the grant's own: the authority keeps it at least as long as the grant could admit.
 
 ### P§12.6 Profiles and migration
 

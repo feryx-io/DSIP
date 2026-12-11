@@ -199,6 +199,29 @@ def vectors() -> list[dict]:
            keys({"main": 1, FAMILY: 1}, {"main": NOW + 60}), []),
     ], {"sealed": ["main", FAMILY], "grant_ids": [R1]}))
 
+    # ---------------------------------------------------------------- spec-gap 213: a grant renewed
+    W1, W2 = uid("pk-w1", NOW + 10), uid("pk-w2", NOW + 11)
+    out.append(ktrace("presence-keys-renewal-rotates-nothing",
+                      "§19.4 (spec-gap 213): a grant that follows a grant only to last longer carries the keys of the "
+                      "followed grant's scopes at their current epochs, revokes nothing and rotates nothing, and the followed "
+                      "grant heads its chain (spec-gap 159). The share now ends at the renewal's valid_until: nothing rotates "
+                      "when the followed grant's own valid_until passes, and the scopes it carried rotate when the "
+                      "renewal's does. A rotation meanwhile follows the renewal, with the renewal's valid_until.", [
+        *granting("pk-i1", APH, ALICE, G1, INV_SUB, valid_until=NOW + 1000, audience=FAMILY, kids=["main.0", F0]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        st({"local": "renew_grant", "grant": G1, "id": W1, "valid_until": NOW + 3000},
+           [grant_sent(ALICE, G1, W1, INV_SUB, NOW + 3000, audience=FAMILY, kids=["main.0", F0])],
+           keys({"main": 0, FAMILY: 0}, chains={W1: [G1]}), [G2, W1]),
+        # the followed grant's own end: the share goes on under the renewal
+        st({"advance": 1000}, [], keys({"main": 0, FAMILY: 0}, chains={W1: [G1]}), [G2, W1]),
+        st({"local": "revoke", "grant": G2},
+           [{"revoke": [G2]}, rotated("main", 1), grant_sent(ALICE, W1, R1, INV_SUB, NOW + 3000, audience=FAMILY, kids=["main.1", F0])],
+           keys({"main": 1, FAMILY: 0}, chains={R1: [W1, G1]}), [R1]),
+        st({"advance": 1999}, [], keys({"main": 1, FAMILY: 0}, chains={R1: [W1, G1]}), [R1]),
+        # the renewal's end: the share is over, and what it carried rotates (an ended grant stays among those issued)
+        st({"advance": 1}, [rotated("main", 2), rotated(FAMILY, 1)], keys({"main": 2, FAMILY: 1}, chains={R1: [W1, G1]}), [R1]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1]}))
+
     # ---------------------------------------------------------------- P§12.5: a sibling's epoch
     OTHER = tag(did_key_secret("bob"), BOB, "work")
     out.append(ktrace("presence-keys-sibling-epoch",

@@ -914,6 +914,58 @@ def vectors() -> list[dict]:
         fcstep({"advance": 100}, []),
         fcstep({"local": "regrant_card", "grant": C2, "id": C3}, [{"refused": "unknown-grant"}]),
     ]))
+    N1, N2, N3 = uid("renew-1", NOW + 31), uid("renew-2", NOW + 32), uid("renew-3", NOW + 33)
+    out.append(fctrace("first-contact-renew",
+                       "A grant that follows a grant only to last longer (§19.4, spec-gap 213) has the followed grant's scope "
+                       "and audience and a later valid_until, and its session names the followed grant, which is not revoked "
+                       "at the authority: it permits nothing new, and a revocation would end the presence subscription the "
+                       "followed grant admitted. The followed grant is withdrawn here and heads the new grant's chain, so "
+                       "ending the share later revokes both, newest first. A valid_until that is not later is refused "
+                       "not-a-renewal and changes nothing; a grant we did not issue, or one already followed, is refused "
+                       "unknown-grant.", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite", "dsip.subscribe"], "valid_until": NOW + 1000,
+                "presence_audience": "family"},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite", "dsip.subscribe"], valid_until=NOW + 1000,
+                  presence_audience="family")], {}, contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G9, "id": N1, "valid_until": NOW + 2000}, [{"refused": "unknown-grant"}], {},
+               contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N1, "valid_until": NOW + 1000}, [{"refused": "not-a-renewal"}], {},
+               contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N1, "valid_until": NOW + 999}, [{"refused": "not-a-renewal"}], {},
+               contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N1, "valid_until": NOW + 2000},
+               [S(type="grant", to=CAROL, session=G1, id=N1, scope=["dsip.invite", "dsip.subscribe"], valid_until=NOW + 2000,
+                  presence_audience="family")], {}, contacts(grants_issued=[N1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N2, "valid_until": NOW + 3000}, [{"refused": "unknown-grant"}], {},
+               contacts(grants_issued=[N1])),
+        fcstep({"local": "renew_grant", "grant": N1, "id": N2, "valid_until": NOW + 3000},
+               [S(type="grant", to=CAROL, session=N1, id=N2, scope=["dsip.invite", "dsip.subscribe"], valid_until=NOW + 3000,
+                  presence_audience="family")], {}, contacts(grants_issued=[N2])),
+        fcstep({"local": "revoke", "grant": N2}, [{"revoke": [N2, N1, G1]}], {}, contacts()),
+        fcstep({"local": "renew_grant", "grant": N2, "id": N3, "valid_until": NOW + 4000}, [{"refused": "unknown-grant"}], {}, contacts()),
+    ]))
+    out.append(fctrace("first-contact-renew-admits-past-the-first-end",
+                       "A renewed grant admits until its own valid_until (§19.4, spec-gap 213): an invite from its grantee "
+                       "after the followed grant's valid_until is offered, not refused, and one after the renewal's "
+                       "valid_until is rejected policy.first-contact-required. Only a live grant can be renewed: once its "
+                       "valid_until has passed a renewal is refused unknown-grant, and the contact introduces itself again.",
+                       BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite"], "valid_until": NOW + 100},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite"], valid_until=NOW + 100)], {},
+               contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N1, "valid_until": NOW + 200},
+               [S(type="grant", to=CAROL, session=G1, id=N1, scope=["dsip.invite"], valid_until=NOW + 200)], {},
+               contacts(grants_issued=[N1])),
+        fcstep({"advance": 150}, []),
+        fcstep({"recv": msg("invite", "inv-renewed", CAR, None, NOW + 150, to=BOB, expires_at=NOW + 180)},
+               [UI("offered")], {uid("inv-renewed", NOW + 150): sess("responder", "OFFERED")}),
+        fcstep({"advance": 50}, []),
+        fcstep({"recv": msg("invite", "inv-late", CAR, None, NOW + 200, to=BOB, expires_at=NOW + 230)},
+               [S(type="reject", to=CAR, session=uid("inv-late", NOW + 200), reason="policy.first-contact-required")]),
+        fcstep({"local": "renew_grant", "grant": N1, "id": N2, "valid_until": NOW + 300}, [{"refused": "unknown-grant"}]),
+    ]))
     out.append(fctrace("first-contact-regrant-expired",
                        "Only a live grant can be followed: once its valid_until has passed, a regrant is refused unknown-grant "
                        "and the contact must introduce again (spec-gap 150, §12.9).", BOBPH_SELF, [
