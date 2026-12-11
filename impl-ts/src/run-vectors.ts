@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Authority, Subscriber, type BroadcastContext } from "./broadcast-state.js";
-import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, oneAnswer } from "./binding.js";
+import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, oneAnswer, pqMediaKeys } from "./binding.js";
 import { verifyPublication, type Capabilities } from "./broadcast.js";
 import { verifyHint, type HintContext } from "./dht.js";
 import { runAliasTransparency } from "./kt/alias-transparency.js";
@@ -263,13 +263,17 @@ function mediaBinding(v: Vector): Json {
   const i = v.input;
   switch (i["check"]) {
     case "offer":
-      return checkOffer(i["payload"] as JsonObject);
+      return checkOffer(i["payload"] as JsonObject, (i["sealed"] ?? []) as string[]);
     case "answer":
-      return checkAnswer(i["offer"] as JsonObject, i["payload"] as JsonObject);
+      return checkAnswer(i["offer"] as JsonObject, i["payload"] as JsonObject, (i["sealed"] ?? []) as string[]);
+    case "pq-keys": {
+      const keys = pqMediaKeys(Buffer.from(i["ekm"] as string, "hex"), i["offer_id"] as string, i["answer_id"] as string, i["pq_offer"], i["pq_answer"]);
+      return { keys: keys.toString("hex") };
+    }
     case "role":
       return dtlsRoles(i["offer_setup"] as string, i["answer_setup"] as string);
     case "one-answer":
-      return oneAnswer(i["offer"] as JsonObject, i["answers"] as JsonObject[]);
+      return oneAnswer(i["offer"] as JsonObject, i["answers"] as JsonObject[], (i["sealed"] ?? []) as string[][]);
     case "candidates":
     case "renegotiation": {
       const machine =

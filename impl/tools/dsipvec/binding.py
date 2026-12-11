@@ -351,17 +351,17 @@ class Renegotiation:
         return [{"ignore": "unknown-event"}]
 
 
-def one_answer(offer: dict, answers: list[dict]) -> dict:
+def one_answer(offer: dict, answers: list[dict], sealed: list | None = None) -> dict:
     """B§6.1 / Core §12.7 rule 4: exactly one answer is applied — the first valid one; earlier
     invalid ones end their leg with `bye media.failed`, later ones with `bye session.already-answered`."""
     applied = None
     legs = []
-    for a in answers:
+    for n, a in enumerate(answers):
         frm = a.get("from")
         if applied is not None:
             legs.append({"from": frm, "bye": "session.already-answered"})
             continue
-        v = check_answer(offer, a)
+        v = check_answer(offer, a, sealed[n] if sealed and n < len(sealed) else None)
         if v.ok:
             applied = frm
             legs.append({"from": frm, "applied": True})
@@ -383,7 +383,7 @@ def run(v: dict) -> Any:
     if check == "role":
         return dtls_roles(inp["offer_setup"], inp["answer_setup"])
     if check == "one-answer":
-        return one_answer(inp["offer"], inp["answers"])
+        return one_answer(inp["offer"], inp["answers"], inp.get("sealed"))
     if check in ("candidates", "renegotiation"):
         comp = CandidateExchange(ctx) if check == "candidates" else Renegotiation(ctx)
         return {"steps": [{"emit": comp.step(st["event"])} for st in inp["steps"]]}

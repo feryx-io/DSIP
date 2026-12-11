@@ -290,6 +290,8 @@ def pq_vectors() -> list[dict]:
                   off(PQ_O[:-1] + "9", SEALED), reject("binding-pq-invalid", "media.unsupported")))
     out.append(bv("offer-pq-not-a-string", "A number is not a contribution.", ["B§7.1"],
                   off(7, SEALED), reject("binding-pq-invalid", "media.unsupported")))
+    out.append(bv("offer-pq-null", "A member that is present is checked whatever it holds: `null` is not a contribution.", ["B§7.1"],
+                  off(None, SEALED), reject("binding-pq-invalid", "media.unsupported")))
     out.append(bv("offer-pq-invalid-before-in-clear", "Order: what `pq` is comes before whether it was sealed.", ["B§7.1"],
                   off("short"), reject("binding-pq-invalid", "media.unsupported")))
     out.append(bv("offer-pq-after-the-sdp-checks", "Order: the checks of B§2–B§7 come first; a plain-RTP offer with a contribution in clear fails the encryption floor.", ["B§7.1", "B§7"],
@@ -310,6 +312,12 @@ def pq_vectors() -> list[dict]:
     out.append(bv("answer-pq-in-clear-before-unsolicited", "Order: not sealed comes before not asked for.", ["B§7.1"],
                   ans(offer(), with_pq(answer(), PQ_A)), reject("binding-pq-in-clear", "media.failed")))
 
+    # a fork: each leg's answer is checked with its own seal; the first valid one is applied
+    out.append(bv("one-answer-pq-each-leg-its-own-seal",
+                  "Two devices answer an offer with a contribution: the first sent its own in clear and fails its leg, the second's sealed answer is applied.",
+                  ["B§7.1", "B§6.1"],
+                  {"check": "one-answer", "offer": o_pq, "answers": [with_pq(answer(frm=BPH), PQ_A), with_pq(answer(frm=BLA), PQ_A)], "sealed": [[], SEALED]},
+                  {"applied": BLA, "legs": [{"from": BPH, "bye": "media.failed", "code": "binding-pq-in-clear"}, {"from": BLA, "applied": True}]}))
     oid, aid, aid2 = "01JEVQ3K5T0000000000000001", "01JEVQ3K5T0000000000000002", "01JEVQ3K5T0000000000000003"
     ekm60, ekm88 = bytes(range(0x40, 0x40 + 60)), bytes(range(0x80, 0x80 + 88))
     keys = lambda ekm, o, a, answer_id=aid: {"check": "pq-keys", "ekm": ekm.hex(), "offer_id": oid, "answer_id": answer_id,

@@ -333,7 +333,8 @@ carried `pq`: there is nothing to fall back to, and SRTP under the other keys do
 An `update` and its answer that leave the DTLS association in place (§5.1) need carry no `pq`; one they carry is
 subject to the rules above and is not used. They apply to an association established under that offer and answer.
 
-**Refusing.** After the checks of §2–§7, in this order: a `pq` that is not such a string (`binding-pq-invalid`); a
+**Refusing.** After the checks of §2–§7, in this order: a `pq` member, whatever it holds (`null` included), that is
+not such a string (`binding-pq-invalid`); a
 `pq` in a `transports` that was not sealed (`binding-pq-in-clear`); on an answer, a `pq` when the offer has none
 (`binding-pq-unsolicited`). An offer is rejected with `media.unsupported`; an answer fails its leg (`bye`
 `media.failed`), as any invalid answer (§2.1).
