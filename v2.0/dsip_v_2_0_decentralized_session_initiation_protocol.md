@@ -2240,7 +2240,8 @@ computer, and one that may hold such a computer while a 2.0 identity is still in
   `ML-DSA-65-Ed25519` (§10.2), and self-certifying identities commit to that key by SHA-256 (§7.2).
 - **What 2.0 does not cover.** HPKE base mode has no forward secrecy (§10.4). DTLS-SRTP's key exchange is the DTLS
   stack's (B§3.3, R§3): an endpoint that wants its media safe against recorded traffic MUST negotiate a hybrid
-  post-quantum key exchange there when its stack offers one, or use SDES inside a sealed body. TLS under `ws/2.0`
+  post-quantum key exchange there when its stack offers one, or use SDES inside a sealed body, or, on the WebRTC
+  binding, add sealed contributions to the SRTP keys (B§7.1, spec-gap 214). TLS under `ws/2.0`
   and HTTPS is likewise the TLS stack's. A `did:web` document is as strong as the Web PKI serving it, and a
   `did:webvh` log as strong as its proof suite (§7.2, spec-gap 198). Records and identities outside DSIP that 2.0
   still reads (Number Attestation's STIR/SHAKEN certificates and PASSporTs, N§3.2) keep their own algorithms.

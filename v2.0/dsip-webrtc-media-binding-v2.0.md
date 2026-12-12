@@ -2,7 +2,8 @@
 
 **Status:** companion document to DSIP 2.0 — normative for `transport:webrtc` 1.0, unchanged from its v0.7
 text. Conformance: the `media-binding/` category of the vector suite (`impl/vectors/media-binding/`, 42 vectors, Rust/Python
-parity) pins B§2–B§6; resolves spec-gap 16 (`impl/docs/spec-gaps.md`).
+parity) pins B§2–B§6; resolves spec-gap 16 (`impl/docs/spec-gaps.md`). 2.0 adds §7.1, post-quantum media keys
+(spec-gap 214).
 **Editor's note:** written from the behaviour of the v0.6 reference implementation
 (`impl/crates/dsip-endpoint`, `dsip-media` on webrtc-rs, `impl/demos/browser`) and intended to be
 the contract a second media backend (forge-media) implements. Where this document and the
@@ -294,6 +295,71 @@ by a delegated device key (Core §10.2, §7.4). This is what turns DTLS-SRTP int
 - Media policy (`policy`, Core §16.4) is negotiated in the descriptors; this binding does not
   change it, but a `derivative-bound` or `recording: denied` policy is a claim enforced by the
   endpoints, not by the transport.
+
+### 7.1 Post-quantum media keys: `pq` (2.0, spec-gap 214)
+
+DTLS-SRTP's key exchange is the DTLS stack's, and no deployed stack offers a post-quantum one: a call recorded
+today opens once its elliptic-curve exchange falls (Core §20.9). This section lets the two endpoints add to the
+SRTP keys a secret that travelled under Core §10.4's seal, which is X-Wing. DTLS, ICE and the SDP are unchanged,
+and so is the forward secrecy DTLS gives.
+
+**The member.** A `transport:webrtc` descriptor MAY carry `pq`: the unpadded base64url of exactly 32 octets (43
+characters, the one encoding of those octets) from a cryptographically secure random source, made anew for each
+descriptor.
+
+- `pq` MUST be sent only in a `transports` that is sealed (Core §10.4), and an endpoint that implements this
+  section and seals an offer's `transports` SHOULD send it. A descriptor with `pq` whose `transports` arrived in
+  clear MUST be refused (below): its secret is known to whoever carried it.
+- An answer MAY carry `pq` only when the offer it answers carried one, and an answerer that implements this
+  section SHOULD then send it. An answer with `pq` to an offer without is invalid.
+- An endpoint that does not implement this section ignores the member, as any member it does not know, and its
+  answer carries none.
+
+**The keys.** When the offer and the answer that a DTLS association is established under both carry `pq`, each
+endpoint MUST replace the keying material RFC 5764 §4.2 exports, `EKM` (`2 × (key length + salt length)` octets
+for the negotiated SRTP profile), by `OKM` of the same length, and use `OKM` exactly as RFC 5764 uses `EKM`
+(client write key, server write key, client salt, server salt):
+
+```
+PRK = HKDF-Extract(salt = pq_offer ‖ pq_answer, IKM = EKM)                       (RFC 5869, SHA-256)
+OKM = HKDF-Expand(PRK, info = "dsip pq-media v1" ‖ 0x00 ‖ offer_id ‖ 0x00 ‖ answer_id, L = len(EKM))
+```
+
+`pq_offer` and `pq_answer` are the 32 decoded octets each; `offer_id` and `answer_id` are the `id` of the message
+that carried the offer (`invite`, or `update`) and of the `answer`, as ASCII. When either lacks `pq`, the keys are
+RFC 5764's. An endpoint MUST NOT send or accept media under `EKM` on an association whose offer and answer both
+carried `pq`: there is nothing to fall back to, and SRTP under the other keys does not authenticate.
+
+An `update` and its answer that leave the DTLS association in place (§5.1) need carry no `pq`; one they carry is
+subject to the rules above and is not used. They apply to an association established under that offer and answer.
+
+**Refusing.** After the checks of §2–§7, in this order: a `pq` member, whatever it holds (`null` included), that is
+not such a string (`binding-pq-invalid`); a
+`pq` in a `transports` that was not sealed (`binding-pq-in-clear`); on an answer, a `pq` when the offer has none
+(`binding-pq-unsolicited`). An offer is rejected with `media.unsupported`; an answer fails its leg (`bye`
+`media.failed`), as any invalid answer (§2.1).
+
+**What it gives.** The offer's `pq` is sealed to the key agreement key of the identity called, and the answer's to
+that of the DID the answer is addressed to (Core §10.4). Whoever recorded the call needs the DTLS exchange broken
+*and* both contributions: X-Wing broken, or the key agreement keys of both parties. The signatures over offer and
+answer are post-quantum (Core §10.2), so nobody on the path can remove a `pq` or the seal to force the plain keys.
+Neither endpoint learns from this section alone that the other applied it; SRTP failing to authenticate is the
+sign that it did not. A browser's WebRTC stack does not let a page replace SRTP keys: a browser endpoint sends no
+`pq`, and a call with one is keyed by DTLS alone.
+
+Worked example (SRTP_AES128_CM_HMAC_SHA1_80, 60 octets):
+
+```
+pq_offer   AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8          (octets 00 … 1f)
+pq_answer  ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8          (octets 20 … 3f)
+offer_id   01JEVQ3K5T0000000000000001
+answer_id  01JEVQ3K5T0000000000000002
+EKM        404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+           606162636465666768696a6b6c6d6e6f707172737475767778797a7b
+PRK        b33d18d72299709b7f4a322643e36ff59dcd476074abcaed1e3b361425fd5eb7
+OKM        e7cb5e96e9b219d966597dfb31fb2a2478d4ceecad80a3f4283a4349bcc91013
+           fdbf0b1505b8ab04af1630b641ea2169b692cf6e9553b08a5d926338
+```
 
 ## 8. Failure handling
 

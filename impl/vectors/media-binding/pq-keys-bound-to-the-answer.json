@@ -1,0 +1,22 @@
+{
+  "vector": "media-binding/pq-keys-bound-to-the-answer",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "The ids are in `info`: another answer's id gives other keys (each leg of a fork has its own).",
+  "spec_ref": [
+    "B§7.1",
+    "B§6.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "pq-keys",
+    "ekm": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b",
+    "offer_id": "01JEVQ3K5T0000000000000001",
+    "answer_id": "01JEVQ3K5T0000000000000003",
+    "pq_offer": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "pq_answer": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+  },
+  "expect": {
+    "keys": "9c11ae11982575a9933acd06ea988985a6dde5a0857167856abdf36a156a7b757929fb7e3c638fbc57fa0e4a0ce5c8f181105a41ea6c9ff7bfa88f6e"
+  }
+}

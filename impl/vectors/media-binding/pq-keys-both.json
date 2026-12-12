@@ -1,0 +1,21 @@
+{
+  "vector": "media-binding/pq-keys-both",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "B§7.1's worked example: both contributions, a 60-octet export (SRTP_AES128_CM_HMAC_SHA1_80).",
+  "spec_ref": [
+    "B§7.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "pq-keys",
+    "ekm": "404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f606162636465666768696a6b6c6d6e6f707172737475767778797a7b",
+    "offer_id": "01JEVQ3K5T0000000000000001",
+    "answer_id": "01JEVQ3K5T0000000000000002",
+    "pq_offer": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "pq_answer": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8"
+  },
+  "expect": {
+    "keys": "e7cb5e96e9b219d966597dfb31fb2a2478d4ceecad80a3f4283a4349bcc91013fdbf0b1505b8ab04af1630b641ea2169b692cf6e9553b08a5d926338"
+  }
+}

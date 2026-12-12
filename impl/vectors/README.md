@@ -211,6 +211,9 @@ implementation under test MUST emit that token when it signals the failure.
 | `binding-encryption` | plain RTP profile (B§7) | `media.encryption-required` |
 | `binding-rtcp-mux-missing` / `binding-fingerprint-missing` / `binding-ice-credentials-missing` | SDP profile violations (B§2.2) | `media.unsupported` / `media.failed` |
 | `binding-setup-invalid` | offer not `actpass`, or answer not `active`/`passive` (B§3.3) | `media.unsupported` / `media.failed` |
+| `binding-pq-invalid` | a webrtc descriptor's `pq` is not a string of 43 base64url characters that is the encoding of 32 octets: padding, another alphabet, another length, or a last character with bits no octet holds (B§7.1; spec-gap 214) | `media.unsupported` / `media.failed` |
+| `binding-pq-in-clear` | `pq` in a `transports` that did not arrive sealed (B§7.1) | `media.unsupported` / `media.failed` |
+| `binding-pq-unsolicited` | an answer carries `pq`, the offer none (B§7.1) | `media.failed` |
 | `binding-ice-restart` | a local re-offer changed the ICE credentials (B§5.4); a remote one is `reject media.unsupported` | |
 
 ## Pipeline order (normative for parity)
@@ -680,18 +683,20 @@ envelope pipeline: inputs are decoded payloads or event traces. `input.check` se
 
 | check | input | expect |
 |---|---|---|
-| `offer` | `payload` = an `invite`/`update` body (`media`, `transports`) | verdict (B§2, B§2.1, B§2.2) |
-| `answer` | `offer` + `payload` (an `answer` body with `from`) | verdict (B§2.1, B§3.1, B§3.3) |
+| `offer` | `payload` = an `invite`/`update` body (`media`, `transports`); `sealed` (optional) = the names of the fields of `payload` that arrived sealed (§10.4), none when absent | verdict (B§2, B§2.1, B§2.2, B§7.1) |
+| `answer` | `offer` + `payload` (an `answer` body with `from`); `sealed` as for `offer`, about `payload` | verdict (B§2.1, B§3.1, B§3.3, B§7.1) |
+| `pq-keys` | `ekm` (hex), `offer_id`, `answer_id`, and `pq_offer`, `pq_answer` (each the `pq` of a descriptor that passed its check, so a valid one, or absent; what a `pq` that is not valid gives is outside this check) | `{"keys": hex}`: the keying material SRTP uses, `OKM` when both are present and `ekm` otherwise (B§7.1) |
 | `role` | `offer_setup`, `answer_setup` | `{"verdict":"accept","offerer":"server\|client","answerer":…}` or verdict (B§3.3) |
 | `candidates` | `steps` of `local_candidate` / `gathering_complete` / `active` / `remote_description` / `remote_info{from,candidates,end_of_candidates}` / `session_end`; `context.peer` | per-step `emit`: `buffer{local\|remote,n}`, `send_info{candidates,end_of_candidates}`, `apply n`, `remote_end`, `ignore{after-end\|not-party\|ended}`, `drop_buffered n` (B§4.2–B§4.4) |
 | `renegotiation` | `steps` of `local_reoffer{ufrag}` / `remote_answer` / `remote_reject` / `remote_reoffer{ufrag}` / `answer_update`; `context.ufrag` | per-step `emit`: `local_description{pending\|current}`, `apply`, `rollback`, `reject{reason,detail}`, `error binding-ice-restart` (B§5) |
-| `one-answer` | `offer` + `answers[]` | `{"applied": DID, "legs": [{from, applied\|bye[,code]}]}` — first valid answer applied, earlier invalid legs `bye media.failed`, later legs `bye session.already-answered` (B§6.1) |
+| `one-answer` | `offer` + `answers[]`; `sealed` (optional) = one list per answer, in order, of the fields of that answer that arrived sealed (none when absent) | `{"applied": DID, "legs": [{from, applied\|bye[,code]}]}` — first valid answer applied, earlier invalid legs `bye media.failed`, later legs `bye session.already-answered` (B§6.1) |
 
 Offer/answer checks run in this order, first failure wins: `binding-ice-mode` → `binding-sdp-missing` →
 `binding-sdp-invalid` → `binding-extra-section` → `binding-section-count` → per live section in order
 `binding-kind-mismatch` → `binding-direction-mismatch` → `binding-codec-missing` → then per live section
 `binding-encryption` → `binding-rtcp-mux-missing` → `binding-fingerprint-missing` → `binding-ice-credentials-missing` →
-`binding-setup-invalid`. Almost every vector breaks exactly one rule, so of this order the suite itself pins only `binding-extra-section`
+`binding-setup-invalid` → then, of the descriptor's `pq` (B§7.1), `binding-pq-invalid` → `binding-pq-in-clear` → on an answer `binding-pq-unsolicited`
+(an offer whose own `pq` is not valid has none for this; whether the offer was sealed is not looked at again). A `pq` member that is present is checked whatever it holds, `null` included; only a descriptor without the member has none. Almost every vector breaks exactly one rule, so of this order the suite itself pins only `binding-extra-section`
 before `binding-section-count`; the rest is the order the implementations share. A live section is an `m=` line whose port is not 0; attributes fall back to the session level.
 An offer or answer that does not select `transport:webrtc` is `{"verdict":"accept","binding":"not-webrtc"}`.
 Trace checks (`candidates`, `renegotiation`) put their expectations in `expect.steps[i].emit`, parallel to

@@ -5,8 +5,11 @@
  * Spec: B§2 (transport descriptor), B§2.1 (descriptor/SDP authority), B§2.2 (SDP profile),
  * B§3.3 (DTLS role), B§3.4 (codec mapping), B§4.3–B§4.4 (candidate timing and attribution),
  * B§5 (renegotiation, no ICE restart), B§6.1 (one answer per offer), B§7 (encryption floor),
- * B§8 (failure handling). `B§n` cites `v0.8/dsip-webrtc-media-binding-v0.8.md`.
+ * B§7.1 (post-quantum media keys: `pq`), B§8 (failure handling).
+ * `B§n` cites `v2.0/dsip-webrtc-media-binding-v2.0.md`.
  */
+import { hkdfSync } from "node:crypto";
+
 import type { Json, JsonObject } from "./did.js";
 import { reject, type Reject, type Verdict } from "./verdict.js";
 
@@ -68,10 +71,65 @@ function webrtcTransport(payload: JsonObject): JsonObject | undefined {
 }
 
 /**
+ * The 32 octets of a descriptor's `pq`, or null when the value is not one: the unpadded base64url
+ * of exactly 32 octets is 43 characters of the URL alphabet, and it is "the one encoding of those
+ * octets", so a last character that sets bits no octet holds is refused.
+ *
+ * Spec: B§7.1
+ */
+function pqOctets(pq: Json | undefined): Buffer | null {
+  if (typeof pq !== "string" || !/^[A-Za-z0-9_-]{43}$/.test(pq)) return null;
+  const octets = Buffer.from(pq, "base64url");
+  return octets.length === 32 && octets.toString("base64url") === pq ? octets : null;
+}
+
+/**
+ * The `pq` rules, after the checks of B§2–B§7 and in the order B§7.1 gives: what the member is,
+ * then whether its `transports` arrived sealed (Core §10.4), then, on an answer, whether the offer
+ * carried one. A `pq` member that is present is checked whatever it holds, `null` included; only a
+ * descriptor without the member has none. An offer whose own `pq` is not valid has none for the
+ * last rule, and whether the offer was sealed is not looked at again.
+ *
+ * Spec: B§7.1
+ */
+function checkPq(transport: JsonObject, sealed: readonly string[], offer?: JsonObject): string | null {
+  if (!("pq" in transport)) return null;
+  if (pqOctets(transport["pq"]) === null) return "binding-pq-invalid";
+  // B§7.1: the secret of a `pq` that travelled in clear is known to whoever carried it
+  if (!sealed.includes("transports")) return "binding-pq-in-clear";
+  // B§7.1: an answer MAY carry `pq` only when the offer it answers carried one
+  if (offer !== undefined && pqOctets(webrtcTransport(offer)?.["pq"]) === null) return "binding-pq-unsolicited";
+  return null;
+}
+
+/**
+ * The keying material SRTP uses on a DTLS association: RFC 5764's export `ekm` unless the offer and
+ * the answer it was established under both carried `pq`, and then
+ * `HKDF-Expand(HKDF-Extract(pq_offer ‖ pq_answer, EKM), "dsip pq-media v1" ‖ 0x00 ‖ offer_id ‖ 0x00 ‖ answer_id, len(EKM))`
+ * over SHA-256 (RFC 5869), used exactly as RFC 5764 uses `EKM`.
+ *
+ * Spec: B§7.1
+ * Impl: a `pq` given here that is not the encoding of 32 octets throws. The inputs are the `pq` of
+ * descriptors that passed their check, so each is valid or absent, and the vectors README leaves
+ * what an invalid one gives outside the `pq-keys` check; B§7.1 refuses such an offer or answer
+ * before any association exists, so there are no keys to name.
+ */
+export function pqMediaKeys(ekm: Buffer, offerId: string, answerId: string, pqOffer?: Json, pqAnswer?: Json): Buffer {
+  // B§7.1: when either lacks `pq`, the keys are RFC 5764's
+  if (pqOffer === undefined || pqAnswer === undefined) return ekm;
+  const offer = pqOctets(pqOffer);
+  const answer = pqOctets(pqAnswer);
+  if (offer === null || answer === null) throw new Error("pq is not the base64url of 32 octets");
+  const info = Buffer.concat([Buffer.from("dsip pq-media v1"), Buffer.of(0), Buffer.from(offerId, "ascii"), Buffer.of(0), Buffer.from(answerId, "ascii")]);
+  return Buffer.from(hkdfSync("sha256", ekm, Buffer.concat([offer, answer]), info, ekm.length));
+}
+
+/**
  * Check a descriptor set against its SDP. `as` decides the failure token (B§8): an inconsistent
  * offer is rejected `media.unsupported`; an inconsistent answer fails the accepted leg, `media.failed`.
  */
-function checkDescription(payload: JsonObject, as: "offer" | "answer", offered?: Sdp): Reject | Sdp {
+function checkDescription(payload: JsonObject, as: "offer" | "answer", sealed: readonly string[], offer?: JsonObject): Reject | Sdp {
+  const offered = offer === undefined ? undefined : (parseSdp((webrtcTransport(offer)?.["sdp"] as string | undefined) ?? "") ?? undefined);
   const fail = (code: string, offerReason = "media.unsupported"): Reject => reject(code, as === "offer" ? offerReason : "media.failed");
   const transport = webrtcTransport(payload)!;
   // B§2: `ice` is required on offers; when present it MUST be `trickle`
@@ -112,6 +170,9 @@ function checkDescription(payload: JsonObject, as: "offer" | "answer", offered?:
     const setup = attribute(sdp, section, "setup")?.slice("setup:".length);
     if (as === "offer" ? setup !== "actpass" : setup !== "active" && setup !== "passive") return fail("binding-setup-invalid");
   }
+  // B§7.1: the `pq` rules come after the checks of B§2–B§7
+  const pq = checkPq(transport, sealed, offer);
+  if (pq !== null) return fail(pq);
   return sdp;
 }
 
@@ -119,18 +180,27 @@ function isReject(v: Reject | Sdp): v is Reject {
   return "verdict" in v;
 }
 
-/** Check an `invite`/`update` body. A payload that does not select `transport:webrtc` is outside this binding. */
-export function checkOffer(payload: JsonObject): Verdict {
+/**
+ * Check an `invite`/`update` body. A payload that does not select `transport:webrtc` is outside this binding.
+ * `sealed` names the fields of `payload` that arrived sealed (Core §10.4).
+ *
+ * Spec: B§2, B§2.1, B§2.2, B§7.1
+ */
+export function checkOffer(payload: JsonObject, sealed: readonly string[] = []): Verdict {
   if (!webrtcTransport(payload)) return { verdict: "accept", binding: "not-webrtc" };
-  const result = checkDescription(payload, "offer");
+  const result = checkDescription(payload, "offer", sealed);
   return isReject(result) ? result : { verdict: "accept" };
 }
 
-/** Check an `answer` body against the offer it answers. Spec: B§3.1 — an answer is an SDP answer, never a counter-offer. */
-export function checkAnswer(offer: JsonObject, payload: JsonObject): Verdict {
+/**
+ * Check an `answer` body against the offer it answers. `sealed` names the fields of `payload` that
+ * arrived sealed (Core §10.4).
+ *
+ * Spec: B§3.1 — an answer is an SDP answer, never a counter-offer; B§7.1 — its `pq` only to an offer's.
+ */
+export function checkAnswer(offer: JsonObject, payload: JsonObject, sealed: readonly string[] = []): Verdict {
   if (!webrtcTransport(payload)) return { verdict: "accept", binding: "not-webrtc" };
-  const offerSdp = parseSdp((webrtcTransport(offer)?.["sdp"] as string | undefined) ?? "");
-  const result = checkDescription(payload, "answer", offerSdp ?? undefined);
+  const result = checkDescription(payload, "answer", sealed, offer);
   return isReject(result) ? result : { verdict: "accept" };
 }
 
@@ -142,13 +212,18 @@ export function dtlsRoles(offerSetup: string, answerSetup: string): Verdict {
   return reject("binding-setup-invalid", "media.failed");
 }
 
-/** Spec: B§6.1 — apply exactly one answer, the first valid one; release every other leg. */
-export function oneAnswer(offer: JsonObject, answers: JsonObject[]): JsonObject {
+/**
+ * Apply exactly one answer, the first valid one; release every other leg. `sealed[i]` names the
+ * fields of `answers[i]` that arrived sealed (Core §10.4), none when absent: each leg has its own seal.
+ *
+ * Spec: B§6.1, B§7.1
+ */
+export function oneAnswer(offer: JsonObject, answers: JsonObject[], sealed: readonly (readonly string[])[] = []): JsonObject {
   let applied: string | null = null;
-  const legs = answers.map((answer): Json => {
+  const legs = answers.map((answer, i): Json => {
     const from = answer["from"] as string;
     if (applied !== null) return { from, bye: "session.already-answered" };
-    const v = checkAnswer(offer, answer);
+    const v = checkAnswer(offer, answer, sealed[i] ?? []);
     if (v.verdict === "reject") return { from, bye: "media.failed", code: v.code };
     applied = from;
     return { from, applied: true };
