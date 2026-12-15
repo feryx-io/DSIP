@@ -6543,3 +6543,50 @@ derivation with its worked example, three refusals (`binding-pq-invalid`, `bindi
 ignored, and the answer's own `pq` is the signed statement that the answerer applies it. Left open: (c), for
 browsers and groups; a way for an endpoint to show its user that a call's keys are post-quantum when the peer is
 a browser (it is the absence of `pq` in the signed answer).
+
+## 215. P§12.1, P§12.3, P§12.5 — a new key agreement key "is a rotation", and nothing says how
+
+**Found** 2026-12-14, on devices: one install showed a contact as "1 device sealed to others" in every state. The
+contact's identity had no delegated key agreement key when it issued the grant (its `s` was its key record's `#ka`,
+P§12.1's third case); a later app gave it one (§7.3, spec-gap 179), so `s` became that key's (the second case).
+P§12.1 says what follows: "A new key agreement key changes `s`, and so every key below: it is a rotation (P§12.5)."
+P§12.5 does not take it up. Its rotation is what a grant's end causes, and its re-granting what a risen epoch
+causes; neither happens when `s` changes, so dsip-rs went on sealing at the same epochs with other keys under the
+same `kid`, and the grantee, holding `main.0` of the old `s`, opened nothing until its grant was next renewed
+(spec-gap 213: up to 20 days). **Not decided: (a) implemented in dsip-rs v2026.12.14, for the user to confirm.**
+
+Three things are open:
+
+1. **What the rotation is.** Choices:
+   - **(a) Every scope's epoch rises by one, as soon as the device sees its `s` is another, and each live grant
+     that carried keys is followed by one with the keys in use** (P§12.5's re-granting, unchanged). A `kid` then
+     never names two keys, a sibling adopts the epoch from the record as for any rotation, and a watcher that sees
+     a `kid` it has no key for is in the state P§12.4 already describes. T-Presence-Rotate does not delay it: until
+     it happens no grantee reads anything.
+   - **(b) The epochs stay; the grants are followed with the new keys under the same `kid`.** No epoch is spent,
+     but a grantee holds two keys for one `kid` for a while and must try both, and a sibling cannot tell from a
+     record which `s` sealed it.
+   - **(c) Nothing: the next renewal carries the new keys.** What happened; the share is dark until then.
+2. **How a device knows `s` changed.** It holds no earlier `s` to compare. dsip-rs keeps, with the epochs, a mark
+   of the secret they were reached with (`HKDF(s, "dsip presence key v1" ‖ 0x00 ‖ subject ‖ 0x00 ‖ "secret-mark")`,
+   a `kid` no key has), and rotates when the mark of the `s` it holds is another, or when a state with live keyed
+   grants has no mark (one saved before the mark was kept: it rotates once). Local state, so perhaps not the
+   profile's to say; but a second device of the identity that is given the new key later sees the epoch already
+   risen in its own identity's records, and whether it then rotates again is the profile's. dsip-rs: it does, once
+   per device (its mark differs); harmless, and avoidable only by saying which `s` an epoch belongs to.
+3. **Which key the grantee opens `presence_keys` with** (P§12.3: "to the key agreement key of the grant's `to`").
+   A grantor that holds no key agreement delegation of the grantee seals to its key record's `#ka`; a grantee that
+   has a delegated key and tries only that one cannot open it, and P§12.3 has it hold the grant "as if it carried
+   none". dsip-rs now tries each key agreement secret the identity has (the delegated key's, then `#ka`), and keeps
+   the delegations it has seen with its contacts, so a re-grant after a restart is sealed to the delegated key.
+   Choices: say the grantee tries every key agreement key it holds for the identity (as dsip-rs), or name the key
+   in `presence_keys` (a key id beside `alg`), which also serves §19.4's sealed purpose.
+
+**Chosen (implementation, to confirm): 1(a), 2 as described, 3 "tries every key".** dsip-rs#115, with an `Impl:`
+note at the mark. Not vectored: the trigger is the difference between a saved state and the keys a device starts
+with, which no trace expresses (a trace starts from one set of keys); `dsip-endpoint`'s
+`another_identity_secret_rotates_and_re_grants` and
+`keys_sealed_to_the_key_record_s_own_key_open_for_an_identity_with_a_delegated_one` hold the behaviour, and
+dsip-app's `a_contact_still_reads_presence_once_the_identity_has_a_key_agreement_key` the case found. If 1(a) is
+confirmed, P§12.5's rotation list gains "the device's `s` is no longer the one its epochs were reached with", and a
+trace format that can start from saved state would let it be vectored.
