@@ -980,6 +980,70 @@ def vectors() -> list[dict]:
         fcstep({"local": "regrant", "grant": G2, "id": G3, "scope": ["dsip.invite"], "valid_until": NOW + 300},
                [{"refused": "unknown-grant"}]),
     ]))
+    A1, A2, A3 = uid("again-1", NOW + 41), uid("again-2", NOW + 42), uid("again-3", NOW + 43)
+    out.append(fctrace("first-contact-grant-again",
+                       "A grant may follow a grant this device revoked, until the revoked grant's valid_until (§19.4, "
+                       "spec-gap 216): its session names the revoked grant, which the grantee still holds, and nothing is "
+                       "revoked for it. The revoked grant admits nothing meanwhile and the new one admits at once. An audience "
+                       "that is not a token is refused invalid-audience and the revoked grant can still be followed; it is "
+                       "followed once, then refused unknown-grant. The new grant, revoked in its turn, can be followed too.",
+                       BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite", "dsip.subscribe"], "valid_until": year},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite", "dsip.subscribe"], valid_until=year)],
+               {}, contacts(grants_issued=[G1])),
+        fcstep({"local": "revoke", "grant": G1}, [{"revoke": [G1]}], {}, contacts()),
+        fcstep({"recv": msg("invite", "inv-b", CAR, None, NOW + 10, to=BOB, expires_at=NOW + 40)},
+               [S(type="reject", to=CAR, session=uid("inv-b", NOW + 10), reason="policy.first-contact-required")],
+               {uid("inv-b", NOW + 10): sess("responder", "ENDED")}),
+        fcstep({"local": "regrant", "grant": G9, "id": A1, "scope": ["dsip.invite"], "valid_until": NOW + 3600},
+               [{"refused": "unknown-grant"}], {}, contacts()),
+        fcstep({"local": "regrant", "grant": G1, "id": A1, "scope": ["dsip.subscribe"], "valid_until": year, "presence_audience": "Family"},
+               [{"refused": "invalid-audience"}], {}, contacts()),
+        fcstep({"local": "regrant", "grant": G1, "id": A1, "scope": ["dsip.invite"], "valid_until": NOW + 3600},
+               [S(type="grant", to=CAROL, session=G1, id=A1, scope=["dsip.invite"], valid_until=NOW + 3600)], {},
+               contacts(grants_issued=[A1])),
+        fcstep({"recv": msg("invite", "inv-c", CAR, None, NOW + 11, to=BOB, expires_at=NOW + 41)},
+               [UI("offered")], {uid("inv-c", NOW + 11): sess("responder", "OFFERED")}),
+        fcstep({"local": "regrant", "grant": G1, "id": A2, "scope": ["dsip.invite"], "valid_until": NOW + 3600},
+               [{"refused": "unknown-grant"}], {}, contacts(grants_issued=[A1])),
+        fcstep({"local": "revoke", "grant": A1}, [{"revoke": [A1]}], {}, contacts()),
+        fcstep({"local": "regrant", "grant": A1, "id": A2, "scope": ["dsip.invite", "dsip.subscribe"], "valid_until": year,
+                "presence_audience": "family"},
+               [S(type="grant", to=CAROL, session=A1, id=A2, scope=["dsip.invite", "dsip.subscribe"], valid_until=year,
+                  presence_audience="family")], {}, contacts(grants_issued=[A2])),
+    ]))
+    out.append(fctrace("first-contact-grant-again-only-what-was-revoked",
+                       "Granting again follows the grant the revocation named and nothing else (§19.4, spec-gap 216). A grant "
+                       "withdrawn because another followed it was not revoked by the user and its grantee no longer holds it: "
+                       "a regrant of it is refused unknown-grant, before and after its follower is revoked, as is one of a "
+                       "grant that heads a revoked renewal's chain. A revoked grant whose valid_until has passed is not "
+                       "followed either: that contact introduces itself again. regrant_card and renew_grant follow only a "
+                       "live grant.", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})]),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite"], "valid_until": NOW + 100},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite"], valid_until=NOW + 100)], {},
+               contacts(grants_issued=[G1])),
+        fcstep({"local": "renew_grant", "grant": G1, "id": N1, "valid_until": NOW + 200},
+               [S(type="grant", to=CAROL, session=G1, id=N1, scope=["dsip.invite"], valid_until=NOW + 200)], {},
+               contacts(grants_issued=[N1])),
+        fcstep({"local": "regrant", "grant": G1, "id": A1, "scope": ["dsip.invite"], "valid_until": NOW + 200},
+               [{"refused": "unknown-grant"}], {}, contacts(grants_issued=[N1])),
+        fcstep({"local": "revoke", "grant": N1}, [{"revoke": [N1, G1]}], {}, contacts()),
+        fcstep({"local": "regrant", "grant": G1, "id": A1, "scope": ["dsip.invite"], "valid_until": NOW + 200},
+               [{"refused": "unknown-grant"}], {}, contacts()),
+        fcstep({"local": "regrant_card", "grant": N1, "id": A1}, [{"refused": "unknown-grant"}], {}, contacts()),
+        fcstep({"local": "renew_grant", "grant": N1, "id": A1, "valid_until": NOW + 300}, [{"refused": "unknown-grant"}], {},
+               contacts()),
+        fcstep({"advance": 199}, []),
+        fcstep({"local": "regrant", "grant": N1, "id": A1, "scope": ["dsip.invite"], "valid_until": NOW + 250},
+               [S(type="grant", to=CAROL, session=N1, id=A1, scope=["dsip.invite"], valid_until=NOW + 250)], {},
+               contacts(grants_issued=[A1])),
+        fcstep({"local": "revoke", "grant": A1}, [{"revoke": [A1]}], {}, contacts()),
+        fcstep({"advance": 51}, []),
+        fcstep({"local": "regrant", "grant": A1, "id": A2, "scope": ["dsip.invite"], "valid_until": NOW + 900},
+               [{"refused": "unknown-grant"}], {}, contacts()),
+    ]))
     out.append(fctrace("first-contact-grant-reference-is-a-hint",
                        "An invite is admitted when its identity is the grantee of a live dsip.invite grant; the invite's grant "
                        "field never admits and never refuses (spec-gap 151). Carol's invites naming the grant her live one "

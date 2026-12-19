@@ -222,6 +222,38 @@ def vectors() -> list[dict]:
         st({"advance": 1}, [rotated("main", 2), rotated(FAMILY, 1)], keys({"main": 2, FAMILY: 1}, chains={R1: [W1, G1]}), [R1]),
     ], {"sealed": ["main", FAMILY], "grant_ids": [R1]}))
 
+    # ---------------------------------------------------------------- spec-gap 216: granting again after a revocation
+    X1, X2 = uid("pk-x1", NOW + 20), uid("pk-x2", NOW + 71)
+    out.append(ktrace("presence-keys-grant-again",
+                      "§19.4 (spec-gap 216): a grant that follows a revoked grant carries the keys of its own scopes at "
+                      "their current epochs, which the revocation rotated; it revokes nothing, ends nothing and makes nothing "
+                      "due, and its chain is empty. A rotation that the revocation left waiting for T-Presence-Rotate still "
+                      "happens, and then follows the new grant like any live one. Revoked again, the new grant alone is "
+                      "revoked.", [
+        *granting("pk-i1", CAR, CAROL, G1, SUB, kids=["main.0"]),
+        *granting("pk-i2", APH, ALICE, G2, SUB, audience=FAMILY, kids=["main.0", F0]),
+        st({"local": "revoke", "grant": G1},
+           [{"revoke": [G1]}, rotated("main", 1), grant_sent(ALICE, G2, R1, SUB, audience=FAMILY, kids=["main.1", F0])],
+           keys({"main": 1, FAMILY: 0}, chains={R1: [G2]}), [R1]),
+        st({"advance": 10}, []),
+        # Alice's share ends: family never rotated and rotates at once, main waits until NOW + 60
+        st({"local": "revoke", "grant": R1}, [{"revoke": [R1, G2]}, rotated(FAMILY, 1)],
+           keys({"main": 1, FAMILY: 1}, {"main": NOW + 60}), []),
+        st({"advance": 10}, []),
+        st({"local": "regrant", "grant": G1, "id": X1, "scope": SUB, "valid_until": YEAR, "presence_audience": FAMILY},
+           [grant_sent(CAROL, G1, X1, SUB, audience=FAMILY, kids=["main.1", f"{FAMILY}.1"])],
+           keys({"main": 1, FAMILY: 1}, {"main": NOW + 60}), [X1]),
+        st({"advance": 40}, [rotated("main", 2), grant_sent(CAROL, X1, R2, SUB, audience=FAMILY, kids=["main.2", f"{FAMILY}.1"])],
+           keys({"main": 2, FAMILY: 1}, chains={R2: [X1]}), [R2]),
+        st({"advance": 11}, []),
+        # Alice's too, at this moment's epochs: main last rotated at NOW + 60, so Carol's end below makes it wait
+        st({"local": "regrant", "grant": R1, "id": X2, "scope": SUB, "valid_until": YEAR},
+           [grant_sent(ALICE, R1, X2, SUB, kids=["main.2"])],
+           keys({"main": 2, FAMILY: 1}, chains={R2: [X1]}), [R2, X2]),
+        st({"local": "revoke", "grant": R2}, [{"revoke": [R2, X1]}, rotated(FAMILY, 2)],
+           keys({"main": 2, FAMILY: 2}, {"main": NOW + 120}, {}), [X2]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2]}))
+
     # ---------------------------------------------------------------- P§12.5: a sibling's epoch
     OTHER = tag(did_key_secret("bob"), BOB, "work")
     out.append(ktrace("presence-keys-sibling-epoch",

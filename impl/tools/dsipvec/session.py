@@ -86,6 +86,7 @@ class Endpoint:
         self.allow: set[str] = set(pol.get("allow", []))
         self.grants_issued: dict[str, dict] = {}   # grant id → {"grantee", "scope", "valid_until"}
         self.grants_held: dict[str, dict] = {}     # grant id → {"by", "scope", "valid_until"}
+        self.grants_revoked: dict[str, dict] = {}  # grant id → {"grantee", "valid_until"} (§19.4, spec-gap 216)
         self.requests: dict[str, dict] = {}        # introduction id → {"from": identity, "token": …}
         self.pending_sent: dict[str, str] = {}     # introduction id → to identity
         self.tokens: dict[str, str] = {}           # contact token → grant id to issue on match
@@ -330,12 +331,23 @@ class Endpoint:
         if kind == "regrant":
             # §19.4 (spec-gap 150): a grant may follow a live grant we issued, without an introduction
             old = self.grants_issued.get(ev["grant"])
+            # §19.4 "Granting again after a revocation" (spec-gap 216): or a grant we revoked, until its valid_until
+            again = old is None and ev["grant"] in self.grants_revoked
+            if again:
+                old = self.grants_revoked[ev["grant"]]
             if old is None or old["valid_until"] <= self.now:
                 self.emit({"refused": "unknown-grant"})
                 return
             audience = ev.get("presence_audience")
             if audience is not None and not re.fullmatch(r"[a-z][a-z0-9-]{0,63}", audience):
                 self.emit({"refused": "invalid-audience"})  # P§6, as for a grant; the old grant is kept
+                return
+            if again:
+                # the revocation stands and nothing more is revoked; the revoked grant ended then, so nothing is due,
+                # and it is followed once
+                del self.grants_revoked[ev["grant"]]
+                self.issue_grant(ev["id"], old["grantee"], ev.get("scope", ["dsip.invite"]), ev["valid_until"],
+                                 ev["grant"], audience)
                 return
             # P§7 (spec-gap 159): the followed grant and its rotation chain are revoked at the authority
             self.emit({"revoke": [ev["grant"]] + old["chain"]})
@@ -388,6 +400,8 @@ class Endpoint:
                 self.emit({"refused": "unknown-grant"})
                 return
             self.emit({"revoke": [ev["grant"]] + g["chain"]})  # P§7 (spec-gap 159): with its rotation chain
+            # spec-gap 216: the grant named (not its chain) can be followed again until its valid_until
+            self.grants_revoked[ev["grant"]] = {"grantee": g["grantee"], "valid_until": g["valid_until"]}
             self.end_grant(g)
             self.rotate_due()
             return
