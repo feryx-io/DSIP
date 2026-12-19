@@ -536,14 +536,15 @@ def gen_endpoint(r: random.Random):
                                     # spec-gap 151: an invite names only a live dsip.invite grant held from the callee
                                     "scope": r.choice([["dsip.invite"], ["dsip.invite"], ["dsip.subscribe"]]),
                                     "valid_until": NOW + r.choice([60, 100000])}})
-            elif y < 0.94:
+            elif y < 0.93:
                 # spec-gap 192: a grant that follows a grant for a changed card revokes nothing
                 ev.append({"local": "regrant_card", "grant": r.choice(grant_ids), "id": r.choice(grant_ids)})
-            elif y < 0.97:
+            elif y < 0.95:
                 # spec-gap 213: nor does one that only lasts longer; a valid_until that is not later is refused
                 ev.append({"local": "renew_grant", "grant": r.choice(grant_ids), "id": r.choice(grant_ids),
                            "valid_until": NOW + r.choice([10, 60, 100, 100000, 200000])})
             else:
+                # spec-gap 216: the grant followed may be one a revoke named before, which revokes nothing more
                 ev.append({"local": "regrant", "grant": r.choice(grant_ids), "id": r.choice(grant_ids),
                            "scope": r.choice([["dsip.invite"], ["dsip.invite", "dsip.subscribe"]]),
                            "valid_until": NOW + r.choice([-10, 100000]),

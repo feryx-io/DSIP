@@ -98,6 +98,13 @@ export class Endpoint {
   private readonly requests = new Map<string, { device: string; identity: string }>(); // by introduction id
   private readonly pendingSent = new Set<string>();
   private readonly grantsIssued = new Map<string, Grant>();
+  /**
+   * Grants a `revoke` named (the grant named, not its chain), by id, with the grantee and `valid_until`: a `regrant`
+   * may follow one, once, until its `valid_until`. In no snapshot.
+   *
+   * Spec: §19.4 "Granting again after a revocation" (spec-gap 216)
+   */
+  private readonly grantsRevoked = new Map<string, { grantee: string; valid_until: number }>();
   private readonly grantsHeld = new Map<string, { by: string; valid_until: number; scope: string[] }>(); // grant id → granting identity, life, scope
   private readonly tokens = new Map<string, string>(); // contact token → grant id to issue
   // P§12.4, P§12.5: presence keys
@@ -383,10 +390,24 @@ export class Endpoint {
         // §19.4 (spec-gap 150): a grant may follow a live grant we issued, without an introduction
         const followed = e["grant"] as string;
         const old = this.grantsIssued.get(followed);
-        if (old === undefined || old.valid_until <= this.now) return void this.emit.push({ refused: "unknown-grant" });
+        // §19.4 "Granting again after a revocation" (spec-gap 216): a grant we revoked may be followed until its
+        // valid_until; a grant in grants_issued takes precedence over a revoked grant of the same id
+        const revoked = old === undefined ? this.grantsRevoked.get(followed) : undefined;
+        if ((old ?? revoked) === undefined || (old ?? revoked)!.valid_until <= this.now) {
+          return void this.emit.push({ refused: "unknown-grant" });
+        }
         const audience = e["presence_audience"];
         if (audience !== undefined && !(typeof audience === "string" && /^[a-z][a-z0-9-]{0,63}$/.test(audience))) {
-          return void this.emit.push({ refused: "invalid-audience" }); // P§6; nothing sent, the followed grant kept
+          // P§6; nothing sent, the followed grant kept (a revoked grant stays remembered, spec-gap 216)
+          return void this.emit.push({ refused: "invalid-audience" });
+        }
+        if (old === undefined) {
+          // §19.4 "Granting again after a revocation" (spec-gap 216): the revocation stands and there is nothing more
+          // to revoke (no `revoke`); that grant ended when it was revoked, so nothing is due and nothing rotates; the
+          // new grant goes to the same grantee, its session the revoked grant, with an empty chain
+          this.grantsRevoked.delete(followed); // a revoked grant is followed once
+          return this.issueGrant(followed, revoked!.grantee, e["id"] as string, e["scope"] as string[],
+            e["valid_until"] as number, audience as string | undefined);
         }
         // P§7 (spec-gap 159): the followed grant and its rotation chain are revoked at the authority
         this.emit.push({ revoke: [followed, ...old.chain] });
@@ -445,6 +466,9 @@ export class Endpoint {
         if (g === undefined) return void this.emit.push({ refused: "unknown-grant" });
         this.grantsIssued.delete(id);
         this.emit.push({ revoke: [id, ...g.chain] }); // P§7 (spec-gap 159): the grant and its rotation chain
+        // §19.4 "Granting again after a revocation" (spec-gap 216): keep the id, the grantee and the valid_until of
+        // the grant revoked (not of its chain), which a `regrant` may follow until that valid_until
+        this.grantsRevoked.set(id, { grantee: g.grantee, valid_until: g.valid_until });
         this.endGrant(g, []);
         return this.rotateDue();
       }

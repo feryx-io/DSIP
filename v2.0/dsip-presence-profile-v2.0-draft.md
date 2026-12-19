@@ -204,6 +204,10 @@ records (P§12): the authority then routes by an opaque tag and never sees a sta
   followed grant for it. The followed grant admits at the authority until its own `valid_until`, when the
   subscriptions it admitted end as any expiry does (above); a grantee that holds the renewal subscribes again
   presenting it, when it takes it or at the latest then.
+- **Sharing again** (spec-gap 216). A grantor that ended a share by revoking its grant may begin it again, until that
+  grant's `valid_until`, by a grant that follows the revoked one (core §19.4 "Granting again after a revocation").
+  The authority keeps the revocation, and the revoked grant admits nothing; the grantee subscribes again presenting
+  the new grant, which carries the keys in use now (P§12.3).
 
 ## P§8 Timers
 

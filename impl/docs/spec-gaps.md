@@ -6590,3 +6590,55 @@ with, which no trace expresses (a trace starts from one set of keys); `dsip-endp
 dsip-app's `a_contact_still_reads_presence_once_the_identity_has_a_key_agreement_key` the case found. If 1(a) is
 confirmed, P§12.5's rotation list gains "the device's `s` is no longer the one its epochs were reached with", and a
 trace format that can start from saved state would let it be vectored.
+
+## 216. §19.4, P§7 — a grantor that revoked a grant cannot give it back
+
+**Found** 2026-12-15, in the app: "Stop sharing with them" had no opposite. A user who stopped sharing with a
+contact, or whose grant to it was lost another way, could let the contact back in only by having the contact
+introduce itself again, which nothing tells the contact to do; on devices the way out was for both sides to
+introduce themselves anew. **Decided (2026-12-19, user): (a), a grant may follow a grant its grantor revoked.**
+
+§19.4 lets a grantor issue a grant without an introduction only as one that follows a *live* grant it issued
+(spec-gap 150), and a revoked grant is not live at the granting side. The grantee, though, was sent no revocation
+(a `grant-revocation` goes to the grantor's authority, spec-gap 147) and holds the revoked grant until its
+`valid_until`: what it infers from a subscription that ended decides only whether it shows the card (spec-gap 190).
+So the grantee would take a grant whose `session` names the revoked grant, and the text only forbids the grantor to
+send one.
+
+Choices:
+
+- **(a) A grant may follow a grant its grantor revoked, until the revoked grant's `valid_until`.** `session` names
+  the revoked grant; `scope`, `valid_until` and `presence_audience` are the new grant's own. Nothing on the wire and
+  nothing at the grantee or the authority is new: the revocation stands there, and the new grant, another `id`,
+  admits. The grantor keeps the `id`, grantee and `valid_until` of what it revokes until that `valid_until`. It
+  reaches nobody a grant following the live grant could not have reached the moment before the revocation.
+- **(b) An unsolicited grant to anyone who once held one.** Needs the grantee to accept a grant whose `session`
+  names nothing it holds, which is the rule that keeps a grant from being a way to reach strangers.
+- **(c) Nothing: the grantor introduces itself to the grantee, whose client answers by introducing itself back.**
+  No spec change, but two first-contact deposits under the rate limits (spec-gap 193's finding), a second user's
+  attention, and a client behaviour the spec does not ask for.
+
+**Chosen: (a).** §19.4 "Granting again after a revocation"; P§7 "Sharing again". Decided with it:
+
+- A revoked grant is followed once, and only the grant the revocation named: the grants of its chain (spec-gap 159)
+  were replaced at the grantee as their followers arrived. A grant withdrawn because another followed it
+  (spec-gap 150) is not a revoked grant in this sense.
+- Only until the revoked grant's `valid_until`: after it the grantee holds nothing to follow, and the contact
+  introduces itself again, as after any grant's end (spec-gap 213).
+- The new grant carries the keys its scopes have now (P§12.3). The revocation rotated them (P§12.5), or left the
+  rotation waiting for T-Presence-Rotate, in which case it still happens and re-grants the new grant like any live
+  one. Following a revoked grant ends nothing and makes nothing due.
+- The device that revoked is the one that grants again: the record is its own. A sibling device of the grantor
+  does not learn of it (nothing tells siblings of grants at all).
+- A grantee that no longer holds the revoked grant (a reinstalled client) drops the new grant, and the grantor is
+  not told. An acknowledged grant would be a new message; not proposed.
+
+Vectors (hand-authored): `state/first-contact-grant-again`, `state/first-contact-grant-again-only-what-was-revoked`,
+`state/presence-keys-grant-again`. The trace format gains no event: `regrant` now also follows a grant a `revoke`
+named (vectors README), without emitting `{"revoke": …}`. The grantee's side needs none: to it this is a grant that
+follows a grant it holds (`state/first-contact-initiator-regranted`). `fuzz.py`'s endpoint traces already mix
+`revoke` and `regrant` over a small set of ids; the share of `regrant` rises from 3% to 5% of first-contact events.
+
+Not vectored: that the grantee still holds a grant after a subscription presenting it ended `policy.terminated`
+(the endpoint trace has no subscription of its own; `state/first-contact-initiator-regranted` holds the grant
+throughout), and the record's survival of a restart (a trace starts from nothing).
