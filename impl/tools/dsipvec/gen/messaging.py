@@ -106,6 +106,7 @@ def vectors() -> list[dict]:
     out += item_form_vectors()
     out += personal_group_vectors()
     out += standalone_proposal_vectors()
+    out += deposit_budget_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -4182,6 +4183,65 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def deposit_budget_vectors():
+    """M§5.1, M§6.5 rule 5 (spec-gap 227): expectations authored from the rule's text and its arithmetic."""
+    out = []
+    big = reject("deposit-too-large", "mailbox.object-too-large")
+
+    def b(n):
+        """A base64url value of exactly n characters (n a multiple of 4: 3n/4 bytes)."""
+        v = b64url_encode(b"\x00" * (n * 3 // 4))
+        assert len(v) == n
+        return v
+
+    def m(vid, desc, payload, expect):
+        out.append(mv(vid, desc, ["M§5.1"], {"check": "message", "payload": payload}, expect))
+    hs_dep = lambda **kw: deposit(**{"class": "handshake", **kw})
+    # 174,760 characters are 131,070 bytes: under MAX_MLS_BYTES, so only the budget speaks
+    m("deposit-budget-one-value-at-cap", "One value at MAX_MLS_BYTES is far inside the budget.",
+      hs_dep(mls=b(174760)), accept())
+    m("deposit-budget-at-limit-accepted", "A commit and its Welcome whose text totals exactly 294,912 characters.",
+      hs_dep(mls=b(147456), welcome=b(147456)), accept())
+    m("deposit-budget-over-limit-refused", "Four characters more: each value is within MAX_MLS_BYTES, the deposit is not "
+      "within its budget. It would fit this hop's frame and not the next one's.", hs_dep(mls=b(147456), welcome=b(147460)), big)
+    m("deposit-budget-three-values-refused", "A commit, a Welcome and a GroupInfo, each under the per-value limit.",
+      hs_dep(mls=b(120000), welcome=b(120000), group_info=b(120000)), big)
+    m("deposit-budget-counts-origin", "`origin` counts: it is carried on at every hop.",
+      hs_dep(mls=b(147456), welcome=b(147452), origin="o" * 8), big)
+    m("deposit-budget-counts-grants", "So does each grant.",
+      hs_dep(mls=b(147456), welcome=b(147452), origin="o" * 2, grants=["g" * 2, "g" * 1]), big)
+    m("deposit-budget-grants-at-limit-accepted", "And to the character.",
+      hs_dep(mls=b(147456), welcome=b(147452), origin="o" * 2, grants=["g" * 1, "g" * 1]), accept())
+    m("deposit-budget-per-value-first", "Refusal order: a value over MAX_MLS_BYTES is reported as that.",
+      hs_dep(mls=b(174768), welcome=b(147456)), reject("object-too-large", "mailbox.object-too-large"))
+    blob = lambda i: {"uri": f"https://blobs.example/{i}", "sha256": "ab" * 32, "size": 1}
+    m("deposit-blobs-sixteen-accepted", "Sixteen blob references.", deposit(blobs=[blob(i) for i in range(16)]), accept())
+    m("deposit-blobs-seventeen-refused", "Seventeen is a schema failure.", deposit(blobs=[blob(i) for i in range(17)]),
+      reject("schema-invalid"))
+    m("deposit-grants-seventeen-refused", "So are seventeen grants.", hs_dep(welcome=b(8), origin="o", grants=["g"] * 17),
+      reject("schema-invalid"))
+
+    R = {ALICE: [ALA, APH], BOB: [BPH]}
+    out.append(trace("hub-fanout-refused-too-large-is-skipped",
+                     "A member's mailbox that refuses a fan-out as too large would refuse every retry of it. The hub drops "
+                     "that item for that member and goes on to the next; the member's devices see a gap (M§6.6). Any other "
+                     "refusal changes nothing: the item is retried. Other members are not affected.", ["M§6.5", "M§5.1"],
+                     "hub-trace", hub_ctx(), [
+                         (dep("m1", APH, ALICE, "application", 1), [acc(APH, "m1", 1), fan(ALICE, 1), fan(BOB, 1)],
+                          hs(1, 2, R, {ALICE: [1], BOB: [1]})),
+                         (dep("m2", APH, ALICE, "application", 1), [acc(APH, "m2", 2)], hs(1, 3, R, {ALICE: [1, 2], BOB: [1, 2]})),
+                         ({"refused": {"identity": BOB, "seq": 1, "reason": "mailbox.quota-exceeded"}}, [],
+                          hs(1, 3, R, {ALICE: [1, 2], BOB: [1, 2]})),
+                         ({"refused": {"identity": BOB, "seq": 2, "reason": "mailbox.object-too-large"}}, [],
+                          hs(1, 3, R, {ALICE: [1, 2], BOB: [1, 2]})),
+                         ({"refused": {"identity": BOB, "seq": 1, "reason": "mailbox.object-too-large"}},
+                          [{"skipped": {"identity": BOB, "seq": 1, "class": "application"}}, fan(BOB, 2)],
+                          hs(1, 3, R, {ALICE: [1, 2], BOB: [2]})),
+                         ({"ack": {"identity": BOB, "seq": 2}}, [], hs(1, 3, R, {ALICE: [1, 2]})),  # an emptied queue is not listed
+                     ]))
+    return out
+
 
 def standalone_proposal_vectors():
     """M§6.5, M§7.3 (spec-gap 224): expectations authored from the rule's text."""

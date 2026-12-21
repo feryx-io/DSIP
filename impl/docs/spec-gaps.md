@@ -7006,3 +7006,29 @@ Vectors (hand-authored): `messaging/standalone-proposal-*` (10), `messaging/hub-
 In the hub trace a `handshake` deposit with no `commit` and no `proposal` member remains a leave.
 
 Not vectored: reading a proposal's type and target from MLS bytes; held by the implementations' own tests.
+
+## 227. M§5.1, M§5.4, M§6.5 — a deposit that fits at one hop is not said to fit at the next
+
+**Found** 2026-12-20, reviewing M§5.1 with M§5.4 and M§6.5 rule 5. **Decided (2026-12-21, user): (a).**
+
+`MAX_MLS_BYTES` bounds each of `mls`, `welcome`, `group_info`, `sealed`, `archive`. A deposit may carry several
+of them, and `origin`, `grants` and `blobs` beside, bounded only by the frame (§13.2). A hub and a mailbox each wrap
+an item again with fields of their own, so "any single item fits" (M§5.4) did not follow, and rule 5 retries an
+unacknowledged deposit before later ones with no rule for one that can never be taken.
+
+Choices considered:
+
+- **(a)** a budget for the whole deposit, tested at the first hop, with counts on `blobs` and `grants`.
+- **(b)** no budget; each hop refuses what it could not forward — a refusal from a hop the sender does not talk to.
+
+**Chosen: (a)**, 393,216 characters of the carrying envelope, which is `MAX_DEPOSIT_BYTES` = 294,912 measured where
+every hop can measure it alike: the bulk values as text in the payload. 16 `blobs`, 16 `grants`.
+
+Decided with it: the item that still cannot be delivered (a hub or mailbox older than this rule) is dropped by the
+hub for that one member, and the member's devices recover by the gap rule they already have (M§6.6). A separate
+marker item was considered and not added: the gap is the marker.
+
+Vectors (hand-authored): `messaging/deposit-budget-*` (8), `messaging/deposit-blobs-*`, `deposit-grants-*` (3),
+`messaging/hub-fanout-refused-too-large-is-skipped` (hub-trace step `refused`).
+
+Not vectored: the envelope arithmetic itself (header and wrap sizes); held by the implementations' tests.
