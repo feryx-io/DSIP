@@ -1,0 +1,146 @@
+{
+  "vector": "state/sealed-body-refusal-ends-the-attempt",
+  "format": 1,
+  "kind": "state",
+  "description": "§10.4: a reject session.unsupported-critical-extension ends the attempt like any reject. Nothing is sent again in its place, and the next call is placed as any other.",
+  "spec_ref": [
+    "§10.4",
+    "§11.3",
+    "§12.4"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742SG00YYNVBMYAQK1CB31F",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00YYNVBMYAQK1CB31F"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "reject",
+            "id": "01K742SGZ8307KS4D4SW9H760B",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "reason": "session.unsupported-critical-extension"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "timer": "stop",
+              "name": "T-Establish"
+            },
+            {
+              "ui": "ended",
+              "reason": "session.unsupported-critical-extension"
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ENDED",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 20
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ENDED",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742T3H0DFSNF54WCAJNWWVT",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742T3H0DFSNF54WCAJNWWVT"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ENDED",
+              "renegotiating": false,
+              "outstanding_update": null
+            },
+            "01K742T3H0DFSNF54WCAJNWWVT": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

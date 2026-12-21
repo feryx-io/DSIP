@@ -875,6 +875,29 @@ def vectors() -> list[dict]:
         step({"recv": msg("error", "e5", RELAY, sid, NOW + 30, reason="transport.no-response")},
              [TP("T-Ring"), UI("ended", reason="transport.no-response")], **{sid: sess("initiator", "ENDED")}),
     ], relay=RELAY))
+    # ---------------------------------------------------------------- §10.4 a refused seal (spec-gap 218)
+    sid2 = uid("sess-2", NOW + 20)
+    UCE = "session.unsupported-critical-extension"
+    out.append(trace("sealed-body-refusal-ends-the-attempt",
+                     "§10.4: a reject session.unsupported-critical-extension ends the attempt like any reject. Nothing is sent "
+                     "again in its place, and the next call is placed as any other.", ["§10.4", "§11.3", "§12.4"], ALICE_SELF, [
+        initiator_to_active(sid)[0],
+        step({"recv": msg("reject", "r", BPH, sid, NOW + 1, reason=UCE)},
+             [TP("T-Establish"), UI("ended", reason=UCE)], **{sid: sess("initiator", "ENDED")}),
+        step({"advance": 20}, [], **{sid: sess("initiator", "ENDED")}),
+        step({"local": "place_call", "session": sid2, "to": BOB},
+             [S(type="invite", to=BOB, session=sid2), TS("T-Establish", 15)],
+             **{sid: sess("initiator", "ENDED"), sid2: sess("initiator", "INVITING")}),
+    ]))
+    out.append(trace("sealed-body-refusal-by-error-is-only-surfaced",
+                     "§10.4, §12.2: an error session.unsupported-critical-extension from the invited side is an error like any "
+                     "other: surfaced, the attempt goes on to its timer, and nothing is sent again in its place.",
+                     ["§10.4", "§12.2"], ALICE_SELF, [
+        initiator_to_active(sid)[0],
+        step({"recv": msg("error", "e", BPH, sid, NOW + 1, reason=UCE)}, [UI("error", reason=UCE)], **inviting),
+        step({"advance": 15}, [TF("T-Establish"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
+                               UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
+    ]))
     out.append(trace("party-relay-error-with-no-relay-named",
                      "§12.2: an endpoint whose invite went through no relay takes transport.no-response from nobody.",
                      ["§12.2", "§12.7"], ALICE_SELF, initiator_to_active(sid)[:3] + [
