@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/item-form-member-application-private-proposal-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nor a proposal.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "member",
+    "class": "application",
+    "wire": "private",
+    "content": "proposal"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-content"
+  }
+}

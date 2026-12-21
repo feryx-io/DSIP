@@ -6925,3 +6925,33 @@ Vectors (hand-authored): `messaging/commit-leaves-*` (40: each refusal at the hu
 where the two differ, the renewal) and `messaging/lapsed-leaf-*` (6).
 
 Not vectored: the hub trace's `commit.valid` still stands for the hub's whole validation, this rule included.
+
+## 223. M§6.4, M§6.5 — a class is not held to what it carries; the tree a previous-epoch sender is read in
+
+**Found** 2026-12-20, reviewing M§6.4 with M§6.5 rule 3. **Decided (2026-12-21, user): (a), with (b) where the
+tree of the epoch before is not held.**
+
+(1) M§6.4 says how proposals, commits and application messages MUST be sent, and not that a receiver refuses the
+other forms, nor that a deposit's class and its content agree. A hub cannot open a PrivateMessage, so only a member
+can tell what one holds. No real alternative: receivers hold an item to its class (`item-form`).
+
+(2) Rule 3 lets application messages of epoch *e − 1* through. Nothing said in which epoch's tree their sender is
+read, and a leaf index can name another device after a commit. Choices considered:
+
+- **(a)** the leaf at that index in the message's own epoch; a device keeps the *e − 1* leaves meanwhile; the hub
+  tests the depositor against that epoch too.
+- **(b)** drop a previous-epoch message whose index names another leaf now.
+- **(c)** no previous-epoch application messages at all: a retry on every commit.
+
+**Chosen: (a)**, and (b)'s substance in two places decided with it: a device that does not hold the *e − 1* leaves
+drops the message (`epoch-sender-tree-not-held`) instead of reading the current tree; and a message of *e − 1*
+from a device that no longer has a leaf is dropped (`epoch-sender-removed`) — at the hub such a device deposits
+nothing at all, in either epoch. So what a commit removes stops sending with that commit, and what is lost is the
+in-flight traffic of a device that was being removed.
+
+Vectors (hand-authored): `messaging/item-form-*` (15), `messaging/epoch-sender-*` (10),
+`messaging/hub-application-*` (3 traces). The hub trace keeps the roster a commit replaced
+(`context.previous_roster`); it is not in the snapshot.
+
+Not vectored: reading the wire format and content type from MLS bytes, and how long a device keeps the leaves of
+the epoch before; held by the implementations' own tests.

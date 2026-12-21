@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/item-form-hub-application-private",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The hub cannot open a PrivateMessage: it takes the form.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "hub",
+    "class": "application",
+    "wire": "private"
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

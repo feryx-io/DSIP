@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/item-form-hub-handshake-public-commit",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A commit is a PublicMessage under class handshake.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "hub",
+    "class": "handshake",
+    "wire": "public",
+    "content": "commit"
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

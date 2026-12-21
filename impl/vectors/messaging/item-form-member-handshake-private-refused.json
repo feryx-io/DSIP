@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/item-form-member-handshake-private-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A handshake item that is a PrivateMessage is one nobody but the members could check.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "member",
+    "class": "handshake",
+    "wire": "private",
+    "content": "commit"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-wire-form"
+  }
+}

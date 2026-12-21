@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/item-form-member-application-private-commit-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A commit sent as a PrivateMessage under class application went past the hub unseen: a member does not process it.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "member",
+    "class": "application",
+    "wire": "private",
+    "content": "commit"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-content"
+  }
+}

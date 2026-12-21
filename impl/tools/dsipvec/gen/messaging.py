@@ -103,6 +103,7 @@ def vectors() -> list[dict]:
     out += external_join_vectors()
     out += external_join_from_vectors()
     out += commit_leaves_vectors()
+    out += item_form_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -4169,6 +4170,97 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def item_form_vectors():
+    """M§6.4, M§6.5 rule 3 (spec-gap 223): expectations authored from the rules' text."""
+    out = []
+
+    def itf(vid, desc, cls, wire, content, expect, at="member"):
+        inp = {"check": "item-form", "at": at, "class": cls, "wire": wire}
+        if content is not None:
+            inp["content"] = content
+        out.append(mv(f"item-form-{vid}", desc, ["M§6.4"], inp, expect))
+    for at in ("member", "hub"):
+        itf(f"{at}-handshake-public-commit", "A commit is a PublicMessage under class handshake.", "handshake", "public", "commit", accept(), at)
+        itf(f"{at}-handshake-public-proposal", "So is a proposal.", "handshake", "public", "proposal", accept(), at)
+        itf(f"{at}-handshake-private-refused", "A handshake item that is a PrivateMessage is one nobody but the members could "
+            "check.", "handshake", "private", None if at == "hub" else "commit", reject("item-wire-form"), at)
+        itf(f"{at}-handshake-public-application-refused", "Application content is never public.", "handshake", "public", "application",
+            reject("item-content"), at)
+        itf(f"{at}-application-public-refused", "An application item is a PrivateMessage.", "application", "public", "application",
+            reject("item-wire-form"), at)
+    itf("hub-application-private", "The hub cannot open a PrivateMessage: it takes the form.", "application", "private", None, accept(), "hub")
+    itf("member-application-private", "A member can, and finds application content.", "application", "private", "application", accept())
+    itf("member-application-private-commit-refused", "A commit sent as a PrivateMessage under class application went past the "
+        "hub unseen: a member does not process it.", "application", "private", "commit", reject("item-content"))
+    itf("member-application-private-proposal-refused", "Nor a proposal.", "application", "private", "proposal", reject("item-content"))
+    itf("member-wire-before-content", "Refusal order: the wire form first.", "application", "public", "commit", reject("item-wire-form"))
+
+    def leaf(identity, device):
+        return {"identity": identity, "device": device}
+    now_ = [leaf(ALICE, APH), leaf(MALLORY, MPH), leaf(CAROL, CPH)]          # epoch 5: index 1 was given to a new member
+    before = [leaf(ALICE, APH), leaf(BOB, BPH), leaf(CAROL, CPH)]            # epoch 4
+
+    def es(vid, desc, expect, **inp):
+        out.append(mv(f"epoch-sender-{vid}", desc, ["M§6.5"], {"check": "epoch-sender", "epoch": 5, "leaves": now_, **inp}, expect))
+    es("current-epoch", "A message of the current epoch is from the leaf at its index now.", accept(identity=MALLORY, device=MPH),
+       message_epoch=5, sender_index=1, previous_leaves=before)
+    es("previous-epoch-same-leaf", "A message of the epoch before, from a leaf that is still there.",
+       accept(identity=CAROL, device=CPH), message_epoch=4, sender_index=2, previous_leaves=before)
+    es("previous-epoch-index-reassigned-refused", "The index names another device now. The message is from the leaf that held "
+       "it in its own epoch — never from the new one — and that device has no leaf any more: it is dropped.",
+       reject("epoch-sender-removed"), message_epoch=4, sender_index=1, previous_leaves=before)
+    es("previous-epoch-sender-moved-index", "The same device at another index is still a member: the message is its own.",
+       accept(identity=BOB, device=BPH), message_epoch=4, sender_index=1, previous_leaves=before,
+       leaves=[leaf(ALICE, APH), leaf(MALLORY, MPH), leaf(CAROL, CPH), leaf(BOB, BPH)])
+    es("previous-epoch-tree-not-held-refused", "A device that no longer holds the leaves of the epoch before cannot say whose "
+       "the message is, and does not guess from the tree it has.", reject("epoch-sender-tree-not-held"), message_epoch=4, sender_index=2)
+    es("previous-epoch-blank-index-refused", "No leaf at that index in that epoch.", reject("epoch-sender-no-leaf"),
+       message_epoch=4, sender_index=1, previous_leaves=[leaf(ALICE, APH), None, leaf(CAROL, CPH)])
+    es("index-out-of-range-refused", "Nor beyond the tree.", reject("epoch-sender-no-leaf"), message_epoch=5, sender_index=7,
+       previous_leaves=before)
+    es("current-epoch-blank-index-refused", "A blank leaf sends nothing.", reject("epoch-sender-no-leaf"), message_epoch=5,
+       sender_index=1, leaves=[leaf(ALICE, APH), None, leaf(CAROL, CPH)], previous_leaves=before)
+    es("older-epoch-refused", "Two epochs back is stale (rule 3).", reject("stale-epoch"), message_epoch=3, sender_index=0,
+       previous_leaves=before)
+    es("later-epoch-refused", "An epoch the device has not reached is not judged by this rule's trees either.",
+       reject("stale-epoch"), message_epoch=6, sender_index=0, previous_leaves=before)
+
+    # the hub: who may deposit an application message
+    RR = {ALICE: [ALA, APH], BOB: [BPH]}
+    swap = {"adds": [{"identity": BOB, "device": BTAB}], "removes": [{"identity": BOB, "device": BPH}]}
+    R3 = {ALICE: [ALA, APH], BOB: [BTAB]}
+    q = {ALICE: [1], BOB: [1]}
+    out.append(trace("hub-application-from-a-device-with-a-leaf",
+                     "An application message is taken from a device that has a leaf now and had one in the epoch the message "
+                     "is of (spec-gap 223). After Bob's phone is replaced by his tablet: the phone, removed, deposits nothing, "
+                     "though its identity is still a member; the tablet deposits nothing of the epoch before it joined; a "
+                     "device that was there in both does.", ["M§6.5"], "hub-trace", hub_ctx(roster=RR), [
+                         (dep("k", BPH, BOB, "handshake", 1, commit=swap),
+                          [acc(BPH, "k", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}],
+                          hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("old", BPH, BOB, "application", 1), [err(BPH, "old", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("old2", BPH, BOB, "application", 2), [err(BPH, "old2", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("early", BTAB, BOB, "application", 1), [err(BTAB, "early", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("a-prev", APH, ALICE, "application", 1), [acc(APH, "a-prev", 2)],
+                          hs(2, 3, R3, {ALICE: [1, 2], BOB: [1, 2]}, welcomes={BOB: [1]})),
+                         (dep("t-now", BTAB, BOB, "application", 2), [acc(BTAB, "t-now", 3)],
+                          hs(2, 4, R3, {ALICE: [1, 2, 3], BOB: [1, 2, 3]}, welcomes={BOB: [1]})),
+                     ]))
+    out.append(trace("hub-application-previous-roster-from-context",
+                     "A hub that starts with the leaves of the epoch before (`context.previous_roster`) applies the same test; "
+                     "one that has none (a group at its first epoch here) tests the current leaves only.", ["M§6.5"], "hub-trace",
+                     {**hub_ctx(epoch=2, roster=R3), "previous_roster": RR}, [
+                         (dep("early", BTAB, BOB, "application", 1), [err(BTAB, "early", "policy.blocked")], hs(2, 1, R3)),
+                         (dep("a-prev", APH, ALICE, "application", 1), [acc(APH, "a-prev", 1), fan(ALICE, 1), fan(BOB, 1)],
+                          hs(2, 2, R3, {ALICE: [1], BOB: [1]})),
+                     ]))
+    out.append(trace("hub-application-device-without-a-leaf-refused",
+                     "A member identity's device that has no leaf deposits no application message.", ["M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("x", BTAB, BOB, "application", 1), [err(BTAB, "x", "policy.blocked")], hs(1, 1, RR)),
+                     ]))
+    return out
+
 
 def commit_leaves_vectors():
     """M§6.2, M§7.3 (spec-gap 222): expectations authored from the rule's text."""

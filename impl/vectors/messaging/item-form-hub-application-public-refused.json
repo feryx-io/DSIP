@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/item-form-hub-application-public-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An application item is a PrivateMessage.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "hub",
+    "class": "application",
+    "wire": "public",
+    "content": "application"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-wire-form"
+  }
+}
