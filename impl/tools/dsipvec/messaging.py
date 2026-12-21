@@ -388,6 +388,46 @@ def check_roster_change(inp: dict) -> dict:
     return accept()
 
 
+LAPSED_LEAF_REMOVAL_S = 604800  # M§6.2 (spec-gap 222): an expired leaf is proposed for removal after 7 days
+
+
+def check_commit_leaves(inp: dict) -> dict:
+    """M§6.2, M§7.3 (spec-gap 222): the leaves a member commit brings and the leaf it is sent from.
+
+    A leaf's `delegation` is `valid`, `lapsed` (signed by its subject for this device and key, no longer live) or
+    `invalid`. A member has no clock every other member shares, so it refuses only what does not depend on one: an
+    `invalid` leaf, and a leaf that replaces another device or another identity's. The hub (`at: "hub"`), whose
+    clock is the one that orders, also refuses a leaf that is not live, and a commit sent from a leaf that is not,
+    unless that commit does nothing but renew it.
+    """
+    hub = inp.get("at") == "hub"
+    ok = (lambda d: d == "valid") if hub else (lambda d: d in ("valid", "lapsed"))
+    sender = inp["sender"]
+    if any(not ok(a["delegation"]) for a in inp.get("adds", [])):
+        return reject("commit-add-unauthenticated")
+    new = ([{"before": sender, "after": inp["path"]}] if inp.get("path") else []) + list(inp.get("updates", []))
+    if any((u["after"]["identity"], u["after"]["device"]) != (u["before"]["identity"], u["before"]["device"]) for u in new):
+        return reject("commit-leaf-replaced")
+    if any(not ok(u["after"]["delegation"]) for u in new):
+        return reject("commit-leaf-unauthenticated")
+    if sender["delegation"] not in ("valid", "lapsed"):
+        return reject("commit-sender-unauthenticated")  # at the hub and at a member alike: no clock is involved
+    if hub and sender["delegation"] == "lapsed":
+        renewal = bool(inp.get("path")) and not inp.get("adds") and not inp.get("removes") and not inp.get("updates")
+        if not renewal:
+            return reject("commit-sender-lapsed")
+    return accept()
+
+
+def lapsed_leaf(inp: dict) -> dict:
+    """M§6.2 (spec-gap 222): whether a member's device proposes the removal of a leaf that is no longer live."""
+    if inp["state"] == "revoked":
+        return {"propose": True}
+    if inp["state"] == "expired":
+        return {"propose": inp.get("expired_for_s", 0) >= LAPSED_LEAF_REMOVAL_S}
+    return {"propose": False}
+
+
 def check_external_join(inp: dict) -> dict:
     """M§6.8 (spec-gap 62): what an external commit may do, checked alike by the hub and by every member.
 
@@ -2565,6 +2605,10 @@ def run(v: dict) -> dict:
         return leave_proposals(inp)
     if check == "roster-change":
         return check_roster_change(inp)
+    if check == "commit-leaves":
+        return check_commit_leaves(inp)
+    if check == "lapsed-leaf":
+        return lapsed_leaf(inp)
     if check == "successor-check":
         return check_successor(inp)
     if check == "successor-select":

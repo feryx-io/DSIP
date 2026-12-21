@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/commit-leaves-member-sender-invalid-renewal-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The same commit at a member.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "member",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "invalid"
+    },
+    "path": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-sender-unauthenticated"
+  }
+}

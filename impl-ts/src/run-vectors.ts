@@ -172,6 +172,10 @@ function messaging(v: Vector): Json | undefined {
       return rules.externalJoin(i as never);
     case "external-join-from":
       return rules.externalJoinFrom(i as never);
+    case "commit-leaves":
+      return rules.commitLeaves(i as never);
+    case "lapsed-leaf":
+      return rules.lapsedLeaf(i as never);
     case "leave-proposals":
       return rules.leaveProposals(i as never);
     case "roster-change":

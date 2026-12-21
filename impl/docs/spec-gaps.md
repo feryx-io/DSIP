@@ -6893,3 +6893,35 @@ commit it orders. Vectors: `messaging/hub-commit-group-info-*` (six).
 
 Not vectored: the hash comparison itself (the trace has no MLS), and the group id test on a first GroupInfo and a
 handover; held by the implementations' own tests.
+
+## 222. M§6.2, M§7.3 — which leaves of a commit are validated, what a failure does, and commits from a lapsed leaf
+
+**Found** 2026-12-20, reviewing M§6.2 with M§7.3. **Decided (2026-12-21, user): (a), with removal of lapsed leaves
+(revoked: yes; expired: SHOULD). Refined while writing the vectors — see "The clock" — and confirmed by the user the same day.**
+
+M§6.2 "Validation" says a credential is validated "when it enters the group (Add, external commit, Update with a
+new LeafNode)". Not said: that a commit's own update-path leaf is such an entry; what a failure does (refuse the
+commit, or merge and mark); that a leaf is replaced only by a leaf of the same device and identity; and whether a
+commit *sent from* a leaf whose delegation has lapsed is merged (M§6.2 speaks of that leaf's content only).
+
+Choices considered:
+
+- **(a)** refuse the commit, at the hub and at every member; a replaced leaf stays the same device and identity; a
+  commit from a lapsed leaf is refused unless it only renews that leaf.
+- **(b)** merge and mark the leaf unauthenticated, to be removed by any member.
+
+**Chosen: (a).** M§6.2 "Leaves a commit brings, and the leaf it comes from".
+
+**The clock.** As first drafted, (a) had every member refuse a leaf that is not live, with a grace of the replay
+window at the edge of an expiry. That does not hold: members process a commit at different times (a device a day
+behind sees yesterday's commit with today's clock), so a liveness test at members makes them disagree about a commit
+the hub has ordered, and a member that refuses one can never follow the group again. So: **the hub** refuses what is
+not live (its clock orders, once); **a member** refuses only what no clock changes — a delegation its subject did
+not sign, a leaf replaced by another's — and treats a lapsed leaf as M§6.2 already says. The grace is not needed
+and is not adopted. A hub that orders what it should have refused gets a lapsed leaf merged, which the removal rule
+then takes out; it does not get an unsigned one merged.
+
+Vectors (hand-authored): `messaging/commit-leaves-*` (40: each refusal at the hub and at a member, their order,
+where the two differ, the renewal) and `messaging/lapsed-leaf-*` (6).
+
+Not vectored: the hub trace's `commit.valid` still stands for the hub's whole validation, this rule included.

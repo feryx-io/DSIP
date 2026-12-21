@@ -4,7 +4,8 @@
  * and what a successor group or an external commit may do.
  *
  * Spec: M§4.2 (mailbox discovery; §8.1 authority order), M§15.4 (mailbox redirection), M§6.8
- * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
+ * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§6.2 (the leaves a commit brings
+ * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53).
  */
 import type { JsonObject } from "../did.js";
@@ -214,6 +215,73 @@ export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInf
     added: leafIdentities.filter((identity) => !roster.includes(identity)),
     removed: roster.filter((identity) => !leafIdentities.includes(identity)),
   } as Verdict;
+}
+
+// ---- M§6.2 the leaves a commit brings
+
+/** A leaf with its credential already judged: `valid`, `lapsed` (it holds but for being live) or `invalid`. Spec: M§6.2 (spec-gap 222) */
+type JudgedLeaf = Leaf & { delegation: string };
+
+/**
+ * The test of the leaves a commit installs (the leaf of each Add, the new leaf of each Update, the committer's
+ * own new leaf when the commit has an update path) and of the leaf it is sent from. The hub refuses
+ * `policy.blocked`; a member does not merge. Not for an external commit, which has no sender leaf
+ * (`externalJoin`).
+ *
+ * Spec: M§6.2 "Leaves a commit brings, and the leaf it comes from" (2.0, spec-gap 222), M§7.3; order of the
+ * checks: vectors README, `commit-leaves` — the rules run in order, each over every leaf before the next: all
+ * adds, then the path and every update for replacement, then the path and every update for passing, then the
+ * sender. An `at` that is not `hub` is `member`; a `delegation` that is none of the three is `invalid`; a leaf
+ * of a revoked device is `lapsed`; an empty list is none; a `before` is compared by identity and device only.
+ */
+export function commitLeaves(i: {
+  at: string;
+  sender: JudgedLeaf;
+  path?: JudgedLeaf;
+  updates?: { before: Leaf; after: JudgedLeaf }[];
+  adds?: JudgedLeaf[];
+  removes?: Leaf[];
+}): Verdict {
+  const hub = i.at === "hub";
+  const adds = i.adds ?? [];
+  const updates = i.updates ?? [];
+  const removes = i.removes ?? [];
+  // M§6.2: the hub's clock is the one that orders, so only the hub asks for a live delegation; members share
+  // no clock and take a leaf whose delegation has run out as in the group and unauthenticated
+  const passes = (leaf: JudgedLeaf): boolean => leaf.delegation === "valid" || (!hub && leaf.delegation === "lapsed");
+  if (adds.some((leaf) => !passes(leaf))) return reject("commit-add-unauthenticated");
+  // M§6.2: a leaf changes its keys and its delegation, never whose it is; the path replaces the sender's leaf
+  const replacements: { before: Leaf; after: JudgedLeaf }[] = [...(i.path ? [{ before: i.sender, after: i.path }] : []), ...updates];
+  if (replacements.some((r) => r.after.identity !== r.before.identity || r.after.device !== r.before.device)) {
+    return reject("commit-leaf-replaced");
+  }
+  if (replacements.some((r) => !passes(r.after))) return reject("commit-leaf-unauthenticated");
+  // M§6.2: a commit sent from a leaf whose delegation was not signed by its subject for that device and key is
+  // refused by hub and member alike, renewal or not
+  if (i.sender.delegation !== "valid" && i.sender.delegation !== "lapsed") return reject("commit-sender-unauthenticated");
+  if (hub && i.sender.delegation === "lapsed") {
+    // M§6.2: the hub refuses a commit from a leaf that is no longer live, except one that does nothing but
+    // replace that leaf with a live one (the renewal arriving late; the path passed above, so it is live)
+    const renewalOnly = i.path !== undefined && adds.length === 0 && removes.length === 0 && updates.length === 0;
+    if (!renewalOnly) return reject("commit-sender-lapsed");
+  }
+  return { verdict: "accept" };
+}
+
+/** Spec: M§6.2 — a delegation that expired this long ago or more: the device SHOULD propose the leaf's removal. */
+const LAPSED_LEAF_REMOVAL_S = 604_800;
+
+/**
+ * Whether a member's device proposes (and commits, M§7.3) the removal of a leaf: at once when its device has
+ * been revoked (§7.5), and when its delegation expired 7 days ago or more.
+ *
+ * Spec: M§6.2 (2.0, spec-gap 222); vectors README, `lapsed-leaf` — one answer for the MUST (revoked) and the
+ * SHOULD (expired); an absent `expired_for_s` is false.
+ */
+export function lapsedLeaf(i: { state: string; expired_for_s?: number }): JsonObject {
+  if (i.state === "revoked") return { propose: true };
+  if (i.state === "expired") return { propose: typeof i.expired_for_s === "number" && i.expired_for_s >= LAPSED_LEAF_REMOVAL_S };
+  return { propose: false };
 }
 
 /** Spec: M§5.7 (spec-gap 53) — a registration belongs to the identity: `left` only when no leaf of it remains. */

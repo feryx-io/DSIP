@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/commit-leaves-member-add-lapsed-merged",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A member has no clock the others share: a leaf whose delegation has run out was its subject's, and a commit the hub ordered with it is merged (its content is not rendered, M§6.2).",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "member",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "adds": [
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "delegation": "lapsed"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

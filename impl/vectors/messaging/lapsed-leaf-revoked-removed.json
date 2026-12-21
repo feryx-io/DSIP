@@ -1,0 +1,17 @@
+{
+  "vector": "messaging/lapsed-leaf-revoked-removed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A leaf whose device was revoked is proposed for removal at once.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "revoked"
+  },
+  "expect": {
+    "propose": true
+  }
+}

@@ -102,6 +102,7 @@ def vectors() -> list[dict]:
     out += successor_vectors()
     out += external_join_vectors()
     out += external_join_from_vectors()
+    out += commit_leaves_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -4168,6 +4169,88 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def commit_leaves_vectors():
+    """M§6.2, M§7.3 (spec-gap 222): expectations authored from the rule's text."""
+    out = []
+    refs = ["M§6.2", "M§7.3"]
+
+    def leaf(identity, device, delegation="valid"):
+        return {"identity": identity, "device": device, "delegation": delegation}
+
+    def cl(vid, desc, expect, at="member", **inp):
+        out.append(mv(f"commit-leaves-{vid}", desc, refs, {"check": "commit-leaves", "at": at, "sender": leaf(ALICE, APH), **inp}, expect))
+    for at in ("member", "hub"):
+        cl(f"{at}-plain-commit", "A commit from a live leaf that brings no leaf.", accept(), at)
+        cl(f"{at}-path-leaf-renewed", "The committer's new leaf is its own device's, with a live delegation.", accept(), at,
+           path=leaf(ALICE, APH))
+        cl(f"{at}-add-authenticated", "An added leaf authenticates.", accept(), at, adds=[leaf(BOB, BTAB)])
+        cl(f"{at}-add-invalid-refused", "An added leaf whose delegation its subject did not sign: the commit is refused, not "
+           "merged with a member nobody can name.", reject("commit-add-unauthenticated"), at, adds=[leaf(BOB, BTAB), leaf(CAROL, CPH, "invalid")])
+        cl(f"{at}-path-leaf-invalid-refused", "The committer's new leaf is authenticated like any leaf that enters.",
+           reject("commit-leaf-unauthenticated"), at, path=leaf(ALICE, APH, "invalid"))
+        cl(f"{at}-path-leaf-other-device-refused", "A leaf is replaced by a leaf of the same device.", reject("commit-leaf-replaced"), at,
+           path=leaf(ALICE, ALA))
+        cl(f"{at}-path-leaf-other-identity-refused", "And of the same identity.", reject("commit-leaf-replaced"), at,
+           path=leaf(MALLORY, APH))
+        cl(f"{at}-update-other-device-refused", "An Update proposal the commit carries is held to the same.",
+           reject("commit-leaf-replaced"), at, updates=[{"before": leaf(BOB, BPH), "after": leaf(BOB, BTAB)}])
+        cl(f"{at}-update-invalid-refused", "And to authentication.", reject("commit-leaf-unauthenticated"), at,
+           updates=[{"before": leaf(BOB, BPH), "after": leaf(BOB, BPH, "invalid")}])
+        cl(f"{at}-order-add-before-replaced", "Refusal order: adds, then replacement, then authentication.",
+           reject("commit-add-unauthenticated"), at, adds=[leaf(BOB, BTAB, "invalid")], path=leaf(ALICE, ALA, "invalid"))
+        cl(f"{at}-order-replaced-before-unauthenticated", "Replacement before authentication.", reject("commit-leaf-replaced"), at,
+           path=leaf(ALICE, ALA, "invalid"))
+    # where the two differ: what is not live
+    cl("member-add-lapsed-merged", "A member has no clock the others share: a leaf whose delegation has run out was its "
+       "subject's, and a commit the hub ordered with it is merged (its content is not rendered, M§6.2).", accept(),
+       adds=[leaf(BOB, BTAB, "lapsed")])
+    cl("hub-add-lapsed-refused", "The hub's clock is the one that orders: it refuses a leaf that is not live.",
+       reject("commit-add-unauthenticated"), "hub", adds=[leaf(BOB, BTAB, "lapsed")])
+    cl("member-path-leaf-lapsed-merged", "Likewise the committer's new leaf.", accept(), path=leaf(ALICE, APH, "lapsed"))
+    cl("hub-path-leaf-lapsed-refused", "A new leaf carries a live delegation.", reject("commit-leaf-unauthenticated"), "hub",
+       path=leaf(ALICE, APH, "lapsed"))
+    lapsed = leaf(ALICE, APH, "lapsed")
+    cl("member-sender-lapsed-merged", "A commit the hub ordered from a leaf that has since run out is merged.", accept(),
+       sender=lapsed, adds=[leaf(BOB, BTAB)])
+    cl("hub-sender-lapsed-refused", "A leaf that is not live commits nothing.", reject("commit-sender-lapsed"), "hub",
+       sender=lapsed, adds=[leaf(BOB, BTAB)])
+    cl("hub-sender-lapsed-plain-commit-refused", "Not even an empty commit, which would keep its leaf's old delegation.",
+       reject("commit-sender-lapsed"), "hub", sender=lapsed)
+    cl("hub-sender-lapsed-renewal", "But one that does nothing but replace its own leaf with a live one: the renewal M§6.2 "
+       "asks for, late.", accept(), "hub", sender=lapsed, path=leaf(ALICE, APH))
+    cl("hub-sender-lapsed-renewal-with-add-refused", "A renewal brings nothing else.", reject("commit-sender-lapsed"), "hub",
+       sender=lapsed, path=leaf(ALICE, APH), adds=[leaf(BOB, BTAB)])
+    cl("hub-sender-lapsed-renewal-with-remove-refused", "Nor removes anything.", reject("commit-sender-lapsed"), "hub",
+       sender=lapsed, path=leaf(ALICE, APH), removes=[{"identity": BOB, "device": BPH}])
+    cl("hub-sender-lapsed-renewal-still-lapsed-refused", "A renewal that is not live renews nothing.",
+       reject("commit-leaf-unauthenticated"), "hub", sender=lapsed, path=leaf(ALICE, APH, "lapsed"))
+    bad = leaf(ALICE, APH, "invalid")
+    cl("member-sender-invalid-refused", "A commit from a leaf whose delegation its subject did not sign is refused by a member.",
+       reject("commit-sender-unauthenticated"), sender=bad)
+    cl("hub-sender-invalid-refused", "And by the hub, under the same name.", reject("commit-sender-unauthenticated"), "hub", sender=bad)
+    cl("hub-sender-invalid-renewal-refused", "The renewal exception is for a leaf that has run out, not for one that never "
+       "authenticated: hub and members agree.", reject("commit-sender-unauthenticated"), "hub", sender=bad, path=leaf(ALICE, APH))
+    cl("member-sender-invalid-renewal-refused", "The same commit at a member.", reject("commit-sender-unauthenticated"),
+       sender=bad, path=leaf(ALICE, APH))
+    cl("order-every-leaf-for-replacement-first", "Rule by rule, not leaf by leaf: every new leaf is tested for replacement "
+       "before any is tested for authentication.", reject("commit-leaf-replaced"),
+       updates=[{"before": leaf(BOB, BPH), "after": leaf(BOB, BPH, "invalid")}, {"before": leaf(CAROL, CPH), "after": leaf(CAROL, ALA)}])
+    cl("hub-renewal-with-empty-lists", "Empty lists are no adds, removes or updates.", accept(), "hub", sender=lapsed,
+       path=leaf(ALICE, APH), adds=[], removes=[], updates=[])
+    cl("order-leaves-before-sender", "The leaves are judged before the sender.", reject("commit-add-unauthenticated"), "hub",
+       sender=bad, adds=[leaf(BOB, BTAB, "invalid")])
+
+    def ll(vid, desc, state, expect, **kw):
+        out.append(mv(f"lapsed-leaf-{vid}", desc, ["M§6.2"], {"check": "lapsed-leaf", "state": state, **kw}, {"propose": expect}))
+    ll("revoked-removed", "A leaf whose device was revoked is proposed for removal at once.", "revoked", True)
+    ll("expired-recently-kept", "A device that is a day late renewing is not removed.", "expired", False, expired_for_s=86400)
+    ll("expired-just-under-seven-days-kept", "604,799 s.", "expired", False, expired_for_s=604799)
+    ll("expired-seven-days-removed", "At 604,800 s it is.", "expired", True, expired_for_s=604800)
+    ll("live-kept", "A live leaf is nobody's to remove.", "live", False)
+    ll("expired-no-age-kept", "An expiry of unknown age is not yet seven days.", "expired", False)
+    return out
+
 
 def external_join_from_vectors():
     """M§6.8 (spec-gap 220): expectations authored from the rule's text, one refusal each and the order between them."""
