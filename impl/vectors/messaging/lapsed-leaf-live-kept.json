@@ -1,0 +1,17 @@
+{
+  "vector": "messaging/lapsed-leaf-live-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A live leaf is nobody's to remove.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "live"
+  },
+  "expect": {
+    "propose": false
+  }
+}

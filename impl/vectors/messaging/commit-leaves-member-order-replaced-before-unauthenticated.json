@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/commit-leaves-member-order-replaced-before-unauthenticated",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Replacement before authentication.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "member",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "path": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+      "delegation": "invalid"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-leaf-replaced"
+  }
+}

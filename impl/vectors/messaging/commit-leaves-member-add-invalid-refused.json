@@ -1,0 +1,36 @@
+{
+  "vector": "messaging/commit-leaves-member-add-invalid-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An added leaf whose delegation its subject did not sign: the commit is refused, not merged with a member nobody can name.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "member",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "adds": [
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "delegation": "valid"
+      },
+      {
+        "identity": "did:web:carol.example",
+        "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+        "delegation": "invalid"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-add-unauthenticated"
+  }
+}

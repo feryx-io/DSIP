@@ -1,0 +1,36 @@
+{
+  "vector": "messaging/commit-leaves-hub-sender-lapsed-renewal-with-add-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A renewal brings nothing else.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "hub",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "lapsed"
+    },
+    "path": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "adds": [
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "delegation": "valid"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-sender-lapsed"
+  }
+}

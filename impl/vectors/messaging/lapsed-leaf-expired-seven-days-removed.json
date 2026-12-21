@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/lapsed-leaf-expired-seven-days-removed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "At 604,800 s it is.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "expired",
+    "expired_for_s": 604800
+  },
+  "expect": {
+    "propose": true
+  }
+}

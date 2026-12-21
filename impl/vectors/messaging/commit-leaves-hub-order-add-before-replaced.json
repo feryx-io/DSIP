@@ -1,0 +1,36 @@
+{
+  "vector": "messaging/commit-leaves-hub-order-add-before-replaced",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Refusal order: adds, then replacement, then authentication.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "hub",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "adds": [
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "delegation": "invalid"
+      }
+    ],
+    "path": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+      "delegation": "invalid"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-add-unauthenticated"
+  }
+}

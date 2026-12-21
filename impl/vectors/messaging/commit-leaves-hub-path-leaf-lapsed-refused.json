@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/commit-leaves-hub-path-leaf-lapsed-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A new leaf carries a live delegation.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "hub",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "path": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "lapsed"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-leaf-unauthenticated"
+  }
+}

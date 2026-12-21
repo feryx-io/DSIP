@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/commit-leaves-member-path-leaf-other-identity-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "And of the same identity.",
+  "spec_ref": [
+    "M§6.2",
+    "M§7.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-leaves",
+    "at": "member",
+    "sender": {
+      "identity": "did:web:alice.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    },
+    "path": {
+      "identity": "did:web:mallory.example",
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "delegation": "valid"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-leaf-replaced"
+  }
+}

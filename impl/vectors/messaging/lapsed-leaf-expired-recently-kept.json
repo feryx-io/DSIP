@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/lapsed-leaf-expired-recently-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A device that is a day late renewing is not removed.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "expired",
+    "expired_for_s": 86400
+  },
+  "expect": {
+    "propose": false
+  }
+}

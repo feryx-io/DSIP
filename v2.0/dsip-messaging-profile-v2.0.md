@@ -770,6 +770,24 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
   (Add, external commit, Update with a new LeafNode) and MUST treat content from a leaf whose
   delegation no longer verifies (expired, subject key rotated with reason `compromised` or `lost`,
   §7.5) as unauthenticated: not rendered, not archived.
+- **Leaves a commit brings, and the leaf it comes from (2.0, spec-gap 222).** "Enters the group" covers every leaf a
+  commit installs: the leaf of each Add, the new leaf of each Update, and the committer's own new leaf when the
+  commit has an update path. The pinned rule (`check: "commit-leaves"`):
+  - A new leaf that replaces a leaf MUST be of the same device and the same identity (`commit-leaf-replaced`): a
+    leaf changes its keys and its delegation, never whose it is.
+  - **The hub**, whose clock is the one that orders, MUST refuse (`policy.blocked`) a commit that brings a leaf whose
+    credential does not validate, live delegation included (`commit-add-unauthenticated`,
+    `commit-leaf-unauthenticated`), and a commit sent from a leaf whose delegation is no longer live
+    (`commit-sender-lapsed`) — except one that does nothing but replace that leaf with a live one, which is the
+    renewal below arriving late.
+  - **A member** MUST NOT merge a commit that brings a leaf whose delegation was not signed by its subject for that
+    device and key, or that replaces a leaf with another's. It does **not** refuse for a delegation that has run
+    out: members process a commit at different times and share no clock, and a test that depends on one would
+    have them disagree about a commit the hub ordered, which cannot be undone. Such a leaf is in the group and
+    unauthenticated, as "Validation" says.
+  - A member's device proposes and commits the removal (M§7.3) of a leaf whose device has been revoked (§7.5), at
+    once, and SHOULD of a leaf whose delegation expired 7 days ago or more (`check: "lapsed-leaf"`): a leaf that
+    cannot authenticate still holds the group's keys.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4 example: 7 days) therefore also bound leaf-key age, which
   helps post-compromise security.
@@ -2291,6 +2309,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
