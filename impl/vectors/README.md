@@ -364,11 +364,36 @@ attempt — through a scripted event sequence with a mock clock.
   "component": "endpoint",
   "self": {"device": "did:dsip:…alice-phone", "identity": "did:dsip:…alice"},
   "identities": {"did:dsip:…bob-phone": "did:dsip:…bob", …},
+  "relay": "did:dsip:…relay",
   "start": 1760000000,
   "timers": {"t_establish": 15, "t_ring": 120, "t_ring_local": 120}
 },
 "input": { "steps": [ {"event": {...}, "expect": {...}}, … ] }
 ```
+
+**Who may send (§12.2, spec-gap 217).** `context.identities` says which identity each device acts for; a DID that is
+not one of its keys is an identity (and acts for itself). `context.relay`, optional, is the relay this endpoint's
+invites go through; without it the endpoint takes a relay's `error` from nobody. A `recv` of any type but `invite`
+whose `session` is a held session is first tested against its sender, before the session's state (ENDED included);
+an `invite` whose `id` is a held session is not (it meets the rules below: glare, `session.invalid-state`):
+
+- we initiated: the *invited side* is the `to` of our `place_call` when that is a device (a key of
+  `context.identities`), else every device acting for it. A sender outside it is no party. Inside it, `progress`,
+  and `answer` or `reject` without `in_reply_to`, always pass (a leg's: the state decides); every other type passes
+  before an answer is applied, and afterwards only from the device whose answer was applied;
+- we were invited: `cancel` passes from any device acting for the identity the invite's sender acts for; every
+  other type only from the device that sent the invite;
+- `error`: from `context.relay`, only with a reason that begins `transport.` (the token as sent, not its effective
+  form; with any other reason the relay's `error` fails the test); from anyone else, only from the other party (we
+  initiated: the invited side before an answer is applied, the answering device after it; we were invited: the
+  device that sent the invite).
+
+A message that fails the test is answered `send error session.unknown-session` (`to` its sender, `session` and
+`in_reply_to` as for an unknown session) and changes nothing; an `error` that fails it is `drop not-a-party`. A
+`reject` whose `session` is a pending introduction counts only from the identity the introduction was sent to, or a
+device acting for it (§19.4); from anyone else it names no session: `send error session.unknown-session`.
+`transport.no-response` ends an attempt only from `context.relay`: from the other party it is an `error` like any
+other, `ui error`. An `error` whose `session` is not held is surfaced as before.
 
 ### Endpoint events
 
@@ -561,7 +586,7 @@ Only the sessions / attempts named in `expect` are compared (`{}` names none); `
 | `{"ui": "error", "reason": …}` | a received `error` is surfaced; no state change |
 | `{"info": {"about": …}}` | an `info` with a recognized `about` is handed to the binding |
 | `{"refused": REASON}` | a local request was refused by the engine (`unknown-session` for any request about a session the endpoint does not hold, `update-pending`, `no-pending-update`, `unknown-introduction`, `invalid-audience`, `unknown-grant`, `not-a-renewal`) |
-| `{"drop": REASON}` | message silently ignored (`ended-session`, `unknown-about`, `stale-update-reply`, `duplicate-introduction`, `unknown-introduction`) |
+| `{"drop": REASON}` | message silently ignored (`ended-session`, `not-a-party`, `unknown-about`, `stale-update-reply`, `duplicate-introduction`, `unknown-introduction`) |
 
 ## Kind: `broadcast`
 

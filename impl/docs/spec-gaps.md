@@ -6642,3 +6642,67 @@ follows a grant it holds (`state/first-contact-initiator-regranted`). `fuzz.py`'
 Not vectored: that the grantee still holds a grant after a subscription presenting it ended `policy.terminated`
 (the endpoint trace has no subscription of its own; `state/first-contact-initiator-regranted` holds the grant
 throughout), and the record's survival of a restart (a trace starts from nothing).
+
+## 217. §12.2, §12.7, §12.11, §14.3 — nothing says who may send a session's messages
+
+**Found** 2026-12-20, reviewing the session rules against the vectors. **Decided (2026-12-21, user): (a).** §12.2 gives one test for a message that
+names a session: its `session` matches a known one. §12.11 says who may `cancel`; §12.7 rule 2 and §14.3 say an
+accepted `answer` is signed by "a delegated device key" and comes from "a delegated endpoint of the invited
+identity"; §12.7 rule 6 says which relay's `transport.no-response` counts. For `progress`, `reject`, `update`,
+`info`, `bye` and a session-scoped `error` nothing is said, and no vector has a session message from anyone but the
+two parties, so the three implementations agree with each other and not with §14.3: the endpoint traces accept an
+`answer` whose `from` acts for an identity the invite did not name
+(`state/fork-answer-before-progress` invites `did:web:example.com:users:bob` and is answered by a device of another
+identity).
+
+Choices:
+
+- **(a) Parties by identity before the answer, by device after it.** One rule in §12.2:
+  - The *initiator* of a session is the identity its `invite` was sent for, and the *initiating device* the device
+    that signed it. The *invited identity* is the invite's `to` (or the identity the device in `to` acts for).
+  - Until an answer is applied, the responder side is any device acting for the invited identity (§7.4): its
+    `progress`, `answer` and `reject` are the legs' (§12.7). Once an answer is applied, the *answering device* is
+    the responder; a later `answer` from another device of the invited identity is rule 4's late answer.
+  - `cancel`: any device of the initiator (§12.11, unchanged). `update`, `info`, `bye`: the initiating device or
+    the answering device, each to the other.
+  - A session-scoped `error` is the other party's, or the relay's the invite went through, and from the relay only
+    with a `transport.*` reason (§12.7 rule 6 is then one case of the rule).
+  - A message that names a known session and is from none of these is handled exactly as one that names an
+    unknown session: `error` `session.unknown-session`, no state change, nothing applied, no timer touched. The
+    sender learns nothing about whether the session exists.
+- **(b) Parties by identity throughout.** As (a), but after the answer any device of either identity may send
+  `update`, `info` and `bye`. Lets a second device of a user hang up a call the first is on, which nothing in the
+  core asks for (the Device Events profile is the way siblings learn of calls), and lets a device that is not in
+  the media session replace its description.
+- **(c) A new reason token** (`session.not-a-party`) in place of `session.unknown-session` in (a) or (b). Says
+  more to a legitimate peer with a bug, and tells anyone who can guess or see a session id that it is live.
+
+**Chosen: (a).** §12.2 "Who may send a session's messages". Decided with it:
+
+- `bye` `policy.terminated` ("by policy authority", §15.4): under (a) it is the party's own endpoint that sends
+  it. A third party that ends sessions is not defined anywhere in the core; if one is wanted it is its own gap.
+- A gateway is a party like any other (G§n: it answers as the device it is delegated as).
+- The check runs where the session is looked up, after the envelope pipeline, so an unauthenticated message never
+  reaches it, and before the session's state is read, ENDED included: a late `answer` from another identity is not
+  ended with `bye`.
+- An `error` that fails the test is dropped, not answered: an `error` is never answered with one.
+- An invite addressed to a device has that device as its invited side, and not its siblings.
+- The `reject` of an introduction (§19.4) counts only from the identity the introduction was sent to.
+- The description and candidates of a message the engine did not apply are not applied by its host (B§4.4 already
+  says whose candidates count).
+
+Vectors (hand-authored): `state/party-answer-from-another-identity-while-inviting`, `…-while-proceeding`,
+`state/party-progress-and-reject-from-another-identity`, `state/party-device-addressed-invite-answered-by-a-sibling`,
+`state/party-initiator-active-messages-from-another-identity`,
+`state/party-initiator-active-sibling-of-the-answering-device`,
+`state/party-responder-active-messages-not-from-the-initiating-device`,
+`state/party-cancel-from-another-identity-while-alerting` (§12.11's rule, which had no vector),
+`state/party-late-answer-from-another-identity-after-the-end`, `state/party-session-errors-by-sender`,
+`state/party-relay-error-with-no-relay-named`, `state/first-contact-initiator-rejected-by-another-identity`. The
+endpoint traces invited `did:web:example.com:users:bob` and were answered by devices of `did:dsip:…bob`: they now
+invite the identity whose devices answer. The trace context gains `relay` (vectors README), which the two
+`transport.no-response` traces name. `fuzz.py`'s endpoint traces draw the sender of every `recv` from both parties'
+devices, their siblings and a stranger.
+
+Relay traces are not changed by this gap: a relay routes by `to` and tracks legs by the devices it delivered to
+(§12.7 rule 3), which already screens a leg it did not deliver to.

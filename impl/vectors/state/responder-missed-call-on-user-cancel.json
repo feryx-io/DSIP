@@ -30,7 +30,7 @@
             "type": "invite",
             "id": "01K742SG00YYNVBMYAQK1CB31F",
             "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
-            "to": "did:web:example.com:users:bob",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
             "expires_at": 1760000030
           }
         },
