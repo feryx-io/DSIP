@@ -6,7 +6,7 @@
  * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
  * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
  * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored), M§7.1 (a personal group gains no leaf
- * of another identity than its owner, spec-gap 225).
+ * of another identity than its owner, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave, spec-gap 224).
  *
  * MLS is abstracted as the traces abstract it: the hub sees an epoch, a commit's adds and removes,
  * whether it validated, and a digest of the MLS bytes.
@@ -14,7 +14,7 @@
 import type { Json, JsonObject } from "../did.js";
 import type { Machine, Step } from "./device.js";
 import { byCodePoint } from "../recording/recording.js";
-import { externalJoin } from "./rules.js";
+import { externalJoin, standaloneProposal } from "./rules.js";
 
 interface Leaf {
   identity: string;
@@ -55,6 +55,11 @@ interface Deposit {
   epoch?: number;
   digest: string;
   commit?: Commit;
+  /**
+   * What the hub reads in a standalone proposal (a `handshake` deposit with no `commit`): its type and, for a
+   * Remove, the leaf it names. Absent, the proposal is a leave (spec-gap 224; the vectors README's `hub-trace` row).
+   */
+  proposal?: { type: string; target?: Leaf };
   expires_at?: number;
   /** spec-gap 128: on a `group-info` that brings a moved group back, the seq the other hub gave the moving commit. */
   handover_seq?: number;
@@ -246,6 +251,13 @@ export class Hub implements Machine {
     } else if (!d.commit) {
       // a standalone proposal for the current epoch is sequenced without advancing it
       if (d.epoch !== this.epoch) return this.refuse(d, "mailbox.stale-epoch");
+      // rule 2 (2.0, spec-gap 224): "The one standalone proposal is a leave" — any other is refused `policy.blocked`
+      // and nothing is sequenced; tested after the epoch, with the depositor as the proposer (vectors README). A
+      // deposit with no `proposal` member is a leave.
+      if (d.proposal !== undefined) {
+        const proposer = { identity: d.identity, device: d.device };
+        if (standaloneProposal({ proposer, type: d.proposal.type, target: d.proposal.target }).verdict !== "accept") return this.refuse(d, "policy.blocked");
+      }
     } else {
       // rule 2: the first valid commit for the epoch wins; a later one arrives an epoch late
       // rule 2 (2.0, spec-gap 221): a hub's view changes only by a commit it orders — every refusal below comes
