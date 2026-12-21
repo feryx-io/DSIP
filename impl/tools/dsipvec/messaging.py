@@ -688,7 +688,7 @@ class Hub:
             return self._sequence(d, sorted(self.roster))
         if not commit.get("valid", True):
             return self._error(d, "policy.blocked")
-        if self.kind == "personal" and any(a["identity"] != self.owner for a in commit.get("adds", [])):
+        if self.kind == "personal" and self.owner is not None and any(a["identity"] != self.owner for a in commit.get("adds", [])):
             return self._error(d, "policy.blocked")  # M§7.1 (spec-gap 225): a personal group holds its owner's devices
         roster = [{"identity": i, "device": dev} for i, devs in self.roster.items() for dev in devs]
         if check_roster_change({"committer": ident, "roster": roster, "adds": commit.get("adds", []),
