@@ -57,6 +57,11 @@ export interface ReceiverContext extends SemanticContext {
   seen_ids?: string[];
   /** False while the connection has no verified `hello`. Spec: §13.2 */
   hello_verified?: boolean;
+  /**
+   * The DIDs this receiver acts on envelopes for: a service's own DID; an endpoint's device and the identity
+   * it acts for. Absent switches stage 7b off. Spec: §10.2 ("Addressed to the receiver")
+   */
+  addressed_as?: Json[];
 }
 
 /** The documents and key records `ctx` holds. Spec: §7.2, §8.1 */
@@ -467,10 +472,10 @@ export function openBoundCredential(
 }
 
 /**
- * Stages 7–11b: bind the signer to `from` (and on `hello` to `on_behalf_of`), then the expiry order,
- * the delivery window, deduplication, the ULID check and the hello-first rule.
+ * Stages 7–11b: bind the signer to `from` (and on `hello` to `on_behalf_of`), then the addressee (7b), the
+ * expiry order, the delivery window, deduplication, the ULID check and the hello-first rule.
  *
- * Spec: §7.4, §13.2, §12.9, §20.6.
+ * Spec: §7.4, §10.2 (addressed to the receiver), §13.2, §12.9, §20.6.
  */
 export function bindAndWindow(
   opened: { header: JsonObject; kid: string },
@@ -484,6 +489,16 @@ export function bindAndWindow(
   const bound = bindSigner(opened, core, ctx, sources, presented, type === "hello");
   if (isReject(bound)) return type === "hello" ? reject(bound.code, "transport.hello-rejected") : bound;
   const { signer, identity } = bound;
+
+  // Stage 7b. §10.2 ("Addressed to the receiver"): a receiver that would act on an envelope refuses one whose
+  // `to` names neither itself; the test follows the signer's binding and precedes the replay window, so what is
+  // refused is not remembered. A service that routes it (§13.3) is not its receiver. §13.2: a `hello` whose `to`
+  // is not the server's DID is refused as a `hello` is, with `transport.hello-rejected`.
+  // A `to` that is absent or not a string is the schema's concern (vectors README, "Stage 7b and the `hello` URI").
+  const to = core.payload["to"];
+  if (Array.isArray(ctx.addressed_as) && ctx.router !== true && typeof to === "string" && !ctx.addressed_as.includes(to)) {
+    return reject("misdirected", type === "hello" ? "transport.hello-rejected" : "transport.misdirected");
+  }
 
   if (expires <= issued) return reject("expiry-order");
   if (type === "introduction") {

@@ -48,6 +48,7 @@ const REASONS: Record<string, string[]> = {
   "transport.envelope-too-large": ["error"],
   "transport.hello-required": ["error"],
   "transport.hello-rejected": ["error"],
+  "transport.misdirected": ["error"], // §10.2: addressed to another receiver (spec-gap 219)
   "transport.routing-refused": ["error"],
   "transport.unknown-recipient": ["error"],
   "transport.rate-limited": ["error"],

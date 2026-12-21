@@ -67,6 +67,51 @@ def vectors() -> list[dict]:
     out.append(tv("hello-itself-needs-no-prior-hello", "A hello is the one message permitted before binding.", ["§13.2"],
                   hc_env, accept(type="hello", signer=BPH, identity=F.BOB_WEB), ctx=default_context(hello_verified=False)))
 
+    # §13.2 (spec-gap 219): a client hello is for the server it was sent to
+    served = default_context(hello_uris=["wss://relay.example.com/dsip"], addressed_as=[F.RELAY_WEB])
+    bound = accept(type="hello", signer=BPH, identity=F.BOB_WEB)
+    refused = reject("hello-uri-not-served", "transport.hello-rejected")
+
+    def hello_at(label, uri, **kw):
+        return signed(hello_client(label, on_behalf_of=F.BOB_WEB, uri=uri, **kw), "bob-phone")
+
+    out.append(tv("client-hello-uri-served", "The hello names a URI this server serves.", ["§13.2", "§20.5"], hc_env, bound, ctx=served))
+    out.append(tv("client-hello-uri-of-another-server", "A hello sent to another server names that server's URI: it binds nothing here.",
+                  ["§13.2", "§20.5"], hello_at("h-other", "wss://relay.other.example/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-other-path", "The path is part of what is served.", ["§13.2"],
+                  hello_at("h-path", "wss://relay.example.com/other"), refused, ctx=served))
+    out.append(tv("client-hello-uri-other-port", "So is the port: 8443 is not the 443 that an absent port means.", ["§13.2"],
+                  hello_at("h-port", "wss://relay.example.com:8443/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-host-case-and-default-port", "The host compares without regard to case, and :443 is the absent port.",
+                  ["§13.2"], hello_at("h-case", "wss://Relay.Example.COM:443/dsip"), bound, ctx=served))
+    out.append(tv("client-hello-uri-path-case-differs", "The path compares exactly.", ["§13.2"],
+                  hello_at("h-pcase", "wss://relay.example.com/DSIP"), refused, ctx=served))
+    out.append(tv("client-hello-uri-no-path-is-root", "An absent path is the path /.", ["§13.2"],
+                  hello_at("h-root", "wss://relay.example.com"), bound,
+                  ctx=default_context(hello_uris=["wss://relay.example.com/"], addressed_as=[F.RELAY_WEB])))
+    out.append(tv("client-hello-uri-one-of-several", "A server may serve several URIs.", ["§13.2"],
+                  hello_at("h-second", "wss://relay.example.com:8443/dsip"), bound,
+                  ctx=default_context(hello_uris=["wss://relay.example.com/dsip", "wss://relay.example.com:8443/dsip"])))
+    out.append(tv("client-hello-uri-port-with-leading-zero", "Ports compare as numbers: :0443 is 443.", ["§13.2"],
+                  hello_at("h-0443", "wss://relay.example.com:0443/dsip"), bound, ctx=served))
+    out.append(tv("client-hello-uri-empty-port", "A colon with no port is not a URI of the form: it equals nothing.", ["§13.2"],
+                  hello_at("h-noport", "wss://relay.example.com:/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-with-userinfo", "Nor is one with userinfo before the host.", ["§13.2"],
+                  hello_at("h-user", "wss://relay@relay.example.com/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-ipv6-literal", "A bracketed IPv6 literal is a host; its hex digits compare without regard to case.",
+                  ["§13.2"], hello_at("h-v6", "wss://[2001:DB8::1]:8443/dsip"), bound,
+                  ctx=default_context(hello_uris=["wss://[2001:db8::1]:8443/dsip"])))
+    out.append(tv("client-hello-uri-nothing-served", "A server that serves no URI takes no client hello.", ["§13.2"],
+                  hc_env, refused, ctx=default_context(hello_uris=[])))
+    out.append(tv("client-hello-to-this-server", "A hello MAY also name the server's DID.", ["§13.2"],
+                  hello_at("h-to", "wss://relay.example.com/dsip", to=F.RELAY_WEB), bound, ctx=served))
+    out.append(tv("client-hello-to-another-server", "A hello that names another server's DID is refused, whatever URI it names.",
+                  ["§13.2"], hello_at("h-to-x", "wss://relay.example.com/dsip", to=F.BOB_WEB),
+                  reject("misdirected", "transport.hello-rejected"), ctx=served))
+    out.append(tv("relay-hello-names-no-uri", "The server's hello carries no uri: the rule is the client form's.", ["§13.2"],
+                  hr_env, accept(type="hello", signer=F.RELAY_WEB, identity=F.RELAY_WEB),
+                  ctx=default_context(sent_hello_id=hc["id"], hello_uris=["wss://relay.example.com/dsip"])))
+
     # hello replay
     out.append(tv("hello-replayed-duplicate-id", "Re-sent hello with an id already seen is a replay.", ["§13.2", "§12.9"],
                   hc_env, reject("duplicate-id"), ctx=default_context(seen_ids=[hc["id"]])))

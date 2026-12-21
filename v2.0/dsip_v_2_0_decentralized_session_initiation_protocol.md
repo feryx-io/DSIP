@@ -851,6 +851,8 @@ The `kid` of the protected header MUST be a DID URL identifying the verification
 
 **`from` and the acting identity (v0.12, spec-gap 117).** `from` names the signer: a device acting for an identity under a delegation (§7.4), or the identity itself. The two forms verify the same, and a receiver that needs the identity takes it from the delegation that binds the signer — as it does for `hello`'s `on_behalf_of` (§13.2) and for every session message — whatever the message type. A `grant` or `introduction` whose `from` is a device is from the identity its delegation names, and is checked as that identity's where consent is checked (§19.4, M§14.2).
 
+**Addressed to the receiver (2.0, spec-gap 219).** A signature says who sent an envelope, and `to` says whom it is for. A receiver that would *act on* an envelope MUST refuse one whose `to` names neither itself: for a relay, mailbox, authority, gateway or other service, its own DID; for an endpoint, its device or the identity the device acts for. The test follows the signer's binding to `from` and precedes the replay window, so a refused envelope is not remembered. A service answers `error` with `transport.misdirected`; an endpoint answers nothing. A service that *routes* an envelope addressed to someone else (§13.3) is not its receiver, and the rule does not concern it. A type with no `to` is addressed by other means (`hello`: §13.2). Without the rule a signed request to one service would be good at every other service its signer uses, for as long as the replay window.
+
 ### 10.3 Payload Rules
 
 DSIP JSON payloads:
@@ -1351,6 +1353,7 @@ Envelope signatures authenticate messages, but a relay must also know **which de
   "from": "did:dsip:bobphonedevice",
   "on_behalf_of": "did:web:example.com:users:bob",
   "bindings": ["ws/2.0"],
+  "uri": "wss://relay.example.com/dsip",
   "issued_at": 1760000000,
   "expires_at": 1760000030
 }
@@ -1389,6 +1392,7 @@ The relay responds with a signed `hello` of its own:
 Rules:
 
 - `hello` is signed by the device key like any envelope. The relay MUST verify the signature and, when `on_behalf_of` is present, verify a valid device delegation (§7.4) before routing any traffic for that identity to this connection.
+- *(2.0, spec-gap 219)* A client `hello` MUST carry `uri`: the `wss` URI the client sent it to, as it had it from a DID document, a hint or its configuration, with no query and no fragment. A server MUST accept a client `hello` only when `uri` is a URI it serves, and refuse any other with `transport.hello-rejected`. Two URIs are the same when their hosts are equal without regard to case, their ports are equal (an absent port is 443) and their paths are equal exactly (an absent path is `/`). A server compares with the URIs it advertises (its `serviceEndpoint.uri`, or what its operator configured), never with what a proxy in front of it forwarded. TLS showed the client that it reached that host, so a `hello` sent to one server binds nothing at another: a device says `hello` to servers that are not its own whenever it places a call through a peer's relay or reads from a contact's mailbox. A client that knows the server's DID MAY also name it in `to`, and a server MUST refuse a `hello` whose `to` is not its own DID. The server's `hello` carries no `uri`. Between two endpoints with no relay, the side that dialled names the URI it dialled, and the side that accepted names the dialling device in `to`.
 - The relay's `hello` completes mutual identification at the DSIP layer. TLS authenticated the server *host*; `hello` authenticates the relay *identity*, which may differ from the hostname.
 - The relay's `hello` MUST include `in_reply_to` set to the `id` of the client's `hello`, binding the exchange cryptographically. The client MUST verify the match and MUST close the connection on mismatch. This forecloses connection-splicing attacks in which a signed relay `hello` captured from one connection is replayed onto another; TLS channel properties alone are not relied upon for this binding (§20.5).
 - The relay's `hello` MUST include a `capabilities` object. `max_envelope_bytes` MUST be present and MUST equal the binding constant. All other fields are OPTIONAL; unknown capability fields MUST be ignored. Capability values are informative for client behavior tuning; enforcement remains server-side, and a relay MAY apply stricter limits per identity or trust tier than the advertised connection-level values.
@@ -1640,6 +1644,7 @@ The "valid on" column governs the four session message types, `reject`, `cancel`
 | `transport.routing-refused` | Relay declines to route this envelope (policy) | error |
 | `transport.unknown-recipient` | Relay has no route for the addressed identity/device | error |
 | `transport.rate-limited` | Sender exceeded relay rate policy | error |
+| `transport.misdirected` | The envelope is addressed to another receiver (§10.2) | error |
 | `transport.no-response` | Every leg of a forked invite expired without any response; sent by the forking relay as the attempt outcome (§12.7 rule 6; spec-gap 76) | error |
 | `transport.replaced` | The device bound to this relay again on another connection, which replaced this one; sent by the relay on the replaced connection before closing it (§13.2; spec-gap 158). Unlike the category default, the client does not reconnect | error |
 
@@ -2225,6 +2230,8 @@ Mitigation: version and extension lists are signed; required policies are marked
 ### 20.5 Connection Binding
 
 The `hello` exchange is cryptographically bound: the relay's `hello` echoes the client `hello` `id` via `in_reply_to`, and both messages are signed. A relay `hello` is therefore valid only for the specific exchange it answers and cannot be replayed onto a spliced or proxied connection to impersonate relay identity. Implementations MUST NOT substitute TLS channel properties for this check: TLS authenticates the server *host*, while the bound `hello` exchange authenticates the relay *identity* for this connection, and the two can legitimately differ (hosted relays, migrations, multi-tenant infrastructure).
+
+The client's `hello` is bound the other way (spec-gap 219): it names the URI it was sent to, and a server takes it only at a URI it serves (§13.2). Without that it would be as good, for its 30 seconds, at every other server the device could bind to as at the one it was sent to. The binding is to the server and not to the connection: the replay window and the `id` (§12.9) are what keep a server from being shown the same `hello` twice.
 
 ### 20.6 Glare Backdating
 
@@ -3031,6 +3038,12 @@ or rejects.
   the grantee, never sent the revocation, still holds the revoked grant and takes the new one in its place
   (spec-gap 216). The text let a grant follow only a live grant, so a share ended by its grantor could begin again
   only if the grantee introduced itself anew, which nothing told it to do. No message or schema changes.
+- §13.2, §20.5: a client `hello` names the `wss` URI it was sent to, and a server takes it only at a URI it serves; a
+  `hello` MAY name the server's DID in `to` (spec-gap 219). The client's `hello` named no server, so it bound the
+  device at any server shown it within its validity. Schema: `hello` gains `uri` (required in the client form) and
+  `to`.
+- §10.2: a receiver acts only on an envelope addressed to it; a service answers another with the new token
+  `transport.misdirected` (spec-gap 219). Only `blob-put` (M§5.6) stated the test.
 - §10.4: a 2.0 endpoint implements `sealed-body/1.0` and seals every sealable field whenever its addressee has a key
   agreement key; a refusal of the extension is never followed by the same message in clear (spec-gap 218). The text
   made sealing a sender's option and let a sender "send a new message in clear if its policy allows" after a

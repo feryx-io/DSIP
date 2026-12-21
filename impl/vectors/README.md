@@ -196,6 +196,8 @@ implementation under test MUST emit that token when it signals the failure.
 | `grant-unknown-introduction` | `grant.session` references no known introduction (§19.4) and none of `context.held_grants` — the live grants the receiver holds from the signer's identity, which a grant may follow (spec-gap 150; absent = none) | |
 | `hello-in-reply-to-mismatch` | relay `hello.in_reply_to` ≠ the client hello id actually sent (§13.2, §20.5) | |
 | `hello-required` | session traffic before a verified `hello` (§13.2) | `transport.hello-required` |
+| `hello-uri-not-served` | a client `hello` (no `in_reply_to`) whose `uri` is not one of `context.hello_uris` (§13.2, spec-gap 219) | `transport.hello-rejected` |
+| `misdirected` | `to` is a string and not one of `context.addressed_as` (§10.2, spec-gap 219); not at a router | `transport.misdirected` (`transport.hello-rejected` on a `hello`) |
 | `hint-subject-mismatch` | DHT hint whose verified identity is not its `subject` (§8.3) | |
 | `hint-header` | reachability hint whose protected header carries `delegations` or `dsip_keys` (DHT Hints Profile §2, §4; 2.0, spec-gap 205) | |
 | `hint-too-large` | reachability hint whose encoded envelope is over 8,192 bytes (DHT Hints Profile §2) | |
@@ -230,6 +232,7 @@ runs 13 only; `kind: semantic` runs 12–14).
 5. `signature-invalid` — computed over the exact ASCII bytes `protected + "." + payload`
 6. `payload-not-utf8` → `payload-not-json` → `payload-float` → `payload-shape`
 7. `signer-mismatch` / `delegation-*` (binding `kid` to `from`; on `hello` with `on_behalf_of`, additionally binding `from` to `on_behalf_of`)
+7b. `misdirected` (only when `context.addressed_as` is present and `context.router` is not `true`)
 8. `expiry-order`
 9. `introduction-validity` (introductions only) / `hint-validity` (reachability hints only) / `presence-validity` (presence records only) → `replay-window` → `expired`
 10. `duplicate-id` (not for `reachability-hint` or `presence`)
@@ -244,7 +247,23 @@ runs 13 only; `kind: semantic` runs 12–14).
     no sealable fields admits none (`sealed-field-not-sealable` for any opened key). On success the opened fields replace `sealed` and stages 13–14
     run on the merged payload.
 13. `unknown-type` → `schema-invalid`
-14. Stateless semantic checks (`selection-not-subset`, `subscription-lifetime-exceeded`, `introduction-too-large`, `grant-unknown-introduction`, `hello-in-reply-to-mismatch`, `presence-signer-mismatch`, `rotation-*`)
+14. Stateless semantic checks (`selection-not-subset`, `subscription-lifetime-exceeded`, `introduction-too-large`, `grant-unknown-introduction`, `hello-in-reply-to-mismatch`, `hello-uri-not-served`, `presence-signer-mismatch`, `rotation-*`)
+
+**Stage 7b and the `hello` URI** (§10.2, §13.2; spec-gap 219). `context.addressed_as` lists the DIDs the receiver
+acts on envelopes for: a service's own DID; an endpoint's device and identity. With it, a payload whose `to` is a
+string outside the list is `misdirected`; a `to` that is absent or not a string is left for stage 13. The stage
+follows the binding of stage 7 and precedes stages 8–11, so an expired or already seen envelope for someone else is
+`misdirected`, and a forged one is `signature-invalid`. `context.router: true` (a relay passing on what is not
+addressed to it) turns the stage off. `context.hello_uris` lists the `wss` URIs the receiver serves: with it, at
+stage 14, a `hello` without `in_reply_to` is `hello-uri-not-served` unless its `uri` equals one of them, where two
+URIs are equal when their hosts are equal after ASCII lower-casing, their ports are equal (absent: 443) and their
+paths are equal byte for byte (absent: `/`). A `uri` is `wss://` host `[:port]` `[/path]` with no query and no
+fragment. The host is a bracketed IPv6 literal (`[` hex digits, `:` and `.` `]`) or one or more characters other
+than whitespace, `/`, `?`, `#`, `:`, `@`, `[` and `]` (so no userinfo); the port is one to five decimal digits,
+compared as a number (`:0443` is 443); only ASCII letters are lower-cased, and nothing is percent-decoded. The
+schema's pattern is looser: a listed or named URI that is not of this form equals nothing, and an empty
+`context.hello_uris` serves nothing. The check does not depend on `context.router`. A `hello` that
+carries `in_reply_to` is the server's form and is not tested.
 
 **Stage 7 in detail** (§7.4; spec-gap 207). The candidates are every delegation that names the subject and the
 device: those the receiver holds (`context.delegations`), those in the protected header's `delegations`, and for a

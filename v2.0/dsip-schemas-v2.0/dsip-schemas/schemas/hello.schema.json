@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://dsip.org/schema/2.0/hello.schema.json",
   "title": "DSIP hello payload",
-  "description": "Transport connection binding (spec 13B.2.4). Client form: bindings required. Relay form: in_reply_to + capabilities required (mutually entailed).",
+  "description": "Transport connection binding (spec 13B.2.4). Client form: bindings and uri required. Relay form: in_reply_to + capabilities required (mutually entailed).",
   "type": "object",
   "properties": {
     "dsip": {
@@ -25,6 +25,16 @@
     },
     "on_behalf_of": {
       "$ref": "#/$defs/did"
+    },
+    "uri": {
+      "type": "string",
+      "maxLength": 2048,
+      "pattern": "^wss://[^\\s/?#]+(/[^\\s?#]*)?$",
+      "description": "Client form: the wss URI this hello was sent to (spec 13.2, spec-gap 219). No query, no fragment."
+    },
+    "to": {
+      "$ref": "#/$defs/did",
+      "description": "Optional: the DID of the server this hello is for, when the client knows it (spec 13.2, spec-gap 219)."
     },
     "bindings": {
       "type": "array",
@@ -393,7 +403,8 @@
       },
       "then": {
         "required": [
-          "bindings"
+          "bindings",
+          "uri"
         ]
       }
     }

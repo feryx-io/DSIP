@@ -306,9 +306,13 @@ schemas["error"] = base(
 
 schemas["hello"] = base(
     "hello", session_scoped=False, has_to=False,
-    description="Transport connection binding (spec 13B.2.4). Client form: bindings required. Relay form: in_reply_to + capabilities required (mutually entailed).",
+    description="Transport connection binding (spec 13B.2.4). Client form: bindings and uri required. Relay form: in_reply_to + capabilities required (mutually entailed).",
     extra_props={
         "on_behalf_of": {"$ref": "#/$defs/did"},
+        "uri": {"type": "string", "maxLength": 2048, "pattern": "^wss://[^\\s/?#]+(/[^\\s?#]*)?$",
+                "description": "Client form: the wss URI this hello was sent to (spec 13.2, spec-gap 219). No query, no fragment."},
+        "to": {"$ref": "#/$defs/did",
+               "description": "Optional: the DID of the server this hello is for, when the client knows it (spec 13.2, spec-gap 219)."},
         "bindings": {"type": "array", "minItems": 1,
                      "items": {"type": "string", "pattern": "^[a-z0-9]+/\\d+\\.\\d+$"}},
         "in_reply_to": {"$ref": "#/$defs/ulid"},
@@ -339,7 +343,7 @@ schemas["hello"] = base(
 schemas["hello"]["allOf"] = [
     {"if": {"required": ["in_reply_to"]}, "then": {"required": ["capabilities"]}},
     {"if": {"required": ["capabilities"]}, "then": {"required": ["in_reply_to"]}},
-    {"if": {"not": {"required": ["in_reply_to"]}}, "then": {"required": ["bindings"]}},
+    {"if": {"not": {"required": ["in_reply_to"]}}, "then": {"required": ["bindings", "uri"]}},
 ]
 
 # Broadcast profile. publish follows spec 16.1; subscribe/notify/unpublish are

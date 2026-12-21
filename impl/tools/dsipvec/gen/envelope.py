@@ -273,6 +273,30 @@ def vectors() -> list[dict]:
     fut = invite("inv-future", at=NOW + 301)
     out.append(env_vector("replay-window-future", "issued_at 301 s in the future (Impl: symmetric window, spec-gap 7).", ["§12.9"],
                           signed(fut, "alice-phone"), reject("replay-window")))
+    # stage 7b (§10.2, spec-gap 219): an envelope a receiver would act on is addressed to it
+    BOBS = [F.BOB_WEB, BPH]
+    out.append(env_vector("addressed-to-the-receiver-identity", "An invite to the identity this device acts for.", ["§10.2"],
+                          signed(inv, "alice-phone"), accept(type="invite", signer=APH, identity=APH),
+                          ctx=default_context(addressed_as=BOBS)))
+    out.append(env_vector("addressed-to-the-receiver-device", "A message to the device itself.", ["§10.2"],
+                          signed(session_msg("bye", "bye-dev", inv["id"], APH, BPH, reason="user.hangup"), "alice-phone"),
+                          accept(type="bye", signer=APH, identity=APH, effective={"reason": "user.hangup", "fallback": "none"}),
+                          ctx=default_context(addressed_as=BOBS)))
+    out.append(env_vector("misdirected-to-another-receiver", "A valid envelope addressed to someone else is not acted on.", ["§10.2"],
+                          signed(inv, "alice-phone"), reject("misdirected", "transport.misdirected"),
+                          ctx=default_context(addressed_as=[F.did("carol"), F.did("carol-phone")])))
+    out.append(env_vector("misdirected-a-router-passes-it-on", "A relay routing an envelope addressed elsewhere is not its receiver: "
+                          "the stage does not apply (context.router).", ["§10.2", "§13.3"], signed(inv, "alice-phone"),
+                          accept(type="invite", signer=APH, identity=APH), ctx=default_context(addressed_as=[F.RELAY_WEB], router=True)))
+    out.append(env_vector("misdirected-before-expired", "Stage 7b precedes the expiry stages: an expired envelope for someone else is "
+                          "misdirected.", ["§10.2", "§12.9"], signed(invite("inv-exp-x", at=NOW - 100, ttl=30), "alice-phone"),
+                          reject("misdirected", "transport.misdirected"), ctx=default_context(addressed_as=[F.did("carol")])))
+    out.append(env_vector("misdirected-after-the-signature", "Stage 5 precedes it: a forged envelope for someone else is "
+                          "signature-invalid, and nothing is said about its address.", ["§10.2"], tamper_payload(signed(inv, "alice-phone")),
+                          reject("signature-invalid"), ctx=default_context(addressed_as=[F.did("carol")])))
+    out.append(env_vector("misdirected-before-duplicate-id", "It precedes the replay cache: an id seen before, addressed elsewhere, is "
+                          "misdirected.", ["§10.2", "§12.9"], signed(inv, "alice-phone"), reject("misdirected", "transport.misdirected"),
+                          ctx=default_context(addressed_as=[F.did("carol")], seen_ids=[inv["id"]])))
     expired_inv = invite("inv-exp", at=NOW - 100, ttl=30)
     out.append(env_vector("invite-expired", "Invite received after expires_at → session.expired.", ["§12.9"],
                           signed(expired_inv, "alice-phone"), reject("expired", "session.expired")))
