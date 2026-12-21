@@ -777,11 +777,14 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     leaf changes its keys and its delegation, never whose it is.
   - **The hub**, whose clock is the one that orders, MUST refuse (`policy.blocked`) a commit that brings a leaf whose
     credential does not validate, live delegation included (`commit-add-unauthenticated`,
-    `commit-leaf-unauthenticated`), and a commit sent from a leaf whose delegation is no longer live
+    `commit-leaf-unauthenticated`), a commit sent from a leaf whose delegation its subject did not sign
+    (`commit-sender-unauthenticated`), and a commit sent from a leaf whose delegation is no longer live
     (`commit-sender-lapsed`) — except one that does nothing but replace that leaf with a live one, which is the
-    renewal below arriving late.
+    renewal below arriving late. No delegation of a revoked device (§7.5) is live, so a revoked device renews
+    nothing.
   - **A member** MUST NOT merge a commit that brings a leaf whose delegation was not signed by its subject for that
-    device and key, or that replaces a leaf with another's. It does **not** refuse for a delegation that has run
+    device and key, or that replaces a leaf with another's, or that is sent from such a leaf
+    (`commit-sender-unauthenticated`; the hub refuses that one too, renewal or not). It does **not** refuse for a delegation that has run
     out: members process a commit at different times and share no clock, and a test that depends on one would
     have them disagree about a commit the hub ordered, which cannot be undone. Such a leaf is in the group and
     unauthenticated, as "Validation" says.

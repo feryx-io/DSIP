@@ -4225,8 +4225,21 @@ def commit_leaves_vectors():
        sender=lapsed, path=leaf(ALICE, APH), removes=[{"identity": BOB, "device": BPH}])
     cl("hub-sender-lapsed-renewal-still-lapsed-refused", "A renewal that is not live renews nothing.",
        reject("commit-leaf-unauthenticated"), "hub", sender=lapsed, path=leaf(ALICE, APH, "lapsed"))
-    cl("member-sender-invalid-refused", "A sender leaf that never authenticated is refused by a member too.",
-       reject("commit-sender-lapsed"), sender=leaf(ALICE, APH, "invalid"))
+    bad = leaf(ALICE, APH, "invalid")
+    cl("member-sender-invalid-refused", "A commit from a leaf whose delegation its subject did not sign is refused by a member.",
+       reject("commit-sender-unauthenticated"), sender=bad)
+    cl("hub-sender-invalid-refused", "And by the hub, under the same name.", reject("commit-sender-unauthenticated"), "hub", sender=bad)
+    cl("hub-sender-invalid-renewal-refused", "The renewal exception is for a leaf that has run out, not for one that never "
+       "authenticated: hub and members agree.", reject("commit-sender-unauthenticated"), "hub", sender=bad, path=leaf(ALICE, APH))
+    cl("member-sender-invalid-renewal-refused", "The same commit at a member.", reject("commit-sender-unauthenticated"),
+       sender=bad, path=leaf(ALICE, APH))
+    cl("order-every-leaf-for-replacement-first", "Rule by rule, not leaf by leaf: every new leaf is tested for replacement "
+       "before any is tested for authentication.", reject("commit-leaf-replaced"),
+       updates=[{"before": leaf(BOB, BPH), "after": leaf(BOB, BPH, "invalid")}, {"before": leaf(CAROL, CPH), "after": leaf(CAROL, ALA)}])
+    cl("hub-renewal-with-empty-lists", "Empty lists are no adds, removes or updates.", accept(), "hub", sender=lapsed,
+       path=leaf(ALICE, APH), adds=[], removes=[], updates=[])
+    cl("order-leaves-before-sender", "The leaves are judged before the sender.", reject("commit-add-unauthenticated"), "hub",
+       sender=bad, adds=[leaf(BOB, BTAB, "invalid")])
 
     def ll(vid, desc, state, expect, **kw):
         out.append(mv(f"lapsed-leaf-{vid}", desc, ["M§6.2"], {"check": "lapsed-leaf", "state": state, **kw}, {"propose": expect}))
@@ -4235,6 +4248,7 @@ def commit_leaves_vectors():
     ll("expired-just-under-seven-days-kept", "604,799 s.", "expired", False, expired_for_s=604799)
     ll("expired-seven-days-removed", "At 604,800 s it is.", "expired", True, expired_for_s=604800)
     ll("live-kept", "A live leaf is nobody's to remove.", "live", False)
+    ll("expired-no-age-kept", "An expiry of unknown age is not yet seven days.", "expired", False)
     return out
 
 

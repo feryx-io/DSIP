@@ -410,12 +410,12 @@ def check_commit_leaves(inp: dict) -> dict:
         return reject("commit-leaf-replaced")
     if any(not ok(u["after"]["delegation"]) for u in new):
         return reject("commit-leaf-unauthenticated")
-    if hub and sender["delegation"] != "valid":
+    if sender["delegation"] not in ("valid", "lapsed"):
+        return reject("commit-sender-unauthenticated")  # at the hub and at a member alike: no clock is involved
+    if hub and sender["delegation"] == "lapsed":
         renewal = bool(inp.get("path")) and not inp.get("adds") and not inp.get("removes") and not inp.get("updates")
         if not renewal:
             return reject("commit-sender-lapsed")
-    if not hub and sender["delegation"] not in ("valid", "lapsed"):
-        return reject("commit-sender-lapsed")
     return accept()
 
 
@@ -424,7 +424,7 @@ def lapsed_leaf(inp: dict) -> dict:
     if inp["state"] == "revoked":
         return {"propose": True}
     if inp["state"] == "expired":
-        return {"propose": inp["expired_for_s"] >= LAPSED_LEAF_REMOVAL_S}
+        return {"propose": inp.get("expired_for_s", 0) >= LAPSED_LEAF_REMOVAL_S}
     return {"propose": False}
 
 

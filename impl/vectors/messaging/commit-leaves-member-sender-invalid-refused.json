@@ -2,7 +2,7 @@
   "vector": "messaging/commit-leaves-member-sender-invalid-refused",
   "format": 1,
   "kind": "messaging",
-  "description": "A sender leaf that never authenticated is refused by a member too.",
+  "description": "A commit from a leaf whose delegation its subject did not sign is refused by a member.",
   "spec_ref": [
     "M§6.2",
     "M§7.3"
@@ -19,6 +19,6 @@
   },
   "expect": {
     "verdict": "reject",
-    "code": "commit-sender-lapsed"
+    "code": "commit-sender-unauthenticated"
   }
 }

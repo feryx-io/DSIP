@@ -1,0 +1,17 @@
+{
+  "vector": "messaging/lapsed-leaf-expired-no-age-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An expiry of unknown age is not yet seven days.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "expired"
+  },
+  "expect": {
+    "propose": false
+  }
+}

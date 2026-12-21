@@ -6897,7 +6897,7 @@ handover; held by the implementations' own tests.
 ## 222. M§6.2, M§7.3 — which leaves of a commit are validated, what a failure does, and commits from a lapsed leaf
 
 **Found** 2026-12-20, reviewing M§6.2 with M§7.3. **Decided (2026-12-21, user): (a), with removal of lapsed leaves
-(revoked: yes; expired: SHOULD). Refined while writing the vectors — see "The clock" — and to be confirmed.**
+(revoked: yes; expired: SHOULD). Refined while writing the vectors — see "The clock" — and confirmed by the user the same day.**
 
 M§6.2 "Validation" says a credential is validated "when it enters the group (Add, external commit, Update with a
 new LeafNode)". Not said: that a commit's own update-path leaf is such an entry; what a failure does (refuse the
@@ -6921,7 +6921,7 @@ not sign, a leaf replaced by another's — and treats a lapsed leaf as M§6.2 al
 and is not adopted. A hub that orders what it should have refused gets a lapsed leaf merged, which the removal rule
 then takes out; it does not get an unsigned one merged.
 
-Vectors (hand-authored): `messaging/commit-leaves-*` (34: each refusal at the hub and at a member, their order,
-where the two differ, the renewal) and `messaging/lapsed-leaf-*` (5).
+Vectors (hand-authored): `messaging/commit-leaves-*` (40: each refusal at the hub and at a member, their order,
+where the two differ, the renewal) and `messaging/lapsed-leaf-*` (6).
 
 Not vectored: the hub trace's `commit.valid` still stands for the hub's whole validation, this rule included.
