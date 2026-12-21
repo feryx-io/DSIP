@@ -5,7 +5,8 @@
  * M§10 (receipts), M§10.5 (the personal-group read watermark, spec-gap 52), M§11.1 (activity),
  * M§12 / M§13.3 (archive keys and call events live in the personal group only), C§5 (recording acceptances
  * too, v0.10), C§9 (call records, at the record-keeper only, v0.13), M§8.6 (profile cards, direct conversations
- * only, spec-gap 193), M§6.8 (group records, personal group only, spec-gap 220), §10.3 (no floats).
+ * only, spec-gap 193), M§6.8 (group records, personal group only, spec-gap 220), §10.3 (no floats), M§7.1 (everything
+ * in a personal group is the identity's own to send, spec-gap 225).
  */
 import type { Json, JsonObject } from "../did.js";
 import { ulidSeconds } from "../encoding.js";
@@ -62,6 +63,12 @@ export interface ObjectContext {
   leaf_capabilities?: string[];
   /** Whether the receiver holds a live grant from the object's `sender`; absent is `false` (M§8.6, spec-gap 193). */
   grant_from_sender?: boolean;
+  /**
+   * The receiving device's own identity: what the sender leaf of an object in its personal group must be.
+   * Spec: M§7.1 (2.0, spec-gap 225); the vectors README's `object` row: "with no `context.self` the question is
+   * not asked".
+   */
+  self?: string;
 }
 
 /** Check one decrypted object. */
@@ -69,8 +76,13 @@ export function checkObject(object: JsonObject, ctx: ObjectContext): Verdict {
   if (hasFloat(object)) return reject("payload-float"); // §10.3 holds inside MLS plaintext too
   const schema = OBJECTS[object["object"] as string];
   // M§8.1: an unknown object is ignored — not rendered, not an error
-  if (!schema) return { verdict: "accept", effective: { render: "ignore" } };
+  // M§7.1 (2.0, spec-gap 225): "a device MUST refuse an object in it whose MLS sender leaf is not its own
+  // identity's" — the rule is of the sender, not of the object: after a known object's schema and before every
+  // other rule, and for an unknown object in place of its accept (vectors README, `object`)
+  const foreign = ctx.conversation_kind === "personal" && ctx.self !== undefined && ctx.leaf_identity !== ctx.self;
+  if (!schema) return foreign ? reject("personal-foreign-sender") : { verdict: "accept", effective: { render: "ignore" } };
   if (!messagingSchemas.valid(schema, object)) return reject("schema-invalid");
+  if (foreign) return reject("personal-foreign-sender");
 
   // M§8.1: the sender is the MLS leaf's identity, or the object is unauthenticated
   if ("sender" in object && object["sender"] !== ctx.leaf_identity) return reject("sender-mismatch");
