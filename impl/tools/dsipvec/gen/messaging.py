@@ -4213,6 +4213,10 @@ def deposit_budget_vectors():
       hs_dep(mls=b(147456), welcome=b(147452), origin="o" * 2, grants=["g" * 2, "g" * 1]), big)
     m("deposit-budget-grants-at-limit-accepted", "And to the character.",
       hs_dep(mls=b(147456), welcome=b(147452), origin="o" * 2, grants=["g" * 1, "g" * 1]), accept())
+    m("deposit-budget-counts-utf8-bytes", "The measure is bytes of UTF-8: four two-byte characters are eight bytes.",
+      hs_dep(mls=b(147456), welcome=b(147452), origin="\u00e9" * 4), big)
+    m("deposit-budget-utf8-at-limit-accepted", "Two of them are four.",
+      hs_dep(mls=b(147456), welcome=b(147452), origin="\u00e9" * 2), accept())
     m("deposit-budget-per-value-first", "Refusal order: a value over MAX_MLS_BYTES is reported as that.",
       hs_dep(mls=b(174768), welcome=b(147456)), reject("object-too-large", "mailbox.object-too-large"))
     blob = lambda i: {"uri": f"https://blobs.example/{i}", "sha256": "ab" * 32, "size": 1}

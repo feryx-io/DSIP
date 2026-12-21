@@ -7028,7 +7028,7 @@ Decided with it: the item that still cannot be delivered (a hub or mailbox older
 hub for that one member, and the member's devices recover by the gap rule they already have (M§6.6). A separate
 marker item was considered and not added: the gap is the marker.
 
-Vectors (hand-authored): `messaging/deposit-budget-*` (8), `messaging/deposit-blobs-*`, `deposit-grants-*` (3),
+Vectors (hand-authored): `messaging/deposit-budget-*` (10), `messaging/deposit-blobs-*` (2), `deposit-grants-seventeen-refused`,
 `messaging/hub-fanout-refused-too-large-is-skipped` (hub-trace step `refused`).
 
 Not vectored: the envelope arithmetic itself (header and wrap sizes); held by the implementations' tests.

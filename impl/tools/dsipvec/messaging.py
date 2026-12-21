@@ -94,8 +94,9 @@ BULK_FIELDS = SIZED_FIELDS + ("origin", "envelope")
 
 def deposit_bulk(p: dict) -> int:
     """M§5.1 (spec-gap 227): the lengths of a deposit's bulk values as text, `grants` entry by entry."""
-    return (sum(len(p[f]) for f in BULK_FIELDS if isinstance(p.get(f), str))
-            + sum(len(g) for g in p.get("grants", []) if isinstance(g, str)))
+    n = lambda v: len(v.encode("utf-8"))  # bytes of UTF-8: the same count wherever it is made
+    return (sum(n(p[f]) for f in BULK_FIELDS if isinstance(p.get(f), str))
+            + sum(n(g) for g in p.get("grants", []) if isinstance(g, str)))
 
 
 def accept(**extra) -> dict:

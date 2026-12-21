@@ -347,7 +347,7 @@ rides in the protected header `delegations` array (§7.4) whenever the receiver 
 limit (the alphabet itself is a schema check).
 
 *(2.0, spec-gap 227)* **The deposit budget.** `MAX_DEPOSIT_BYTES` = **294,912**. A receiver MUST refuse a
-`deposit` (`mailbox.object-too-large`) when the lengths of its bulk values, **as they stand in its payload** — the
+`deposit` (`mailbox.object-too-large`) when the lengths of its bulk values, in bytes of UTF-8 **as they stand in its payload** — the
 text of `mls`, `welcome`, `group_info`, `sealed`, `archive`, `origin`, `envelope`, and of each entry of `grants` —
 total more than that. A deposit carries at most 16 `blobs` and 16 `grants` (schema). The measure is of text a hop
 copies unchanged, so every hop computes the same number: a deposit its first mailbox takes is one the hub can fan

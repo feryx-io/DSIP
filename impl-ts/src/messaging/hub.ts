@@ -6,7 +6,8 @@
  * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
  * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
  * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored), M§7.1 (a personal group gains no leaf
- * of another identity than its owner, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave, spec-gap 224).
+ * of another identity than its owner, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave, spec-gap 224),
+ * M§6.5 rule 5 (a fan-out a member's mailbox refuses as too large is dropped for that member, not retried, spec-gap 227).
  *
  * MLS is abstracted as the traces abstract it: the hub sees an epoch, a commit's adds and removes,
  * whether it validated, and a digest of the MLS bytes.
@@ -157,6 +158,7 @@ export class Hub implements Machine {
   step(e: JsonObject): Step {
     this.emit = [];
     if ("deposit" in e) this.deposit(e["deposit"] as unknown as Deposit);
+    else if ("refused" in e) this.refused(e["refused"] as { identity: string; seq: number; class?: string; reason: string });
     else if ("ack" in e) this.ack(e["ack"] as { identity: string; seq: number; class?: string });
     else if ("advance" in e) this.advance(e["advance"] as number);
     else if ("restart" in e) {
@@ -414,6 +416,22 @@ export class Hub implements Machine {
       if (left.length > 0 && !removed.every((leaf) => leaf.delegation_valid === false)) return false;
     }
     return true;
+  }
+
+  /**
+   * A member's mailbox answered the fan-out of `seq` with an error.
+   *
+   * Spec: M§6.5 rule 5 (spec-gap 227) — `mailbox.object-too-large` would be the answer to every retry: the hub drops
+   * that item for that member and goes on to the next; the member's devices find the gap (M§6.6). Any other refusal
+   * changes nothing: the item stays the head of its queue and is retried.
+   */
+  private refused(r: { identity: string; seq: number; class?: string; reason: string }): void {
+    if (r.reason !== "mailbox.object-too-large") return;
+    const welcome = r.class === "welcome";
+    // only the head of a queue has been sent, so only the head can have been refused
+    if ((welcome ? this.welcomes : this.pending)[r.identity]?.[0] !== r.seq) return;
+    this.emit.push({ skipped: { identity: r.identity, seq: r.seq, class: welcome ? "welcome" : this.classes.get(r.seq)! } });
+    this.ack(welcome ? { identity: r.identity, seq: r.seq, class: "welcome" } : { identity: r.identity, seq: r.seq });
   }
 
   private ack(a: { identity: string; seq: number; class?: string }): void {
