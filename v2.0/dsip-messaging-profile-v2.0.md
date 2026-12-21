@@ -1040,8 +1040,8 @@ not authenticate is shown as such, never left out.
 DID and `roster` the group's identities. A device sends one for each group other than the personal group when it
 creates or joins it, when a commit changes its roster or its hub, and, for every group it is in, in the first
 epoch after it adds a device to the personal group or sees one join it (as it re-sends the archive keys, M§12.3).
-A record is archived like any personal-group object (M§12.2). The newest record of a group is the one at the
-highest epoch.
+A record is archived (M§12.2), as state and not as a timeline entry. Its `conversation` names the conversation it
+describes, not the personal group's own. The newest record of a group is the one at the highest epoch.
 
 (spec-gap 62) Precisely, the condition the hub and every member check:
 
@@ -1692,7 +1692,7 @@ The device encrypts it with AES-256-GCM under the current archive key: random no
   archive them again. A restored receipt is not a timeline entry. A record for a conversation the device
   has not joined yet waits until it has.
 - *(1.x, spec-gap 194)* **Nothing else is archived.** A device archives content, the receipts above, call events
-  (M§13.3) and profile cards (M§8.6). An object that is none of these, whether one this profile gives another
+  (M§13.3), profile cards (M§8.6) and group records (M§6.8; 2.0, spec-gap 220). An object that is none of these, whether one this profile gives another
   handling (M§8.1) or one the device does not know, is not archived and is not a timeline entry; an archive
   record that carries one is skipped without error, and leaves nothing behind that could make a later object a
   duplicate of it (M§8.5).

@@ -4,7 +4,7 @@
  * and what a successor group or an external commit may do.
  *
  * Spec: M§4.2 (mailbox discovery; §8.1 authority order), M§15.4 (mailbox redirection), M§6.8
- * (external joins, spec-gap 62), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
+ * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53).
  */
 import type { JsonObject } from "../did.js";
@@ -146,6 +146,74 @@ export function externalJoin(i: { kind: string; owner?: string; roster: string[]
   if (!member) return reject("external-join-not-member");
   if (i.removes.some((leaf) => leaf.identity !== joiner.identity)) return reject("external-join-removes-other");
   return { verdict: "accept" };
+}
+
+/** What a device knows of a group: its own state for it, or a sibling's `group-record`. Spec: M§6.8 (spec-gap 220) */
+export interface GroupReference {
+  group: string;
+  conversation: string;
+  kind: string;
+  /** The hub's DID. */
+  hub: string;
+  epoch: number;
+  /** The group's identities. */
+  roster: string[];
+}
+
+/** A GroupInfo as the device read it, each leaf's delegation already judged against M§6.2. Spec: M§6.8 (spec-gap 220) */
+export interface JoinGroupInfo {
+  group: string;
+  conversation: string;
+  kind: string;
+  hub: string;
+  epoch: number;
+  /** The device that signed the GroupInfo. */
+  signer: string;
+  /** `valid`: M§6.2 holds; `lapsed`: it holds but for being live (spec-gap 139); `invalid`: anything else. */
+  leaves: (Leaf & { delegation: string })[];
+}
+
+/**
+ * The test of the GroupInfo a device would join from, made before it builds an external commit: nothing about a
+ * `group-info` item is believed for a mailbox having handed it over. Accepted, it names the hub and the roster
+ * changes the device renders when it joins (M§7.3).
+ *
+ * Spec: M§6.8 "The GroupInfo a device joins from" (2.0, spec-gap 220); order of the checks: vectors README,
+ * `external-join-from`.
+ */
+export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInfo; held?: GroupReference; record?: GroupReference }): Verdict {
+  const gi = i.group_info;
+  // M§6.8: the reference is the device's own state or a sibling's group-record, whichever is at the higher epoch
+  // (its own state on a tie)
+  const ref = i.held && i.record ? (i.record.epoch > i.held.epoch ? i.record : i.held) : (i.held ?? i.record);
+  // M§6.8: with no reference a device joins only its identity's personal group; otherwise it waits to be added (M§12.3)
+  if (!ref && gi.kind !== "personal") return reject("external-join-from-unknown-group");
+  if (ref) {
+    if (gi.group !== ref.group) return reject("external-join-from-other-group");
+    if (gi.conversation !== ref.conversation || gi.kind !== ref.kind) return reject("external-join-from-other-conversation");
+    if (gi.hub !== ref.hub) return reject("external-join-from-other-hub");
+    if (gi.epoch < ref.epoch) return reject("external-join-from-older-epoch");
+  }
+  // M§6.8: a lapsed delegation is still its subject's (spec-gap 139); any other failure refuses the whole join
+  if (gi.leaves.some((leaf) => leaf.delegation !== "valid" && leaf.delegation !== "lapsed")) {
+    return reject("external-join-from-unauthenticated-leaf");
+  }
+  // M§6.8: in a personal group every leaf is the device's own identity
+  if (gi.kind === "personal" && gi.leaves.some((leaf) => leaf.identity !== i.identity)) return reject("external-join-from-not-personal");
+  // M§6.8: the signer is a leaf of an identity in the reference's roster; with no reference, of the device's own
+  const known = (identity: string): boolean => (ref ? ref.roster.includes(identity) : identity === i.identity);
+  if (!gi.leaves.some((leaf) => leaf.device === gi.signer && known(leaf.identity))) return reject("external-join-from-unknown-signer");
+  // M§6.8, M§7.3: the roster changes the device renders, as it would have had it seen their commits.
+  // Vectors README (`external-join-from`): with no reference the roster compared with is the one identity; an
+  // added identity is told once, in the order of its first leaf.
+  const roster = ref ? ref.roster : [i.identity];
+  const leafIdentities = [...new Set(gi.leaves.map((leaf) => leaf.identity))];
+  return {
+    verdict: "accept",
+    hub: gi.hub,
+    added: leafIdentities.filter((identity) => !roster.includes(identity)),
+    removed: roster.filter((identity) => !leafIdentities.includes(identity)),
+  } as Verdict;
 }
 
 /** Spec: M§5.7 (spec-gap 53) — a registration belongs to the identity: `left` only when no leaf of it remains. */
