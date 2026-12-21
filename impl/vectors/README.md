@@ -924,6 +924,10 @@ the depositor's membership (`policy.blocked`): `view.group` present and not `con
 `mailbox.unknown-group`; `view.epoch` not the hub's epoch, or no `view` → `mailbox.stale-epoch`; `view.roster` not the
 hub's roster, identity for identity and device for device (it stands for the tree hash and the confirmed transcript
 hash of the hub's view) → `policy.blocked`; the depositing `device` not a leaf of its identity → `policy.blocked`.
+`view: null` is no `view`; a `view.group` is compared even when `context.group` is absent (it then equals nothing);
+rosters compare as sets of devices per identity, whatever their order. A `group-info` with `handover_seq` at a hub
+the group left (spec-gap 128) is tested for `view.group` the same way, first (`mailbox.unknown-group`), and is not
+tested against the hub's old epoch and roster. The trace has no first GroupInfo of a group: its hub always has a view.
 A refused deposit of any class changes nothing in the snapshot. Device lists in `roster` are sorted. An `ack` is taken only for the
 head of that identity's queue (a welcome's with `class: welcome`); anything else changes nothing. Fan-out to an identity
 the commit brought in waits for its welcome's acknowledgement; a member gaining a device gets the commit *and* a welcome —

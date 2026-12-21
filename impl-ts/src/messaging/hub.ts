@@ -39,14 +39,20 @@ interface Deposit {
   expires_at?: number;
   /** spec-gap 128: on a `group-info` that brings a moved group back, the seq the other hub gave the moving commit. */
   handover_seq?: number;
-  /** spec-gap 128: the epoch and roster of that GroupInfo, which names this hub. */
-  view?: { epoch: number; roster: Record<string, string[]> };
+  /**
+   * What the hub reads in a `group-info` deposit's GroupInfo: its `group_id` when the trace gives one, its epoch,
+   * and its roster, which stands for the tree hash and the confirmed transcript hash (spec-gap 221). Absent or
+   * null, the GroupInfo could not be read. On a return (spec-gap 128) it is the GroupInfo that names this hub.
+   */
+  view?: { group?: string; epoch: number; roster: Record<string, string[]> } | null;
 }
 
 /** Trace context for a hub. */
 export interface HubContext {
   now: number;
   kind: string;
+  /** The group this hub orders: what a GroupInfo's `group_id` is compared with (spec-gap 221). */
+  group?: string;
   epoch: number;
   roster: Record<string, string[]>;
   owner?: string;
@@ -67,6 +73,22 @@ export const MLS_RETENTION_S = 2_592_000;
  */
 function sortedRoster(roster: Record<string, string[]>): Record<string, string[]> {
   return Object.fromEntries(Object.entries(roster).map(([identity, devices]) => [identity, [...devices].sort(byCodePoint)]));
+}
+
+/**
+ * Whether two rosters are the same, identity for identity and device for device, in whatever order either lists them.
+ *
+ * Spec: M§6.5 rule 1 (spec-gap 221): in the traces a roster stands for the tree hash and the confirmed transcript
+ * hash of the hub's view.
+ */
+function sameRoster(a: Record<string, string[]>, b: Record<string, string[]>): boolean {
+  const ids = Object.keys(a);
+  if (ids.length !== Object.keys(b).length) return false;
+  return ids.every((id) => {
+    const x = [...a[id]!].sort(byCodePoint);
+    const y = b[id] === undefined ? undefined : [...b[id]].sort(byCodePoint);
+    return y !== undefined && x.length === y.length && x.every((device, i) => device === y[i]);
+  });
 }
 
 /** One group at its hub. */
@@ -124,10 +146,15 @@ export class Hub implements Machine {
    * The group comes back to this hub, which it left: the view's epoch and roster, numbering from `handover_seq` + 1;
    * the queues it still holds drain as before.
    *
-   * Spec: M§7.4, M§12.2. Impl (spec-gap 128): a `handover_seq` below `next_seq` would give a seq twice.
+   * Spec: M§7.4, M§12.2; M§6.5 rule 1 (a GroupInfo that brings a group to a hub is still of the deposit's group).
+   * Impl (spec-gap 128): a `handover_seq` below `next_seq` would give a seq twice.
+   * Impl (spec-gap 221): a returning GroupInfo of another group is refused `mailbox.unknown-group`, before the
+   * return's other checks; the vectors README gives the return no order for it.
    */
   private returned(d: Deposit): void {
     const view = d.view ?? { epoch: this.epoch, roster: {} };
+    // M§6.5 rule 1 (spec-gap 221): there is no view to compare with, but the group_id MUST still be the deposit's group
+    if (view.group !== undefined && view.group !== this.ctx.group) return this.refuse(d, "mailbox.unknown-group");
     if (!(d.identity in view.roster) || d.handover_seq! < this.nextSeq) return this.refuse(d, "policy.blocked");
     this.movedTo = null;
     this.epoch = view.epoch;
@@ -160,6 +187,8 @@ export class Hub implements Machine {
       return;
     }
     if (d.class === "group-info") {
+      const reason = this.groupInfoRefusal(d);
+      if (reason !== null) return this.refuse(d, reason);
       // state, not conversation: stored as the latest and forwarded without a seq
       this.groupInfo = true;
       this.emit.push({ accepted: { to: d.device, in_reply_to: d.id } });
@@ -177,6 +206,8 @@ export class Hub implements Machine {
       if (d.epoch !== this.epoch) return this.refuse(d, "mailbox.stale-epoch");
     } else {
       // rule 2: the first valid commit for the epoch wins; a later one arrives an epoch late
+      // rule 2 (2.0, spec-gap 221): a hub's view changes only by a commit it orders — every refusal below comes
+      // before anything of the epoch, the roster or the queues is touched
       if (d.epoch === this.epoch - 1) return this.refuse(d, "mailbox.commit-conflict");
       if (d.epoch !== this.epoch) return this.refuse(d, "mailbox.stale-epoch");
       if (!this.authorized(d, d.commit)) return this.refuse(d, "policy.blocked");
@@ -207,6 +238,25 @@ export class Hub implements Machine {
     for (const to of recipients) (this.pending[to] ??= []).push(seq);
     for (const to of welcomed) (this.welcomes[to] ??= []).push(seq);
     this.flush();
+  }
+
+  /**
+   * Why a member's `group-info` deposit is refused, or null: the GroupInfo a hub keeps and hands on is one of the
+   * group as the hub has it. In order: another group's (`mailbox.unknown-group`); another epoch's, or one the hub
+   * cannot read (`mailbox.stale-epoch`); another tree's — the trace's roster stands for the tree hash and the
+   * confirmed transcript hash (`policy.blocked`); a signer that is not a leaf of the depositor's identity
+   * (`policy.blocked`). The depositor's membership was asked before.
+   *
+   * Spec: M§6.5 rule 1 (2.0, spec-gap 221); M§6.2 (the signer is a leaf that authenticates).
+   */
+  private groupInfoRefusal(d: Deposit): string | null {
+    const view = d.view ?? null;
+    if (view !== null && view.group !== undefined && view.group !== this.ctx.group) return "mailbox.unknown-group";
+    // "A GroupInfo it cannot read is refused as one of another epoch."
+    if (view === null || view.epoch !== this.epoch) return "mailbox.stale-epoch";
+    if (!sameRoster(view.roster, this.roster)) return "policy.blocked";
+    if (!(this.roster[d.identity] ?? []).includes(d.device)) return "policy.blocked";
+    return null;
   }
 
   /**

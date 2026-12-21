@@ -613,6 +613,8 @@ class Hub:
         the daemon read (it names this hub); numbering goes on from `handover_seq` + 1, never reusing a seq this hub gave
         (M§12.2), and what was ordered before the group left keeps draining."""
         view = d.get("view") or {}
+        if view.get("group", self.group) != self.group:  # spec-gap 221: the GroupInfo is of the group the deposit names
+            return self._error(d, "mailbox.unknown-group")
         roster = {i: set(devs) for i, devs in (view.get("roster") or {}).items()}
         if d["identity"] not in roster:
             return self._error(d, "policy.blocked")

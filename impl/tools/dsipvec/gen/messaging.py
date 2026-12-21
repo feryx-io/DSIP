@@ -3389,6 +3389,18 @@ def hub_change_vectors():
     # hands the machine its epoch and roster as `view`, with the `handover_seq` the other hub gave the moving commit.
     gi_fan = [{"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}]
     back = {"epoch": 4, "roster": R}
+    out.append(trace("hub-move-back-group-info-of-another-group-refused",
+                     "A GroupInfo that would bring a group back is of that group (spec-gap 221): another group's is refused "
+                     "before anything else is asked of it, the group stays away, and the true one returns it.",
+                     refs + ["M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("mv", BPH, BOB, "handshake", 1, commit=move), [acc(BPH, "mv", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                         (dep("gx", MPH, MALLORY, "group-info", handover_seq=5,
+                              view={"group": b64url_encode(uid("group-other").encode()), "epoch": 4, "roster": {MALLORY: [MPH]}}),
+                          [err(MPH, "gx", "mailbox.unknown-group")], hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                         (dep("gi", APH, ALICE, "group-info", handover_seq=5, view={**back, "group": GROUP}), [acc_nc(APH, "gi")] + gi_fan,
+                          hs(4, 6, R, {ALICE: [1], BOB: [1]}, group_info=True)),
+                     ]))
     out.append(trace("hub-move-back-returns-the-group",
                      "A group that moved away comes back: the committer's group-info deposit carries handover_seq and names this "
                      "hub again, so the hub hosts it from the GroupInfo's epoch and roster and numbers on from handover_seq + 1. "
