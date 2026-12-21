@@ -2386,16 +2386,19 @@ def open_sealed_introduction(p: dict, recipient_seed: bytes) -> dict:
     if body is None:
         return reject("sealed-plaintext-invalid")
     # §19.4: exactly `purpose`, optionally with `profile` (profile-card/1.0, spec-gap 186)
-    if not isinstance(body, dict) or not {"purpose"} <= set(body) <= {"purpose", "profile"} or not isinstance(body["purpose"], str):
+    # M§7.5 (spec-gap 226): and optionally `successor_of`, a string
+    if (not isinstance(body, dict) or not {"purpose"} <= set(body) <= {"purpose", "profile", "successor_of"}
+            or not isinstance(body["purpose"], str) or not isinstance(body.get("successor_of", ""), str)):
         return reject("sealed-plaintext-invalid")
     if len(body["purpose"]) > PURPOSE_MAX_CHARS:
         return reject("purpose-too-long")
+    succ = {"successor_of": body["successor_of"]} if "successor_of" in body else {}
     if "profile" not in body:
-        return accept(purpose=body["purpose"])
+        return accept(purpose=body["purpose"], **succ)
     card = take_card(body["profile"]) if lists_profile_card(p) else None  # a card that fails leaves the purpose
     if card is None:
-        return accept(purpose=body["purpose"], profile_ignored=True)
-    return accept(purpose=body["purpose"], profile=card)
+        return accept(purpose=body["purpose"], profile_ignored=True, **succ)
+    return accept(purpose=body["purpose"], profile=card, **succ)
 
 
 PROFILE_INFO = b"dsip profile card v1"

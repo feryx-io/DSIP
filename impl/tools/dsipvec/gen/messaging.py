@@ -2620,6 +2620,12 @@ def first_contact_vectors():
         {"check": "sealed-introduction-open", "payload": p, "recipient_seed_hex": seed.hex()}, expect))
     so("sealed-introduction-opens", "A sealed introduction opens under the recipient's key agreement key to its purpose.", good,
        accept(purpose=purpose))
+    so("sealed-introduction-successor-of", "The sealed plaintext of a successor's creator names the dead group beside the "
+       "purpose (spec-gap 226).", sealed(intro(), json.dumps({"purpose": purpose, "successor_of": GROUP}).encode()),
+       accept(purpose=purpose, successor_of=GROUP), refs=R + ["M§7.5"])
+    so("sealed-introduction-successor-of-not-a-string-refused", "It is a string.",
+       sealed(intro(), json.dumps({"purpose": purpose, "successor_of": 7}).encode()), reject("sealed-plaintext-invalid"),
+       refs=R + ["M§7.5"])
     so("sealed-introduction-wrong-recipient", "Only the recipient's key opens it.", good, reject("sealed-open-failed"), seed=mallory_seed)
     so("sealed-introduction-spliced-to-other-recipient",
        "The AAD binds id, from and to: the same sealed body under another `to` does not open.", {**good, "to": CAROL},

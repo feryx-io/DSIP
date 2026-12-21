@@ -7057,5 +7057,6 @@ and a member device that must come online. Supersedes spec-gap 61's exemption.
 Vectors (hand-authored): `messaging/successor-introduction-*` (10); re-authored for the new rule:
 `messaging/mailbox-welcome-successor-group-no-grant`, `messaging/mailbox-key-packages-for-successor`.
 
-Not vectored: the sealed plaintext's `successor_of` member and the grant the device sends; held by the
-implementations' tests.
+`messaging/sealed-introduction-successor-of*` (2) pin the sealed plaintext's new member.
+
+Not vectored: the grant the device sends; held by the implementations' tests.
