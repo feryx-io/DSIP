@@ -6706,3 +6706,45 @@ devices, their siblings and a stranger.
 
 Relay traces are not changed by this gap: a relay routes by `to` and tracks legs by the devices it delivered to
 (§12.7 rule 3), which already screens a leg it did not deliver to.
+
+## 218. §10.4, B§7.1 — a refusal of the sealed body lets the sender send in clear, and nothing bounds it
+
+**Found** 2026-12-20, reviewing §10.4 with B§7.1. **Decided (2026-12-21, user): (a).** §10.4 "Receiving" ends: an addressee that does not implement the
+extension rejects with `session.unsupported-critical-extension`, and "the sender MAY send a new message in clear if
+its policy allows". Nothing says whose refusal counts, for how long, or who decides; B§7.1 lets `pq` be sent only
+in a sealed `transports`, so the clear message also has classical media keys. §20.4's "nothing to downgrade" does
+not hold on this path. dsip-rs made a policy up (one more attempt, in clear, and sealing off from then on); the other two have no host.
+
+Choices:
+
+- **(a) Core 2.0 endpoints implement `sealed-body/1.0`, and a refusal is never followed by a clear message.**
+  2.0 does not interoperate with 1.0 (§11.4), and every 2.0 implementation seals, so the fallback serves no
+  peer that exists. An endpoint (not a relay or other service that only routes) MUST implement the extension. A
+  sender MUST seal every sealable field of a message whose addressee has a key agreement key it can resolve
+  (§10.4 item 3), and MUST NOT send in clear what it would have sealed because a message was refused: a
+  `session.unsupported-critical-extension` ends the attempt like any other reject. Clear remains only where there
+  is no key to seal to (a `did:web` document with no `keyAgreement` and no delegation), which the sender knows
+  before it sends and can show its user.
+- **(b) Keep the fallback, bound it.** The refusal counts only from a device acting for the addressee and for the
+  message it answers (spec-gap 217 gives that); the clear message is a new attempt the user is asked about, never
+  sent by the client itself; it changes nothing for any other session or peer; and a sender that has received a
+  sealed message from that identity never falls back for it.
+- **(c) As (b), without the prompt:** the client decides by a remembered per-contact fact. Quiet, and a contact's
+  one old device still turns the next call's protection off.
+
+**Chosen: (a).** §10.4 "Who seals", and the end of "Receiving". Decided with it:
+
+- `sealed-body/1.0` stays an extension by name and on the wire (`dsip.extensions`, `dsip.critical`): nothing
+  changes for a relay, and no message changes shape. Only the conformance statement (A.13 core item) and the last
+  sentence of "Receiving" change.
+- "SHOULD seal all of a message's sealable fields" becomes MUST for a 2.0 endpoint, with the exception above.
+- A client shows that a session's bodies were not sealed (the no-key case), as it shows `pq` media (B§7).
+- In dsip-rs sealing was an endpoint setting, off in the gateway, the command-line tools and the test network, and
+  a switch in the browser client. The setting goes: every endpoint seals what it can.
+
+Vectors (hand-authored), endpoint traces: `state/sealed-body-refusal-ends-the-attempt` (a `reject`
+`session.unsupported-critical-extension` ends the attempt and no second invite follows; the next `place_call`
+sends an invite as any other) and `state/sealed-body-refusal-by-error-is-only-surfaced` (an `error` with that reason
+from the invited side is surfaced and the attempt goes on to its timer). A trace does not say what a message seals
+(the engine addresses messages; its host seals them), so "seals whenever a key resolves" is held by the
+implementations' own tests, and by `envelope/` and `semantic/sealed-*`, which are unchanged.
