@@ -6,7 +6,7 @@
  * redelivery and restarts — spec-gap 59), M§7.4 (following a hub move — spec-gaps 60 and 71), M§9.4
  * (`mailbox.hub-unreachable`, spec-gap 72), M§11.2 (ephemeral is pushed, never stored), M§12.2
  * (archive: first wins), M§14.1 / §19.4 (introductions and grants held for the owner — spec-gap 54),
- * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46), M§4.3 / M§14.3 (`quota_bytes` —
+ * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
  * spec-gap 99; introductions and grants are never counted or refused for quota).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
@@ -261,9 +261,13 @@ export class Mailbox implements Machine {
 
   // ---- M§14.2 authorization
 
-  private authorized(requester: string, grant: Grant | null, successorOf?: string): boolean {
+  /**
+   * Spec: M§14.2 — `admit: open`, the owner itself, or a live grant from the owner to the requester. `successor_of`
+   * "is not among them" (2.0, spec-gap 226): a mailbox does not know who is in a group, so a successor's creator
+   * presents the grant the member's device gave it (M§7.5), on a `welcome` and on a `key-package-fetch` alike.
+   */
+  private authorized(requester: string, grant: Grant | null): boolean {
     if (this.ctx.admit === "open" || requester === this.ctx.owner) return true;
-    if (successorOf !== undefined && this.groups.has(successorOf)) return true; // M§7.5
     return (
       grant !== null && grant.from === this.ctx.owner && grant.to === requester &&
       grant.scope.some((s) => s === "dsip.message" || s === "dsip.invite") &&
@@ -283,7 +287,7 @@ export class Mailbox implements Machine {
       if (!origin || origin["group"] !== group || !fresh) return this.error(from, id, "policy.blocked");
       adder = origin["identity"] as string;
     }
-    if (!this.authorized(adder!, w["grant"] as Grant | null, w["successor_of"] as string | undefined)) {
+    if (!this.authorized(adder!, w["grant"] as Grant | null)) {
       return this.error(from, id, "policy.first-contact-required");
     }
     // spec-gap 66: the same Welcome bytes again are a redelivery; another welcome for the group is a new invitation.
@@ -423,7 +427,7 @@ export class Mailbox implements Machine {
 
   private kpFetch(f: JsonObject): void {
     const [id, from] = [f["id"] as string, f["from"] as string];
-    if (!this.authorized(f["from_identity"] as string, f["grant"] as Grant | null, f["successor_of"] as string | undefined)) {
+    if (!this.authorized(f["from_identity"] as string, f["grant"] as Grant | null)) {
       return this.error(from, id, "policy.first-contact-required");
     }
     const devices: Record<string, string> = {};

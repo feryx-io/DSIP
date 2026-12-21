@@ -168,6 +168,8 @@ function messaging(v: Vector): Json | undefined {
       return rules.successorSelect(i["candidates"] as string[]);
     case "successor-check":
       return rules.successorCheck(i["predecessor_roster"] as string[], i["creator"] as string, i["roster"] as string[]);
+    case "successor-introduction":
+      return rules.successorIntroduction(i as never);
     case "personal-group":
       return rules.personalGroup(i as never);
     case "external-join":

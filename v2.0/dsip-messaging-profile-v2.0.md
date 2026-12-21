@@ -190,8 +190,7 @@ operator closes, or the old mailbox is gone for good, the case M§7.5 exists for
 mailboxes; the old one may no longer answer. On its first binding at the new mailbox, a device of the identity:
 
 1. registers every group it is in with one `mailbox-config`, each entry `state: joined` with the group's `hub` and
-   `hub_uri` (M§5.7), so the new mailbox admits the hubs' fan-out (M§6.6) and can serve a successor's
-   `key-package-fetch` and `welcome` for those groups (M§7.5);
+   `hub_uri` (M§5.7), so the new mailbox admits the hubs' fan-out (M§6.6);
 2. syncs from `null` (M§5.4): its cursors were the old mailbox's;
 3. deposits again, through the new mailbox, whatever it had sent without an answer (M§9.3): the same MLS bytes, so a
    hub that ordered them already answers `duplicate`. A `mailbox-config` pending at the old mailbox is not re-sent; the
@@ -1317,8 +1316,11 @@ own primary mailbox as hub, the dead group's last known roster (by identity) add
   that receives one answers with a `grant` (scope `dsip.message`, `to` the creator's identity) **without asking
   its user** when all of this holds (`check: "successor-introduction"`): the owner has not blocked the sender; the
   device holds the group named; the sender's identity is in the last roster the device holds for it; and the
-  device has not already granted that identity for that predecessor. Otherwise the introduction is an ordinary
-  request. The creator then fetches KeyPackages and deposits the `welcome` with that grant. A member whose devices
+  device has not already granted that identity for that predecessor. Otherwise the device gives nothing of its
+  own accord and the introduction is treated as any other from that sender. The grant is an ordinary one
+  (M§14.2) valid for at most 7 days; the device records that it vouched when it sends it, each device for itself,
+  and a group the device has left or was removed from still counts as held while its state is kept (M§7.5: the dead
+  group stays readable). A `key-package-fetch` MAY still carry `successor_of`; it is inert. The creator then fetches KeyPackages and deposits the `welcome` with that grant. A member whose devices
   are all away is re-added when one returns.
 - Receiving clients MUST verify that the successor's creator was a member of the predecessor and
   that every added identity was in the predecessor's last roster (a successor may omit members, never
@@ -1912,7 +1914,8 @@ A stranger who wants to message reuses §19.4 unchanged in structure:
 "sealed": { "alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "<base64url, 1,120 bytes>", "ct": "<base64url>" }
 ```
 
-- The plaintext is `{"purpose": "…"}`. `purpose` is still ≤ 280 characters. To a recipient that supports
+- The plaintext is `{"purpose": "…"}`, with `successor_of` beside it when the sender re-forms a group
+  (M§7.5, spec-gap 226; it has no meaning on an introduction that is not sealed). `purpose` is still ≤ 280 characters. To a recipient that supports
   `profile-card/1.0` it MAY also hold `profile`, the introducer's profile card (§19.4).
 - HPKE `info` is `"dsip sealed introduction v1"`.
 - AAD is the UTF-8 of `id` ‖ 0x00 ‖ `from` ‖ 0x00 ‖ `to`, so a sealed body cannot be spliced into
