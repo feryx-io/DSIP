@@ -42,6 +42,46 @@ export interface SemanticContext {
   unseal_key_hex?: string;
   /** The receiver routes rather than receives: it never opens a seal. Spec: §10.4 */
   router?: boolean;
+  /** The `wss` URIs this receiver serves; with it a client `hello` is taken only at one of them. Spec: §13.2 */
+  hello_uris?: Json[];
+}
+
+/**
+ * A `wss` URI read as host, port and path, or `null` when it is not `wss://` host `[:port]` `[/path]` with no
+ * query and no fragment.
+ *
+ * Spec: §13.2 — hosts compare without regard to case, an absent port is 443, an absent path is `/`.
+ * Impl: the host is lower-cased in ASCII only; a port is one or more decimal digits and compares as a number
+ * (`:0443` is 443); an authority with userinfo (`@`), an empty port, or an unclosed IP literal is not of the
+ * form. The texts say only "their ports are equal".
+ */
+export function parseWssUri(uri: Json | undefined): { host: string; port: number; path: string } | null {
+  const m = typeof uri === "string" ? /^wss:\/\/([^\s/?#]+)(\/[^\s?#]*)?$/.exec(uri) : null;
+  if (!m) return null;
+  const authority = m[1]!;
+  if (authority.includes("@")) return null;
+  const parts = authority.startsWith("[")
+    ? /^(\[[^\]]+\])(?::(\d+))?$/.exec(authority)
+    : /^([^:]+)(?::(\d+))?$/.exec(authority);
+  if (!parts) return null;
+  const host = parts[1]!.replace(/[A-Z]/g, (c) => c.toLowerCase());
+  return { host, port: parts[2] === undefined ? 443 : Number(parts[2]), path: m[2] ?? "/" };
+}
+
+/**
+ * True when a client `hello`'s `uri` is one of the URIs the server serves.
+ *
+ * Spec: §13.2 — "Two URIs are the same when their hosts are equal without regard to case, their ports are
+ * equal (an absent port is 443) and their paths are equal exactly (an absent path is `/`)"; a URI that is
+ * not of the form equals nothing (vectors README, "Stage 7b and the `hello` URI").
+ */
+export function helloUriServed(uri: Json | undefined, served: Json[]): boolean {
+  const named = parseWssUri(uri);
+  if (!named) return false;
+  return served.some((s) => {
+    const ours = parseWssUri(s);
+    return ours !== null && ours.host === named.host && ours.port === named.port && ours.path === named.path;
+  });
 }
 
 /** Spec: §9.3 — per-event `expires_in` cap for presence. */
@@ -214,6 +254,11 @@ export function checkSemantics(payload: JsonObject, ctx: SemanticContext): Verdi
   if (type === "hello" && "in_reply_to" in payload && ctx.sent_hello_id !== undefined) {
     // §13.2, §20.5: anti-splicing — the relay's hello answers the hello this client sent.
     if (payload["in_reply_to"] !== ctx.sent_hello_id) return reject("hello-in-reply-to-mismatch");
+  }
+  if (type === "hello" && !("in_reply_to" in payload) && Array.isArray(ctx.hello_uris)) {
+    // §13.2 (spec-gap 219): a server accepts a client `hello` only when `uri` is a URI it serves; the server's
+    // own `hello` (the form with `in_reply_to`) carries no `uri` and is not tested.
+    if (!helloUriServed(payload["uri"], ctx.hello_uris)) return reject("hello-uri-not-served", "transport.hello-rejected");
   }
   if (type === "presence" && "device" in payload && payload["device"] !== payload["from"]) {
     // P§3: a record's `device`, when present, is its signer; without it, a v0.16-form record (P§4).

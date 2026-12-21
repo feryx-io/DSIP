@@ -92,6 +92,17 @@ def vectors() -> list[dict]:
     out.append(tv("client-hello-uri-one-of-several", "A server may serve several URIs.", ["§13.2"],
                   hello_at("h-second", "wss://relay.example.com:8443/dsip"), bound,
                   ctx=default_context(hello_uris=["wss://relay.example.com/dsip", "wss://relay.example.com:8443/dsip"])))
+    out.append(tv("client-hello-uri-port-with-leading-zero", "Ports compare as numbers: :0443 is 443.", ["§13.2"],
+                  hello_at("h-0443", "wss://relay.example.com:0443/dsip"), bound, ctx=served))
+    out.append(tv("client-hello-uri-empty-port", "A colon with no port is not a URI of the form: it equals nothing.", ["§13.2"],
+                  hello_at("h-noport", "wss://relay.example.com:/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-with-userinfo", "Nor is one with userinfo before the host.", ["§13.2"],
+                  hello_at("h-user", "wss://relay@relay.example.com/dsip"), refused, ctx=served))
+    out.append(tv("client-hello-uri-ipv6-literal", "A bracketed IPv6 literal is a host; its hex digits compare without regard to case.",
+                  ["§13.2"], hello_at("h-v6", "wss://[2001:DB8::1]:8443/dsip"), bound,
+                  ctx=default_context(hello_uris=["wss://[2001:db8::1]:8443/dsip"])))
+    out.append(tv("client-hello-uri-nothing-served", "A server that serves no URI takes no client hello.", ["§13.2"],
+                  hc_env, refused, ctx=default_context(hello_uris=[])))
     out.append(tv("client-hello-to-this-server", "A hello MAY also name the server's DID.", ["§13.2"],
                   hello_at("h-to", "wss://relay.example.com/dsip", to=F.RELAY_WEB), bound, ctx=served))
     out.append(tv("client-hello-to-another-server", "A hello that names another server's DID is refused, whatever URI it names.",

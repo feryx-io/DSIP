@@ -152,7 +152,7 @@ def selection_is_subset(selection: dict, offer: dict) -> bool:
 def served_uri(uri: str) -> tuple | None:
     """§13.2 (spec-gap 219): a `wss` URI as the parts it is compared by — host in lower case, the port (443 when
     absent), the path (`/` when absent). None for anything else."""
-    m = re.fullmatch(r"wss://(\[[0-9A-Fa-f:.]+\]|[^\s/?#:\[\]]+)(?::([0-9]{1,5}))?(/[^\s?#]*)?", uri) if isinstance(uri, str) else None
+    m = re.fullmatch(r"wss://(\[[0-9A-Fa-f:.]+\]|[^\s/?#:@\[\]]+)(?::([0-9]{1,5}))?(/[^\s?#]*)?", uri) if isinstance(uri, str) else None
     if m is None:
         return None
     return m.group(1).lower(), int(m.group(2) or 443), m.group(3) or "/"

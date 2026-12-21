@@ -258,7 +258,11 @@ addressed to it) turns the stage off. `context.hello_uris` lists the `wss` URIs 
 stage 14, a `hello` without `in_reply_to` is `hello-uri-not-served` unless its `uri` equals one of them, where two
 URIs are equal when their hosts are equal after ASCII lower-casing, their ports are equal (absent: 443) and their
 paths are equal byte for byte (absent: `/`). A `uri` is `wss://` host `[:port]` `[/path]` with no query and no
-fragment (the schema's pattern); a listed or named URI that is not of that form equals nothing. A `hello` that
+fragment. The host is a bracketed IPv6 literal (`[` hex digits, `:` and `.` `]`) or one or more characters other
+than whitespace, `/`, `?`, `#`, `:`, `@`, `[` and `]` (so no userinfo); the port is one to five decimal digits,
+compared as a number (`:0443` is 443); only ASCII letters are lower-cased, and nothing is percent-decoded. The
+schema's pattern is looser: a listed or named URI that is not of this form equals nothing, and an empty
+`context.hello_uris` serves nothing. The check does not depend on `context.router`. A `hello` that
 carries `in_reply_to` is the server's form and is not tested.
 
 **Stage 7 in detail** (§7.4; spec-gap 207). The candidates are every delegation that names the subject and the
