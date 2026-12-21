@@ -448,6 +448,7 @@ class Hub:
         self.now = ctx["now"]
         self.kind = ctx.get("kind", "direct")
         self.owner = ctx.get("owner")
+        self.group = ctx.get("group")
         self.epoch = ctx["epoch"]
         self.next_seq = ctx.get("next_seq", 1)
         self.roster = {i: set(d) for i, d in ctx["roster"].items()}
@@ -506,6 +507,17 @@ class Hub:
             # M§6.5 rule 6 / M§6.8: the hub keeps the latest GroupInfo so a returning device can
             # external-join, and forwards it to the members' mailboxes. Never sequenced.
             if ident not in self.roster:
+                return self._error(d, "policy.blocked")
+            # spec-gap 221: the GroupInfo describes the group as this hub has it. `view` is what the daemon read of it:
+            # its group id, its epoch, and its leaves (standing for the tree hash and the confirmed transcript hash).
+            view = d.get("view") or {}
+            if view.get("group", self.group) != self.group:
+                return self._error(d, "mailbox.unknown-group")
+            if view.get("epoch") != self.epoch:
+                return self._error(d, "mailbox.stale-epoch")
+            if {i: sorted(v) for i, v in (view.get("roster") or {}).items()} != {i: sorted(v) for i, v in self.roster.items()}:
+                return self._error(d, "policy.blocked")
+            if d["device"] not in self.roster[ident]:  # its signer is a current leaf: the depositor's own
                 return self._error(d, "policy.blocked")
             self.group_info = True
             return [{"accepted": {"to": d["device"], "in_reply_to": d["id"]}}] + [

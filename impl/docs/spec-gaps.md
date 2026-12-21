@@ -6860,3 +6860,31 @@ vectors README.
 Not vectored: "state kept until `accepted` from the reference's hub" and "every leaf is shown" are device
 behaviour with no pinned check; held by the implementations' own tests. When a device sends a `group-record` is
 not traced.
+
+## 221. M§6.5 — a hub's `group-info` is tested only for who deposits it; a refused commit's effect is not stated
+
+**Found** 2026-12-20, reviewing M§6.5 with M§6.8. **Decided (2026-12-21, user): (a).**
+
+Rule 1 said a hub "also accepts a `group-info` deposit from a member: that one is stored as the group's latest
+GroupInfo and forwarded". The depositor's membership was the only test, so what the hub kept, and what every
+member's mailbox was handed as the group's latest, was whatever a member sent under that group's name. Rule 2
+refuses a commit that fails validation or M§7.3 and did not say the hub's view is then as it was.
+
+Choices considered:
+
+- **(a)** the GroupInfo must describe the hub's own view: group id, epoch, tree hash, confirmed transcript hash,
+  and a signer that is a current leaf of the depositor's.
+- **(b)** members stop depositing `group-info`; it travels only on a commit. Smaller, but a hub that lost its
+  GroupInfo has none until the next commit.
+
+**Chosen: (a)**, with (b)'s substance as a SHOULD. M§6.5 rule 1 and rule 2. Decided with it: the tokens
+(`mailbox.unknown-group` for another group, `mailbox.stale-epoch` for another epoch or an unreadable GroupInfo,
+`policy.blocked` for another tree or signer) and their order; the first GroupInfo and a handover keep their own
+rules and gain the group id test. "A hub's view changes only by a commit it orders" is a statement, not a choice.
+
+Vectors (hand-authored): `messaging/hub-group-info-*` (nine refusals and their order, each followed by a true
+GroupInfo still being taken; `…-follows-the-epoch`) and `messaging/hub-refused-commit-changes-nothing`. In the hub
+trace `view` is what the hub read of the GroupInfo; its `roster` stands for the two hashes.
+
+Not vectored: the hash comparison itself (the trace has no MLS), and the group id test on a first GroupInfo and a
+handover; held by the implementations' own tests.

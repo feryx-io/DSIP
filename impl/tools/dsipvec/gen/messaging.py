@@ -830,14 +830,64 @@ def hub_vectors():
                      "The hub keeps each group's latest GroupInfo — what a returning device external-joins from — and "
                      "forwards it to the members' mailboxes. It is not sequenced and does not advance the epoch.",
                      ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
-                         (dep("gi1", APH, ALICE, "group-info", 1),
+                         (dep("gi1", APH, ALICE, "group-info", 1, view={"group": GROUP, "epoch": 1, "roster": R}),
                           [acc_nc(APH, "gi1"), {"fanout": {"to": ALICE, "class": "group-info"}},
                            {"fanout": {"to": BOB, "class": "group-info"}}], hs(1, 1, R, group_info=True)),
-                         (dep("gi2", APH, ALICE, "group-info", 1, digest="gi2"),
+                         (dep("gi2", APH, ALICE, "group-info", 1, digest="gi2", view={"epoch": 1, "roster": R}),
                           [acc_nc(APH, "gi2"), {"fanout": {"to": ALICE, "class": "group-info"}},
                            {"fanout": {"to": BOB, "class": "group-info"}}], hs(1, 1, R, group_info=True)),
                          (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
                           hs(1, 2, R, {ALICE: [1], BOB: [1]}, group_info=True)),
+                     ]))
+    # spec-gap 221: the GroupInfo a hub keeps and hands on is one of the group as the hub has it
+    V = {"group": GROUP, "epoch": 1, "roster": R}
+    gi_ok = [acc_nc(APH, "gi"), {"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}]
+
+    def gi_refused(vid, desc, view, reason, device=APH, **kw):
+        out.append(trace(f"hub-group-info-{vid}", desc, ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
+            (dep("gi-x", device, ALICE, "group-info", view=view, **kw), [err(device, "gi-x", reason)], hs(1, 1, R)),
+            (dep("gi", APH, ALICE, "group-info", view=V), gi_ok, hs(1, 1, R, group_info=True)),
+        ]))
+    gi_refused("of-another-group-refused", "A GroupInfo of another group is not this group's, whoever deposits it; the hub "
+               "keeps none of it and a true one is still taken.", {**V, "group": b64url_encode(uid("group-other").encode())},
+               "mailbox.unknown-group")
+    gi_refused("older-epoch-refused", "A GroupInfo of an epoch the group has left.", {**V, "epoch": 0}, "mailbox.stale-epoch")
+    gi_refused("later-epoch-refused", "Or of one the hub has not ordered.", {**V, "epoch": 2}, "mailbox.stale-epoch")
+    gi_refused("other-tree-refused", "The right group and epoch with other leaves: its tree is not the hub's.",
+               {**V, "roster": {ALICE: [ALA, APH], BOB: [BPH], MALLORY: [MPH]}}, "policy.blocked")
+    gi_refused("fewer-leaves-refused", "A leaf missing is another tree too.", {**V, "roster": {ALICE: [APH], BOB: [BPH]}},
+               "policy.blocked")
+    gi_refused("unread-refused", "A GroupInfo the hub could not read describes nothing.", None, "mailbox.stale-epoch")
+    gi_refused("signer-not-a-leaf-refused", "The depositor signs the GroupInfo with a leaf of the group: a device of a member "
+               "identity that has no leaf does not.", V, "policy.blocked", device=BTAB)
+    gi_refused("order-group-before-epoch", "Refusal order: the group id before the epoch.",
+               {"group": b64url_encode(uid("group-other").encode()), "epoch": 0, "roster": {}}, "mailbox.unknown-group")
+    gi_refused("order-epoch-before-tree", "The epoch before the tree.", {**V, "epoch": 0, "roster": {}}, "mailbox.stale-epoch")
+    out.append(trace("hub-group-info-follows-the-epoch", "After a commit the GroupInfo is the new epoch's, with the new leaves; "
+                     "the one that was good before is not.", ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
+                         (dep("k", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []},
+                              digest="k-221"), [err(APH, "k", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k2", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
+                          [acc(BPH, "k2", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"),
+                           {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}],
+                          hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                         (dep("gi-old", APH, ALICE, "group-info", view=V), [err(APH, "gi-old", "mailbox.stale-epoch")],
+                          hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                         (dep("gi", APH, ALICE, "group-info", view={"epoch": 2, "roster": {ALICE: [ALA, APH], BOB: [BTAB, BPH]}}),
+                          gi_ok, hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]},
+                                    group_info=True)),
+                     ]))
+    out.append(trace("hub-refused-commit-changes-nothing", "A hub's view changes only by a commit it orders: after one refused "
+                     "for its roster change (M§7.3) and one refused as invalid, the next good commit for the same epoch is "
+                     "ordered against the same roster.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
+                         (dep("r1", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
+                          [err(APH, "r1", "policy.blocked")], hs(1, 1, R)),
+                         (dep("r2", APH, ALICE, "handshake", 1, commit={"valid": False, "adds": [{"identity": CAROL, "device": CPH}],
+                                                                        "removes": []}),
+                          [err(APH, "r2", "policy.blocked")], hs(1, 1, R)),
+                         (dep("ok", BPH, BOB, "handshake", 1, commit={"adds": [], "removes": []}),
+                          [acc(BPH, "ok", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
     out.append(trace("hub-group-info-from-non-member-refused",
                      "Only a member may publish the group's GroupInfo.", ["M§6.5"], "hub-trace", hub_ctx(), [
