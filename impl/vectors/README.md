@@ -929,8 +929,10 @@ hash of the hub's view) → `policy.blocked`; the depositing `device` not a leaf
 A commit that carries `group_info` (the member is present; `null` is one the hub could not read) is refused
 `policy.blocked`, after its validity and M§7.3, unless `group_info.group` is absent or `context.group`, its `epoch` is
 the hub's epoch + 1, its `roster` is the hub's roster with the commit's removes and adds applied, and the depositing
-`device` is in it. Ordered, the hub's `group_info` becomes `true` and `{fanout: {to, class: group-info}}` goes to each
-identity of the new roster, in sorted order, after the commit's fan-out and welcomes. `view: null` is no `view`; a `view.group` is compared even when `context.group` is absent (it then equals nothing);
+`device` is in it under the depositor's identity. Ordered, the hub's `group_info` becomes `true` and
+`{fanout: {to, class: group-info}}` goes to each identity of the new roster, in sorted order, after the commit's
+fan-out and welcomes: at once, also to an identity whose welcome is not yet acknowledged, and also when the commit
+moves the group (`moves_to`). A re-deposit answered `duplicate` is not tested or handed on again. `view: null` is no `view`; a `view.group` is compared even when `context.group` is absent (it then equals nothing);
 rosters compare as sets of devices per identity, whatever their order. A `group-info` with `handover_seq` at a hub
 the group left (spec-gap 128) is tested for `view.group` the same way, first (`mailbox.unknown-group`), and is not
 tested against the hub's old epoch and roster. The trace has no first GroupInfo of a group: its hub always has a view.
