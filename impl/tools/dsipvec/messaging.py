@@ -43,10 +43,10 @@ HANDOVER_WAIT_S = 300          # M§7.4 (spec-gap 71): how long a mailbox holds 
 MESSAGE_SCHEMAS = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put",
                    "mailbox-config", "welcome-origin"]
 OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "call-event", "archive-record", "recording-acceptance",
-                  "call-record", "profile-card"]
+                  "call-record", "profile-card", "group-record"]
 MESSAGING_PROFILE = "messaging/2.0"
 # objects that are state, applied once by id and never a timeline entry (spec-gaps 63, 64, 68; a card, spec-gap 193)
-STATE_OBJECTS = ("receipt", "call-event", "profile-card")
+STATE_OBJECTS = ("receipt", "call-event", "profile-card", "group-record")
 
 # Registries (M§17). Membership is checked here; the schemas only check token shape.
 DEPOSIT_CLASSES = {"handshake", "application", "welcome", "group-info", "ephemeral", "archive", "introduction", "grant"}
@@ -213,7 +213,7 @@ def check_object(o: dict, ctx: dict) -> dict:
     if name in ("content", "receipt", "profile-card"):
         if abs(U.timestamp_ms(o["id"]) // 1000 - o["sent_at"]) > ULID_TOLERANCE_S:
             return reject("ulid-sent-at-mismatch")
-    if name in ("archive-key", "call-event", "recording-acceptance") and ctx.get("conversation_kind") != "personal":  # M§12.1, M§13.3, C§5
+    if name in ("archive-key", "call-event", "recording-acceptance", "group-record") and ctx.get("conversation_kind") != "personal":  # M§12.1, M§13.3, C§5
         return reject("personal-group-only")
     if name == "call-record":
         return check_call_record(o, ctx)
@@ -403,6 +403,44 @@ def check_external_join(inp: dict) -> dict:
     if any(r["identity"] != j["identity"] for r in inp.get("removes", [])):
         return reject("external-join-removes-other")
     return accept()
+
+
+def check_external_join_from(inp: dict) -> dict:
+    """M§6.8 (spec-gap 220): the GroupInfo a device may join from by external commit, checked before it builds one.
+
+    The reference is what the device already knows of the group: the state it holds (`held`) or the `group-record`
+    a sibling wrote to the personal group (`record`), whichever is at the higher epoch (`held` on a tie). A personal
+    group needs none: its test is that every leaf is the device's own identity. The GroupInfo must be the same
+    group, conversation, kind and hub, at no lower an epoch; every leaf's delegation was signed by its subject
+    (`valid` or `lapsed`, never `invalid`); and its signer is a leaf of an identity the reference's roster names.
+    Accepted, it tells the identities that came and went since the reference (rendered, M§7.3) and the hub whose
+    `accepted` completes the join.
+    """
+    gi, me = inp["group_info"], inp["identity"]
+    refs = [r for r in (inp.get("held"), inp.get("record")) if r]
+    ref = max(refs, key=lambda r: r["epoch"]) if refs else None  # max keeps the first on a tie: held
+    leaves = gi["leaves"]
+    if ref is None and gi["kind"] != "personal":
+        return reject("external-join-from-unknown-group")
+    if ref is not None:
+        if gi["group"] != ref["group"]:
+            return reject("external-join-from-other-group")
+        if gi["conversation"] != ref["conversation"] or gi["kind"] != ref["kind"]:
+            return reject("external-join-from-other-conversation")
+        if gi["hub"] != ref["hub"]:
+            return reject("external-join-from-other-hub")
+        if gi["epoch"] < ref["epoch"]:
+            return reject("external-join-from-older-epoch")
+    if any(l["delegation"] not in ("valid", "lapsed") for l in leaves):
+        return reject("external-join-from-unauthenticated-leaf")
+    if gi["kind"] == "personal" and any(l["identity"] != me for l in leaves):
+        return reject("external-join-from-not-personal")
+    known = set(ref["roster"]) if ref is not None else {me}
+    if not any(l["device"] == gi["signer"] and l["identity"] in known for l in leaves):
+        return reject("external-join-from-unknown-signer")
+    now = list(dict.fromkeys(l["identity"] for l in leaves))
+    before = ref["roster"] if ref is not None else [me]
+    return accept(hub=gi["hub"], added=[i for i in now if i not in before], removed=[i for i in before if i not in now])
 
 
 class Hub:
@@ -2489,6 +2527,8 @@ def run(v: dict) -> dict:
         return peer_timeline(inp)
     if check == "external-join":
         return check_external_join(inp)
+    if check == "external-join-from":
+        return check_external_join_from(inp)
     if check == "leave-proposals":
         return leave_proposals(inp)
     if check == "roster-change":

@@ -170,6 +170,8 @@ function messaging(v: Vector): Json | undefined {
       return rules.successorCheck(i["predecessor_roster"] as string[], i["creator"] as string, i["roster"] as string[]);
     case "external-join":
       return rules.externalJoin(i as never);
+    case "external-join-from":
+      return rules.externalJoinFrom(i as never);
     case "leave-proposals":
       return rules.leaveProposals(i as never);
     case "roster-change":

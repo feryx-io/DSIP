@@ -1,0 +1,45 @@
+{
+  "vector": "messaging/external-join-from-order-epoch-before-leaves",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The epoch before the leaves.",
+  "spec_ref": [
+    "M§6.8"
+  ],
+  "context": {},
+  "input": {
+    "check": "external-join-from",
+    "identity": "did:web:example.com:users:bob",
+    "group_info": {
+      "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+      "conversation": "01K742SG00BD9A2HX7147KYARZ",
+      "kind": "group",
+      "hub": "did:web:mbx.alice.example",
+      "epoch": 1,
+      "signer": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "leaves": [
+        {
+          "identity": "did:web:alice.example",
+          "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+          "delegation": "invalid"
+        }
+      ]
+    },
+    "held": {
+      "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+      "conversation": "01K742SG00BD9A2HX7147KYARZ",
+      "kind": "group",
+      "hub": "did:web:mbx.alice.example",
+      "epoch": 7,
+      "roster": [
+        "did:web:alice.example",
+        "did:web:example.com:users:bob",
+        "did:web:carol.example"
+      ]
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "external-join-from-older-epoch"
+  }
+}

@@ -999,6 +999,40 @@ device's decision: it cannot see whether a sibling is online, and this profile s
 hub (M§7.5). Nothing on the wire depends on it. A device that joins while a sibling also adds it produces two valid
 commits; the later one loses its conflict and is not re-proposed, since it is no longer needed (M§6.5, spec-gap 58).
 
+**The GroupInfo a device joins from (2.0, spec-gap 220).** A `group-info` item is something a mailbox handed the
+device, and nothing about it is believed for that. Before it builds an external commit the device checks the
+GroupInfo against what it already knows of the group, its **reference**: the state it holds or held for the
+group, or the `group-record` (below) one of its identity's devices wrote to the personal group, whichever is at the
+higher epoch (its own state on a tie). The pinned rule (`check: "external-join-from"`):
+
+- With no reference, a device joins only its identity's personal group. For any other group it waits to be added
+  (M§12.3) (`external-join-from-unknown-group`).
+- The GroupInfo's `group_id` is the reference's (`-other-group`); its `dsip_conversation` names the same
+  `conversation` and `kind` (`-other-conversation`) and the same hub DID (`-other-hub`); its epoch is not lower
+  (`-older-epoch`).
+- Every leaf's delegation was signed by its subject and names its device and its MLS key (M§6.2). A leaf whose
+  delegation is no longer live is still that subject's (spec-gap 139) and does not stop the join; any other
+  failure refuses the whole join (`-unauthenticated-leaf`): a leaf the device cannot name is never passed over.
+- In a personal group every leaf is the device's own identity (`-not-personal`).
+- The GroupInfo's signer is a leaf of an identity in the reference's roster; with no reference, of the device's
+  own identity (`-unknown-signer`).
+- The identities the GroupInfo's leaves add to the reference's roster, and those it lacks, are roster changes the
+  device renders when it joins, as it would have had it seen their commits (M§7.3).
+
+A refusal is surfaced to the user and nothing is joined. A device that holds state for the group **keeps it until
+the join is complete**: the join is complete when the hub the *reference* names answers `accepted` for the external
+commit, and an `accepted` from anywhere else completes nothing. A device keeps the latest `group-info` item per
+group; it does not act on one until it joins. A device shows every leaf of a group it is in, and a leaf that does
+not authenticate is shown as such, never left out.
+
+**The `group-record`** (2.0, spec-gap 220) is a content object of the personal group (M§8.1):
+`{"object": "group-record", "group", "conversation", "kind", "hub", "epoch", "roster", "at"}`, with `hub` the hub's
+DID and `roster` the group's identities. A device sends one for each group other than the personal group when it
+creates or joins it, when a commit changes its roster or its hub, and, for every group it is in, in the first
+epoch after it adds a device to the personal group or sees one join it (as it re-sends the archive keys, M§12.3).
+A record is archived (M§12.2), as state and not as a timeline entry. Its `conversation` names the conversation it
+describes, not the personal group's own. The newest record of a group is the one at the highest epoch.
+
 (spec-gap 62) Precisely, the condition the hub and every member check:
 
 - The **joiner** is the identity and device of the external commit's own leaf, the one its update path
@@ -1234,6 +1268,7 @@ only, no floats). Its `object` member discriminates:
 | `recording-acceptance` | the user's acceptance of a recorded conversation, personal group only (v0.10) | Recording Profile C§5 |
 | `call-record` | one call leg's record for the organisation's record-keeper, direct conversations only (v0.13) | Recording Profile C§9 |
 | `profile-card` | the sender's profile card as it is now, direct conversations only (1.x, spec-gap 193) | M§8.6 |
+| `group-record` | what a device knows of a group it is in, personal group only (2.0, spec-gap 220) | M§6.8 |
 
 An unknown `object` MUST be ignored (not rendered, not an error).
 
@@ -1367,8 +1402,8 @@ it allows fits: 180 s at 1 Mbit/s, video and audio together, is about 22.5 MB. I
   processed (the contiguous position of M§6.5 and any seq processed beyond a gap) and MUST treat a
   redelivered item with such a seq as a duplicate without decrypting it — after a restart, a
   `mailbox.cursor-invalid` re-sync from `null`, or a second mailbox. A `welcome` for a group the
-  device has joined is likewise a duplicate; unsequenced `group-info` is state and is simply applied
-  again. (v0.15, spec-gap 127) A device whose identity a commit removes from a group is no longer joined
+  device has joined is likewise a duplicate; unsequenced `group-info` is state and is simply kept
+  again (it is acted on only at an external join, after the checks of M§6.8). (v0.15, spec-gap 127) A device whose identity a commit removes from a group is no longer joined
   to it: it deletes the group's MLS state and its gap tracking, and a later `welcome` for the group is processed as a
   join from its own `seq` (spec-gap 83). The processed `seq` positions are kept, so a redelivery of an item from
   before the removal stays a duplicate.
@@ -1647,7 +1682,7 @@ The device encrypts it with AES-256-GCM under the current archive key: random no
   archive them again. A restored receipt is not a timeline entry. A record for a conversation the device
   has not joined yet waits until it has.
 - *(1.x, spec-gap 194)* **Nothing else is archived.** A device archives content, the receipts above, call events
-  (M§13.3) and profile cards (M§8.6). An object that is none of these, whether one this profile gives another
+  (M§13.3), profile cards (M§8.6) and group records (M§6.8; 2.0, spec-gap 220). An object that is none of these, whether one this profile gives another
   handling (M§8.1) or one the device does not know, is not archived and is not a timeline entry; an archive
   record that carries one is skipped without error, and leaves nothing behind that could make a later object a
   duplicate of it (M§8.5).
@@ -1668,8 +1703,10 @@ The device encrypts it with AES-256-GCM under the current archive key: random no
    none of its KeyPackages (a sibling's) as acknowledged but not as a join (M§8.5); and collapses an
    archive record and an MLS copy of the same object (M§8.5).
 
-If no existing device is available, the new device joins the personal group and its conversation
-groups by external commit (M§6.8). It then has archive keys only if the identity's recovery
+If no existing device is available, the new device joins the personal group by external commit (M§6.8), and
+those conversation groups for which it holds a `group-record` (2.0, spec-gap 220): one it can read, from the
+archive or re-sent by a sibling. With none it is in no conversation group until a sibling adds it or the
+conversation's members remove its identity and add it again (M§7.3), and the client MUST say so. It then has archive keys only if the identity's recovery
 arrangement preserved them (§7.6: an escrowed or backed-up archive key is deployment guidance).
 Otherwise, earlier history is unrecoverable, and the client MUST say so.
 
@@ -2241,4 +2278,5 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
