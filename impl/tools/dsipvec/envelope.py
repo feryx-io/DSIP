@@ -69,6 +69,8 @@ class Context:
     supported: dict[str, Any] = field(default_factory=lambda: {"core": "2.0", "profiles": [], "extensions": []})
     revocations: list = field(default_factory=list)
     key_records: list = field(default_factory=list)
+    addressed_as: list | None = None   # the DIDs this receiver acts on envelopes for (stage 7b); None: not stated
+    router: bool = False               # the receiver routes what is not addressed to it (stage 7b does not apply)
 
     @staticmethod
     def from_vector(ctx: dict) -> "Context":
@@ -80,6 +82,8 @@ class Context:
             supported=ctx.get("supported") or {"core": "2.0", "profiles": ["interactive-media/1.0"], "extensions": []},
             revocations=list(ctx.get("revocations", []) or []),
             key_records=list(ctx.get("key_records", []) or []),
+            addressed_as=ctx.get("addressed_as"),
+            router=bool(ctx.get("router")),
         )
 
 
@@ -359,6 +363,11 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
         if not b.ok:
             return Verdict.reject(b.code, hello_reason, b.detail), None
         identity = p["on_behalf_of"]
+
+    # Stage 7b (spec-gap 219): an envelope the receiver would act on is addressed to it. A router passes on what is
+    # addressed elsewhere; a `to` that is not a string is left for the schema (stage 13).
+    if ctx.addressed_as is not None and not ctx.router and isinstance(p.get("to"), str) and p["to"] not in ctx.addressed_as:
+        return Verdict.reject("misdirected", hello_reason or "transport.misdirected"), None
 
     # Stage 8–9: expiry ordering, replay window, expiry
     ia, ea = p["issued_at"], p["expires_at"]

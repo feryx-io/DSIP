@@ -47,8 +47,13 @@ def session_msg(msg_type: str, label: str, session: str, frm: str, to: str, at: 
     return base(msg_type, label, frm, at, to=to, session=session, **kw)
 
 
-def hello_client(label="hello", frm=None, on_behalf_of=None, at=NOW, **kw) -> dict:
+HELLO_URI = "wss://relay.example.com/dsip"   # the URI fixtures.did_web_document advertises for the relay
+
+
+def hello_client(label="hello", frm=None, on_behalf_of=None, at=NOW, uri=HELLO_URI, **kw) -> dict:
     p = base("hello", label, frm or F.did("bob-phone"), at, version=F.VERSION_TRANSPORT, bindings=["ws/2.0"], **kw)
+    if uri is not None:
+        p["uri"] = uri   # §13.2 (spec-gap 219): the URI the hello was sent to
     if on_behalf_of:
         p["on_behalf_of"] = on_behalf_of
     return p

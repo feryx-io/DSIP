@@ -25,6 +25,7 @@
       ],
       "issued_at": 1760000000,
       "expires_at": 1760000030,
+      "uri": "wss://relay.example.com/dsip",
       "on_behalf_of": "did:web:example.com:users:bob"
     }
   },

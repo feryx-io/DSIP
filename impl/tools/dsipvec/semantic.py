@@ -5,6 +5,7 @@ Spec: §11, §10.3, §10.4, §9.3, §9.4, §13.2, §14.2, §15, §19.4; Presence
 """
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from .registry import (resolve_reason, effective_answered_by, effective_progress_status, effective_integrity,
@@ -148,9 +149,23 @@ def selection_is_subset(selection: dict, offer: dict) -> bool:
     return True
 
 
+def served_uri(uri: str) -> tuple | None:
+    """§13.2 (spec-gap 219): a `wss` URI as the parts it is compared by — host in lower case, the port (443 when
+    absent), the path (`/` when absent). None for anything else."""
+    m = re.fullmatch(r"wss://(\[[0-9A-Fa-f:.]+\]|[^\s/?#:\[\]]+)(?::([0-9]{1,5}))?(/[^\s?#]*)?", uri) if isinstance(uri, str) else None
+    if m is None:
+        return None
+    return m.group(1).lower(), int(m.group(2) or 443), m.group(3) or "/"
+
+
 def check_semantic(payload: dict, ctx: dict, encoded_size: int | None = None) -> Verdict:
     """Stage 14. `ctx` is the raw vector context dict."""
     t = payload["type"]
+    if t == "hello" and "in_reply_to" not in payload and ctx.get("hello_uris") is not None:
+        # §13.2 (spec-gap 219): a client hello is for the URI it names, and a server takes it only at a URI it serves
+        named = served_uri(payload.get("uri"))
+        if named is None or named not in [served_uri(u) for u in ctx["hello_uris"]]:
+            return Verdict.reject("hello-uri-not-served", "transport.hello-rejected")
     if t == "hello" and "in_reply_to" in payload and ctx.get("sent_hello_id") is not None:
         if payload["in_reply_to"] != ctx["sent_hello_id"]:  # §13.2 / §20.5 anti-splicing
             return Verdict.reject("hello-in-reply-to-mismatch")

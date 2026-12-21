@@ -114,6 +114,10 @@ def vectors() -> list[dict]:
            "reason": "transport.hello-required", "issued_at": NOW, "expires_at": NOW + 30}
     out.append(sv("error-reason-registered", "transport.hello-required on error.", ["§15.4"], err,
                   accept(effective={"reason": "transport.hello-required", "fallback": "none"})))
+    out.append(sv("reason-transport-misdirected-registered", "transport.misdirected is registered for error: a service's answer to "
+                  "an envelope addressed to another receiver (§10.2, spec-gap 219).", ["§10.2", "§15.4"],
+                  {**err, "id": uid("errmis"), "reason": "transport.misdirected"},
+                  accept(effective={"reason": "transport.misdirected", "fallback": "none"})))
     # §13.2 (spec-gap 158): a relay that replaces a connection says so on it, and the client does not reconnect
     out.append(sv("reason-transport-replaced-registered", "transport.replaced is registered for error: the relay closes a "
                   "connection replaced by the device's newer hello with it (§13.2, spec-gap 158).", ["§13.2", "§15.4"],

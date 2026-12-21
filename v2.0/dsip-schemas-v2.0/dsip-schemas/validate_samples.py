@@ -111,7 +111,7 @@ cases.append(("update", {
 
 cases.append(("hello", {
     "dsip": {**DSIP, "profiles": []}, "type": "hello", "id": U["hel"],
-    "from": BOB_DEV, "on_behalf_of": BOB, "bindings": ["ws/2.0"],
+    "from": BOB_DEV, "on_behalf_of": BOB, "bindings": ["ws/2.0"], "uri": "wss://relay.example.com/dsip",
     "issued_at": NOW, "expires_at": NOW + 30,
 }, True, "valid client hello"))
 

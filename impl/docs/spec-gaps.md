@@ -6748,3 +6748,77 @@ sends an invite as any other) and `state/sealed-body-refusal-by-error-is-only-su
 from the invited side is surfaced and the attempt goes on to its timer). A trace does not say what a message seals
 (the engine addresses messages; its host seals them), so "seals whenever a key resolves" is held by the
 implementations' own tests, and by `envelope/` and `semantic/sealed-*`, which are unchanged.
+
+## 219. §13.2, §20.5, vectors README — a client `hello` names no relay, and no pipeline stage checks `to`
+
+**Found** 2026-12-20, reviewing §13.2 with §20.5. Two things of one kind. **Decided (2026-12-21, user): (a) for the
+`hello`, (e) with the new token for the rest.**
+
+**A client `hello` is not bound to the server it is sent to.** It has `from`, `on_behalf_of` and `bindings`, and
+the schema admits no other field. §20.5 binds the relay's `hello` to the exchange (`in_reply_to`); nothing binds
+the client's, so within its 30 seconds it is as good at any other relay or mailbox the device could bind to as at
+the one it was sent to. A device says `hello` to servers that are not its own whenever it dials a peer's relay or
+a contact's mailbox.
+
+Choices:
+
+- **(a) The `hello` names the URI it was sent to.** A required `uri` in the client `hello`: the `wss` URI the
+  client dialled, as it had it (from a DID document, a hint or its settings). A server accepts a `hello` only if
+  `uri` is one it serves (its advertised `serviceEndpoint.uri`, compared as scheme, host, port and path), else
+  `transport.hello-rejected`. TLS has already shown the client that it reached that host (§13.2), so a `hello`
+  sent to one server is refused at every other. The client always knows the value, in a browser too, and needs
+  nothing from the server first.
+- **(b) The `hello` names the server's DID** (`to`). The natural field, but a client often dials a URI without
+  knowing the DID behind it: its own relay and mailbox are settings given as URIs, and it learns the relay's
+  identity from the relay's `hello`. It would need the DID configured or resolved first.
+- **(c) The server speaks first:** a nonce the client `hello` echoes. Binds to the connection, not only the
+  server, and costs a message before every `hello`, a new unsigned or signed server message, and the rule "the
+  first envelope on any connection is a `hello`".
+- **(d) TLS channel binding** (an exporter value in the `hello`). The strongest binding and not available to a
+  browser client.
+
+**Chosen: (a)**, and `to` MAY also be present when the client knows the DID (a server refuses a `to` that is
+not its own). §13.2, §20.5. Decided with it:
+
+- A server knows the URIs it serves by configuration (it advertises them already); behind a proxy it compares
+  with what it advertises, not with what the proxy forwarded.
+- Peer-to-peer `hello` (no relay): each side names the URI it dialled; the accepting side has none to name and
+  names the dialler's device in `to`.
+- The same `hello` and the same rule at a mailbox (M§5) and a push gateway (W§n), which use the binding.
+- Deployment is not a spec matter but decides the order of work: today's relays refuse a `hello` with a field
+  they do not know, and today's clients send none. So servers first accept both, then clients send it, then
+  servers require it. The spec says "required"; the transition is an `Impl:` switch on the services with an end
+  date.
+
+**No stage of the verification pipeline asks whether the envelope is addressed to its receiver.** The vectors
+README's stages run from parse to semantic checks; only `blob-put` (M§5.6) states the test. A signed envelope for
+one service or endpoint is therefore valid at another for the replay window.
+
+Choices:
+
+- **(e) A pipeline stage, for what a receiver acts on itself.** After signature and delegation, before the replay
+  cache: a receiver that would *act on* an envelope (an endpoint, always; a relay, mailbox, authority or gateway
+  for the types addressed to it, as opposed to those it routes) refuses one whose `to` is neither its own DID
+  nor, at an endpoint, its identity or its device. Types with no `to` (`hello`) are covered by the rule above.
+  - A service answers `error` with a new token `transport.misdirected` ("the envelope is addressed to another
+    receiver"); **(e′)** or reuses `transport.unknown-recipient`, which today means "no route".
+  - An endpoint answers nothing: a message that reached a device and is not for it is dropped.
+- **(f) Per type, in each profile,** as M§5.6 does. Leaves every new type to remember it.
+
+**Chosen: (e) with the new token.** §10.2 "Addressed to the receiver"; §15.4 `transport.misdirected`. Decided
+with it: the stage is 7b, after the signer is bound and before the expiry and replay stages; a `hello` with a
+foreign `to` is refused with `transport.hello-rejected`, the `hello`'s own token; URIs compare by host (case
+ignored), port (absent: 443) and path (exact; absent: `/`).
+
+Vectors (hand-authored): `envelope/addressed-to-the-receiver-identity`, `…-device`,
+`envelope/misdirected-to-another-receiver`, `…-a-router-passes-it-on`, `…-before-expired`,
+`…-after-the-signature`, `…-before-duplicate-id`; `transport/client-hello-uri-served`, `…-of-another-server`,
+`…-other-path`, `…-other-port`, `…-host-case-and-default-port`, `…-path-case-differs`, `…-no-path-is-root`,
+`…-one-of-several`, `transport/client-hello-to-this-server`, `…-to-another-server`,
+`transport/relay-hello-names-no-uri`; `payload/hello-client-no-uri`, `…-uri-not-wss`, `…-uri-with-query`,
+`…-uri-with-fragment`, `payload/hello-client-with-to`; `semantic/reason-transport-misdirected-registered`. Every
+client `hello` in the suite now carries `uri`. The context gains `addressed_as` and `hello_uris` (vectors README).
+
+Not vectored: which message types each service acts on and which it routes (the verdict vectors take the receiver's
+word, `context.router`); the per-component traces (mailbox, authority, wake) are not given an `addressed_as`, so
+"each handler applies the stage" is held by the implementations' own tests.

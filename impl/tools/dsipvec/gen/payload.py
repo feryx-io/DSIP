@@ -153,6 +153,15 @@ def vectors() -> list[dict]:
     out.append(pv("hello-client-valid", "hello", "Client hello with bindings and on_behalf_of.", ["§13.2"], hc))
     out.append(pv("hello-client-no-bindings", "hello", "Client form requires bindings.", ["§13.2"],
                   {k: v for k, v in hc.items() if k != "bindings"}, ok=False))
+    out.append(pv("hello-client-no-uri", "hello", "Client form requires uri (spec-gap 219).", ["§13.2"],
+                  {k: v for k, v in hc.items() if k != "uri"}, ok=False))
+    out.append(pv("hello-client-uri-not-wss", "hello", "uri is a wss URI.", ["§13.2"], {**hc, "uri": "ws://relay.example.com/dsip"}, ok=False))
+    out.append(pv("hello-client-uri-with-query", "hello", "uri carries no query.", ["§13.2"],
+                  {**hc, "uri": "wss://relay.example.com/dsip?x=1"}, ok=False))
+    out.append(pv("hello-client-uri-with-fragment", "hello", "uri carries no fragment.", ["§13.2"],
+                  {**hc, "uri": "wss://relay.example.com/dsip#x"}, ok=False))
+    out.append(pv("hello-client-with-to", "hello", "A client hello MAY name the server's DID in to.", ["§13.2"],
+                  {**hc, "to": F.RELAY_WEB}))
     out.append(pv("hello-with-session-field", "hello", "hello is session-scoped to nothing.", ["§13.2"], {**hc, "session": sid}, ok=False))
     hr = hello_relay(hc["id"])
     out.append(pv("hello-relay-valid", "hello", "Relay hello with in_reply_to and capabilities.", ["§13.2"], hr))
