@@ -390,6 +390,15 @@ def check_roster_change(inp: dict) -> dict:
     return accept()
 
 
+def check_standalone_proposal(inp: dict) -> dict:
+    """M§6.5, M§7.3 (spec-gap 224): the one proposal that travels on its own is a leave — a Remove of a leaf of the
+    proposer's own identity. Every other change is a commit carrying its proposals."""
+    t = inp.get("target") or {}
+    if inp.get("type") != "remove" or t.get("identity") != inp["proposer"]["identity"]:
+        return reject("proposal-not-a-leave")
+    return accept()
+
+
 def check_personal_group(inp: dict) -> dict:
     """M§7.1 (spec-gap 225): what makes a group an identity's personal group, asked of a Welcome, of a GroupInfo and
     of every commit in one. `kind` is what the group says of itself; the test is its leaves."""
@@ -648,6 +657,10 @@ class Hub:
         if e != self.epoch:  # M§6.5 rule 2
             return self._error(d, "mailbox.commit-conflict" if (commit and e == self.epoch - 1) else "mailbox.stale-epoch")
         if not commit:  # standalone proposal: sequenced, no epoch change
+            p = d.get("proposal")  # spec-gap 224: only a leave; absent, the trace's proposal is one
+            if p is not None and check_standalone_proposal({"proposer": {"identity": ident, "device": d["device"]},
+                                                            **p})["verdict"] != "accept":
+                return self._error(d, "policy.blocked")
             return self._sequence(d, sorted(self.roster))
         if not commit.get("valid", True):
             return self._error(d, "policy.blocked")
@@ -2666,6 +2679,8 @@ def run(v: dict) -> dict:
         return leave_proposals(inp)
     if check == "roster-change":
         return check_roster_change(inp)
+    if check == "standalone-proposal":
+        return check_standalone_proposal(inp)
     if check == "personal-group":
         return check_personal_group(inp)
     if check == "item-form":

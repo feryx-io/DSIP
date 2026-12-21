@@ -6984,3 +6984,25 @@ Vectors (hand-authored): `messaging/personal-group-*` (12), `messaging/personal-
 `messaging/hub-personal-group-adds-only-the-owner`.
 
 Not vectored: the successor's own M§7.5 test combined with this one; held by the implementations' tests.
+
+## 224. M§6.5, M§7.3 — nothing limits what a standalone proposal may be, or which a committer includes
+
+**Found** 2026-12-20, reviewing M§6.5 rule 2 with M§7.3. **Decided (2026-12-21, user): (a).**
+
+Rule 2 says "a standalone proposal for the current epoch is sequenced and fanned out". M§7.3's leave is the only
+use the profile gives one. Nothing limited what a member may propose, and nothing said a committer chooses among
+pending proposals: a commit carries by reference whatever is pending, and the change is shown as the committer's.
+
+Choices considered:
+
+- **(a)** only a leave is ever standalone: a Remove of a leaf of the proposer's own identity. Everything else is a
+  commit with its own proposals.
+- **(b)** proposals stay general; a committer includes only what it could have committed itself, and a change is
+  shown with its proposer.
+
+**Chosen: (a).** M§6.5 rule 2. It is what every flow of the profile already does.
+
+Vectors (hand-authored): `messaging/standalone-proposal-*` (10), `messaging/hub-standalone-proposal-only-a-leave`.
+In the hub trace a `handshake` deposit with no `commit` and no `proposal` member remains a leave.
+
+Not vectored: reading a proposal's type and target from MLS bytes; held by the implementations' own tests.

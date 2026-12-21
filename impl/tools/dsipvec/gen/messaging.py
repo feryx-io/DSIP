@@ -105,6 +105,7 @@ def vectors() -> list[dict]:
     out += commit_leaves_vectors()
     out += item_form_vectors()
     out += personal_group_vectors()
+    out += standalone_proposal_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -4181,6 +4182,47 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def standalone_proposal_vectors():
+    """M§6.5, M§7.3 (spec-gap 224): expectations authored from the rule's text."""
+    out = []
+    me = {"identity": BOB, "device": BPH}
+
+    def sp(vid, desc, expect, **p):
+        out.append(mv(f"standalone-proposal-{vid}", desc, ["M§6.5", "M§7.3"], {"check": "standalone-proposal", "proposer": me, **p}, expect))
+    no = reject("proposal-not-a-leave")
+    sp("remove-own-leaf", "A device proposes the removal of its own leaf: a leave.", accept(), type="remove", target=me)
+    sp("remove-sibling-leaf", "Or of another leaf of its identity: a leave is of the whole identity (M§7.3).", accept(),
+       type="remove", target={"identity": BOB, "device": BLA})
+    sp("remove-another-identity-refused", "A Remove of someone else's leaf does not travel on its own: whoever removes a "
+       "member commits it, and is seen to.", no, type="remove", target={"identity": ALICE, "device": APH})
+    sp("add-refused", "Nor an Add.", no, type="add", target={"identity": MALLORY, "device": MPH})
+    sp("update-refused", "Nor an Update: a device renews its leaf by its own commit (M§6.2).", no, type="update", target=me)
+    sp("group-context-extensions-refused", "Nor a change of the group's extensions.", no, type="group-context-extensions")
+    sp("psk-refused", "Nor a pre-shared key.", no, type="psk")
+    sp("reinit-refused", "Nor a re-initialisation.", no, type="reinit")
+    sp("unknown-type-refused", "Nor a type this profile does not know.", no, type="x-future")
+    sp("remove-without-target-refused", "A Remove that names no leaf of the proposer's identity is not a leave.", no, type="remove")
+
+    R = {ALICE: [ALA, APH], BOB: [BPH]}
+    L = {"type": "remove", "target": {"identity": BOB, "device": BPH}}
+    out.append(trace("hub-standalone-proposal-only-a-leave",
+                     "The hub sequences a standalone proposal only when it is a leave; any other is refused and nothing is "
+                     "sequenced. The change itself is still open to its author, as a commit.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
+                         (dep("p-add", APH, ALICE, "handshake", 1, proposal={"type": "add", "target": {"identity": MALLORY, "device": MPH}}),
+                          [err(APH, "p-add", "policy.blocked")], hs(1, 1, R)),
+                         (dep("p-rm", APH, ALICE, "handshake", 1, proposal={"type": "remove", "target": {"identity": BOB, "device": BPH}}),
+                          [err(APH, "p-rm", "policy.blocked")], hs(1, 1, R)),
+                         (dep("p-ext", APH, ALICE, "handshake", 1, proposal={"type": "group-context-extensions"}),
+                          [err(APH, "p-ext", "policy.blocked")], hs(1, 1, R)),
+                         (dep("p-leave", BPH, BOB, "handshake", 1, proposal=L),
+                          [acc(BPH, "p-leave", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")], hs(1, 2, R, {ALICE: [1], BOB: [1]})),
+                         (dep("k", APH, ALICE, "handshake", 1, commit={"adds": [], "removes": [{"identity": BOB, "device": BPH}]}),
+                          [acc(APH, "k", 2)],  # each queue still has the leave at its head, unacknowledged
+                          hs(2, 3, {ALICE: [ALA, APH]}, {ALICE: [1, 2], BOB: [1, 2]})),
+                     ]))
+    return out
+
 
 def personal_group_vectors():
     """M§7.1 (spec-gap 225): expectations authored from the rule's text."""
