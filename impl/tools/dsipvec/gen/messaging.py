@@ -4231,6 +4231,9 @@ def personal_group_vectors():
     po("personal-call-event-from-another-identity-refused", "Call history likewise.",
        {"object": "call-event", "session": uid("s-225"), "peer": ALICE, "direction": "inbound", "outcome": "missed", "at": NOW},
        reject("personal-foreign-sender"), {**P, "leaf_identity": MALLORY})
+    po("personal-unknown-object-from-another-identity-refused", "An object this device does not know is refused there too: "
+       "the rule is of the sender, not of the object.", {"object": "x-future", "n": 1}, reject("personal-foreign-sender"),
+       {**P, "leaf_identity": MALLORY})
     po("personal-foreign-sender-before-schema-order", "The sender is asked after the object's schema and before anything else of "
        "it.", {**ak, "key": "short"}, reject("schema-invalid"), {**P, "leaf_identity": MALLORY})
 
@@ -4240,6 +4243,8 @@ def personal_group_vectors():
                      "device.", ["M§7.1", "M§6.5"], "hub-trace", hub_ctx(roster=PR, kind="personal", owner=BOB), [
                          (dep("kx", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": MALLORY, "device": MPH}], "removes": []}),
                           [err(BPH, "kx", "policy.blocked")], hs(1, 1, PR)),
+                         (dep("kx-stale", BPH, BOB, "handshake", 0, commit={"adds": [{"identity": MALLORY, "device": MPH}], "removes": []}),
+                          [err(BPH, "kx-stale", "mailbox.commit-conflict")], hs(1, 1, PR)),
                          (dep("k", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
                           [acc(BPH, "k", 1), fan(BOB, 1, "handshake"), {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}],
                           hs(2, 2, {BOB: [BTAB, BPH]}, {BOB: [1]}, welcomes={BOB: [1]})),

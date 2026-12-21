@@ -198,11 +198,14 @@ def check_object(o: dict, ctx: dict) -> dict:
     if has_float(o):  # §10.3 applies to MLS plaintext too (M§8.1)
         return reject("payload-float")
     name = o.get("object") if isinstance(o, dict) else None
+    foreign = ctx.get("conversation_kind") == "personal" and "self" in ctx and ctx.get("leaf_identity") != ctx["self"]
     if name not in OBJECT_SCHEMAS:
+        if foreign:  # M§7.1 (spec-gap 225): of the sender, whatever the object
+            return reject("personal-foreign-sender")
         return accept(effective={"render": "ignore"})  # M§8.1: unknown object ignored
     if not schema_ok(name, o):
         return reject("schema-invalid")
-    if ctx.get("conversation_kind") == "personal" and "self" in ctx and ctx.get("leaf_identity") != ctx["self"]:
+    if foreign:
         return reject("personal-foreign-sender")  # M§7.1 (spec-gap 225): nothing in a personal group is another's
     if name in ("content", "receipt", "activity", "profile-card"):
         if o["sender"] != ctx.get("leaf_identity"):  # M§8.1: sender = MLS leaf identity
