@@ -46,7 +46,7 @@ OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "call-event",
                   "call-record", "profile-card", "group-record"]
 MESSAGING_PROFILE = "messaging/2.0"
 # objects that are state, applied once by id and never a timeline entry (spec-gaps 63, 64, 68; a card, spec-gap 193)
-STATE_OBJECTS = ("receipt", "call-event", "profile-card")
+STATE_OBJECTS = ("receipt", "call-event", "profile-card", "group-record")
 
 # Registries (M§17). Membership is checked here; the schemas only check token shape.
 DEPOSIT_CLASSES = {"handshake", "application", "welcome", "group-info", "ephemeral", "archive", "introduction", "grant"}
@@ -431,7 +431,7 @@ def check_external_join_from(inp: dict) -> dict:
             return reject("external-join-from-other-hub")
         if gi["epoch"] < ref["epoch"]:
             return reject("external-join-from-older-epoch")
-    if any(l["delegation"] == "invalid" for l in leaves):
+    if any(l["delegation"] not in ("valid", "lapsed") for l in leaves):
         return reject("external-join-from-unauthenticated-leaf")
     if gi["kind"] == "personal" and any(l["identity"] != me for l in leaves):
         return reject("external-join-from-not-personal")
@@ -439,7 +439,7 @@ def check_external_join_from(inp: dict) -> dict:
     if not any(l["device"] == gi["signer"] and l["identity"] in known for l in leaves):
         return reject("external-join-from-unknown-signer")
     now = list(dict.fromkeys(l["identity"] for l in leaves))
-    before = ref["roster"] if ref is not None else now
+    before = ref["roster"] if ref is not None else [me]
     return accept(hub=gi["hub"], added=[i for i in now if i not in before], removed=[i for i in before if i not in now])
 
 

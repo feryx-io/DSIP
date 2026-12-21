@@ -122,8 +122,9 @@ interface HeldRecord {
 }
 
 /**
- * Whether a history step's `object` is a timeline entry: content, or no object named. A receipt, a call event or a
- * profile card is state: archived and applied once by `id`, never shown. Spec: M§12.2, M§13.3, M§8.6 (spec-gap 193)
+ * Whether a history step's `object` is a timeline entry: content, or no object named. A receipt, a call event, a
+ * profile card or a group record is state: archived and applied once by `id`, never shown.
+ * Spec: M§12.2, M§13.3, M§8.6 (spec-gap 193), M§6.8 (spec-gap 220)
  */
 function isTimeline(object: Json | undefined): boolean {
   return object === undefined || object === "content";
@@ -131,9 +132,10 @@ function isTimeline(object: Json | undefined): boolean {
 
 /**
  * The objects history keeps as state: archived and applied once by `id`, never timeline entries.
- * Spec: M§12.2 (receipts, spec-gaps 64, 68), M§13.3 (call events), M§8.6 (profile cards, spec-gap 193)
+ * Spec: M§12.2 (receipts, spec-gaps 64, 68), M§13.3 (call events), M§8.6 (profile cards, spec-gap 193),
+ * M§6.8 (group records: what a device added later checks a GroupInfo against, spec-gap 220)
  */
-const STATE_OBJECTS: ReadonlySet<string> = new Set(["receipt", "call-event", "profile-card"]);
+const STATE_OBJECTS: ReadonlySet<string> = new Set(["receipt", "call-event", "profile-card", "group-record"]);
 
 /**
  * Whether history has a place for a step's `object`: content (or no object named) or one of the state objects.

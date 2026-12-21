@@ -5,7 +5,7 @@
  * M§10 (receipts), M§10.5 (the personal-group read watermark, spec-gap 52), M§11.1 (activity),
  * M§12 / M§13.3 (archive keys and call events live in the personal group only), C§5 (recording acceptances
  * too, v0.10), C§9 (call records, at the record-keeper only, v0.13), M§8.6 (profile cards, direct conversations
- * only, spec-gap 193), §10.3 (no floats).
+ * only, spec-gap 193), M§6.8 (group records, personal group only, spec-gap 220), §10.3 (no floats).
  */
 import type { Json, JsonObject } from "../did.js";
 import { ulidSeconds } from "../encoding.js";
@@ -17,9 +17,13 @@ import { messagingSchemas } from "./schemas.js";
 const OBJECTS: Record<string, string> = {
   content: "content", receipt: "receipt", activity: "activity", "archive-key": "archive-key", "call-event": "call-event",
   "recording-acceptance": "recording-acceptance", "call-record": "call-record", "profile-card": "profile-card",
+  "group-record": "group-record",
 };
-/** Spec: M§12, M§13.3, C§5 — objects that would disclose the identity's own state to a peer anywhere else. */
-const PERSONAL_ONLY = ["archive-key", "call-event", "recording-acceptance"];
+/**
+ * Spec: M§12, M§13.3, C§5, M§6.8 / M§8.1 (`group-record`, spec-gap 220) — objects that would disclose the identity's
+ * own state to a peer anywhere else.
+ */
+const PERSONAL_ONLY = ["archive-key", "call-event", "recording-acceptance", "group-record"];
 
 /**
  * Registry `dsip-content-kind` → the body members the kind MUST carry.
@@ -75,7 +79,10 @@ export function checkObject(object: JsonObject, ctx: ObjectContext): Verdict {
   // Impl: exempt wherever it arrives, so one sent outside the personal group still reports
   // `personal-group-only` (vectors README pipeline); M§10.5 still calls the read watermark "the one" exemption.
   const exempt = (ctx.conversation_kind === "personal" && object["object"] === "receipt" && object["kind"] === "read") ||
-    object["object"] === "recording-acceptance";
+    object["object"] === "recording-acceptance" ||
+    // Spec: M§6.8 (spec-gap 220) — a group record's `conversation` names the conversation it describes, wherever
+    // it arrives (vectors README, `object`), so one outside the personal group reports `personal-group-only`.
+    object["object"] === "group-record";
   if ("conversation" in object && object["conversation"] !== ctx.conversation && !exempt) return reject("conversation-mismatch");
   if (typeof object["id"] === "string" && typeof object["sent_at"] === "number") {
     const at = ulidSeconds(object["id"]);

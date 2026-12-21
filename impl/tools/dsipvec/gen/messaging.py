@@ -4125,6 +4125,12 @@ def external_join_from_vectors():
        group_info={**gi, "leaves": gi["leaves"][:2]})
     xf("two-devices-one-identity", "The roster is by identity: a second device of a known member is no change.", same, held=held,
        group_info={**gi, "leaves": gi["leaves"] + [leaf(ALICE, ALA)]})
+    xf("new-identity-with-two-leaves-told-once", "An identity is told once, where its first leaf is.",
+       accept(hub=HUB_A, added=[MALLORY], removed=[]), ["M§7.3"], held={**held, "roster": [BOB, CAROL]},
+       group_info={**gi, "leaves": [leaf(BOB, BPH), leaf(MALLORY, MPH), leaf(CAROL, CPH), leaf(MALLORY, BTAB)], "signer": CPH})
+    xf("unknown-delegation-state-refused", "A leaf is valid, lapsed, or not authenticated: nothing else passes.",
+       reject("external-join-from-unauthenticated-leaf"), held=held,
+       group_info={**gi, "leaves": gi["leaves"][:2] + [leaf(CAROL, CPH, "unchecked")]})
     record = {**held, "epoch": 8}
     xf("from-a-siblings-record", "A device that never held the group joins from what a sibling wrote to the personal group.",
        same, record=record)
@@ -4326,6 +4332,17 @@ def call_history_vectors():
                           [{"apply": c(1)}], hst(current=K1)),
                          ({"archive": {"cursor": c(2), "akid": K1, "group": GROUP, "seq": 4, "id": "call|s1", "object": "call-event"}},
                           [{"duplicate": "call|s1"}], hst(current=K1)),
+                     ]))
+    out.append(trace("history-group-record-state",
+                     "A group record is archived (spec-gap 220): it is what a device added later, with no sibling to tell it, "
+                     "checks a GroupInfo against. It is state, never a timeline entry, applied once.", ["M§6.8", "M§12.2", "M§12.3"], H,
+                     {"component": "history", "keys": [{"akid": K1, "created_at": NOW}], "joined": {GROUP: 1}}, [
+                         ({"sent": {"group": GROUP, "seq": 3, "id": "group|g1|7", "object": "group-record"}},
+                          [{"archive": {"group": GROUP, "seq": 3, "akid": K1}}], hst(current=K1)),
+                         ({"archive": {"cursor": c(1), "akid": K1, "group": GROUP, "seq": 3, "id": "group|g1|7", "object": "group-record"}},
+                          [{"duplicate": "group|g1|7"}], hst(current=K1)),
+                         ({"archive": {"cursor": c(2), "akid": K1, "group": GROUP, "seq": 9, "id": "group|g1|8", "object": "group-record"}},
+                          [{"apply": c(2)}], hst(current=K1)),
                      ]))
     out.append(trace("history-received-call-event-state",
                      "A call event received from MLS is state, as a sent or archived one is (spec-gap 63): archived once, never a "

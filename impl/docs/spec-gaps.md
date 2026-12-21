@@ -6853,7 +6853,7 @@ reference, its test being that every leaf is the identity's own. Consequence, st
 sibling and no record it can read joins only the personal group, and comes back to a conversation by being removed
 and added.
 
-Vectors (hand-authored): `messaging/external-join-from-*` (27: each refusal, the reference chosen, the personal
+Vectors (hand-authored): `messaging/history-group-record-state`; `messaging/external-join-from-*` (29: each refusal, the reference chosen, the personal
 group, the order of refusals) and `messaging/group-record-*` (4). The pinned check and its order are in the
 vectors README.
 
