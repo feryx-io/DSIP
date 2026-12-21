@@ -6886,5 +6886,10 @@ Vectors (hand-authored): `messaging/hub-group-info-*` (nine refusals and their o
 GroupInfo still being taken; `…-follows-the-epoch`) and `messaging/hub-refused-commit-changes-nothing`. In the hub
 trace `view` is what the hub read of the GroupInfo; its `roster` stands for the two hashes.
 
+**Added 2026-12-21 (user: "make it refuse").** A GroupInfo carried on a commit (`group_info`, M§5.2) was mentioned
+and given no handling. Choices: the hub ignores it; the hub orders the commit and drops a failing GroupInfo; the hub
+refuses the commit. **Chosen: it refuses the commit** (`policy.blocked`), and keeps and hands on the GroupInfo of a
+commit it orders. Vectors: `messaging/hub-commit-group-info-*` (six).
+
 Not vectored: the hash comparison itself (the trace has no MLS), and the group id test on a first GroupInfo and a
 handover; held by the implementations' own tests.

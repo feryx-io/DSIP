@@ -834,7 +834,10 @@ The hub MUST:
    (M§6.2) and belongs to the depositor (`policy.blocked`). A GroupInfo it cannot read is refused as one of another
    epoch. The first GroupInfo of a group (rule 6) and one that brings a group to a hub (`handover_seq`, M§7.4) have
    no view to be compared with: their `group_id` MUST still be the deposit's `group`. A committer SHOULD send the
-   GroupInfo on its commit (`group_info`, M§5.2), where the hub checks it with the commit.
+   GroupInfo on its commit (`group_info`, M§5.2). A hub checks a carried GroupInfo with the commit, by the same
+   tests against its view **as the commit leaves it**, and refuses the commit (`policy.blocked`) when one fails or
+   cannot be read: it does not order the commit and drop the GroupInfo. A carried GroupInfo of a commit it orders
+   is kept and handed on as a deposited one is, after the commit.
 2. **Order commits.** Track the group's epoch and public tree from the commits it accepts. For the
    current epoch *e*, accept the **first** commit that validates (framing signature by a current
    member leaf, M§7.3 authorization, credentials per M§6.2); assign it the next `seq`; advance to

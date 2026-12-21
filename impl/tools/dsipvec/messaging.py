@@ -558,6 +558,21 @@ class Hub:
         if check_roster_change({"committer": ident, "roster": roster, "adds": commit.get("adds", []),
                                 "removes": commit.get("removes", [])})["verdict"] != "accept":
             return self._error(d, "policy.blocked")  # M§7.3: the rule every member checks too (spec-gap 126)
+        carried = "group_info" in commit
+        if carried:
+            # spec-gap 221: a GroupInfo carried on a commit is of the group as the commit leaves it, or the commit is
+            # refused; nothing has changed yet
+            after = {i: set(devs) for i, devs in self.roster.items()}
+            for r in commit.get("removes", []):
+                after.get(r["identity"], set()).discard(r["device"])
+            for a in commit.get("adds", []):
+                after.setdefault(a["identity"], set()).add(a["device"])
+            after = {i: sorted(v) for i, v in after.items() if v}
+            gi = commit["group_info"] or {}
+            if (gi.get("group", self.group) != self.group or gi.get("epoch") != self.epoch + 1
+                    or {i: sorted(v) for i, v in (gi.get("roster") or {}).items()} != after
+                    or d["device"] not in after.get(ident, [])):
+                return self._error(d, "policy.blocked")
         targets = sorted(self.roster)
         out = self._sequence(d, targets)
         before = {i: set(devs) for i, devs in self.roster.items()}
@@ -587,6 +602,9 @@ class Hub:
                 q.append(seq)
                 if len(q) == 1:
                     out.append({"fanout": {"to": i, "seq": seq, "class": "welcome"}})
+        if carried:  # kept as the group's latest and handed on, as a deposited one is: to the group as it now is
+            self.group_info = True
+            out += [{"fanout": {"to": i, "class": "group-info"}} for i in sorted(self.roster)]
         return out
 
     def restart(self) -> list:

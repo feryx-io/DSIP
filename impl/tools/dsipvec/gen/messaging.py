@@ -877,6 +877,36 @@ def hub_vectors():
                           gi_ok, hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]},
                                     group_info=True)),
                      ]))
+    R2 = {ALICE: [ALA, APH], BOB: [BTAB, BPH]}
+    add_tab = {"adds": [{"identity": BOB, "device": BTAB}], "removes": []}
+    after_add = [acc(BPH, "k", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}]
+    out.append(trace("hub-commit-group-info-kept-and-handed-on", "A commit may carry the GroupInfo of the group as it leaves it: "
+                     "the hub checks it with the commit, keeps it as the latest and hands it on after the commit and its "
+                     "welcome, unsequenced.", ["M§6.5", "M§5.2"], "hub-trace", hub_ctx(), [
+                         (dep("k", BPH, BOB, "handshake", 1, commit={**add_tab, "group_info": {"group": GROUP, "epoch": 2, "roster": R2}}),
+                          after_add + [{"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}],
+                          hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]}, group_info=True)),
+                     ]))
+
+    def carried_refused(vid, desc, gi):
+        out.append(trace(f"hub-commit-group-info-{vid}", desc, ["M§6.5", "M§5.2"], "hub-trace", hub_ctx(), [
+            (dep("kx", BPH, BOB, "handshake", 1, commit={**add_tab, "group_info": gi}, digest="kx-221"),
+             [err(BPH, "kx", "policy.blocked")], hs(1, 1, R)),
+            (dep("k", BPH, BOB, "handshake", 1, commit=add_tab), after_add, hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+        ]))
+    carried_refused("of-the-epoch-before-refused", "A carried GroupInfo of the epoch the commit leaves is not of the group it "
+                    "makes: the commit is refused, nothing changes, and the same change without it is ordered.",
+                    {"group": GROUP, "epoch": 1, "roster": R})
+    carried_refused("without-the-commits-change-refused", "The right epoch, but its leaves are not the commit's result.",
+                    {"group": GROUP, "epoch": 2, "roster": R})
+    carried_refused("of-another-group-refused", "Another group's.", {"group": b64url_encode(uid("group-other").encode()), "epoch": 2, "roster": R2})
+    carried_refused("unread-refused", "One the hub cannot read.", None)
+    out.append(trace("hub-commit-group-info-after-validity", "The commit's own validity and M§7.3 are judged first; all three "
+                     "refusals are policy.blocked, and none changes anything.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
+                         (dep("k1", APH, ALICE, "handshake", 1, commit={**add_tab, "group_info": {"group": GROUP, "epoch": 2, "roster": R2}}),
+                          [err(APH, "k1", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k", BPH, BOB, "handshake", 1, commit=add_tab), after_add, hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
     out.append(trace("hub-refused-commit-changes-nothing", "A hub's view changes only by a commit it orders: after one refused "
                      "for its roster change (M§7.3) and one refused as invalid, the next good commit for the same epoch is "
                      "ordered against the same roster.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
