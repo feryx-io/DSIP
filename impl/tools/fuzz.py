@@ -488,7 +488,7 @@ def gen_endpoint(r: random.Random):
             ev.append({"recv": {"type": r.choice(["cancel", "bye"]), "id": mid(), "from": peer, "session": sid,
                                 "reason": r.choice(["user.cancelled", "session.timeout", "session.answered-elsewhere", "user.hangup"])}})
         elif x < 0.62:
-            ev.append({"recv": {"type": "error", "id": mid(), "from": r.choice([RELAY, peer]), "session": sid,
+            ev.append({"recv": {"type": "error", "id": mid(), "from": r.choice([RELAY, RELAY, peer, MALLORY]), "session": sid,
                                 "reason": r.choice(["transport.no-response", "policy.rate-limited"])}})
         elif x < 0.67:
             upd.append(mid())  # a received update has an id of its own; later replies may name it
@@ -553,6 +553,9 @@ def gen_endpoint(r: random.Random):
             ev.append({"advance": r.choice([1, 5, 15, 30, 120, 121])})
             clock += ev[-1]["advance"]
     ctx = {"component": "endpoint", "self": {"device": A1, "identity": ALICE}, "identities": dict(IDENTITY), "start": NOW}
+    if r.random() < 0.7:
+        # spec-gap 217: the relay our invites go through; without one, nobody's transport.* error counts
+        ctx["relay"] = RELAY
     if r.random() < 0.3:
         ctx["policy"] = {"first_contact_required": True, "allow": r.choice([[], [BOB]])}
     snapshot = {"sessions": {s: {} for s in sessions}, "contacts": {}}

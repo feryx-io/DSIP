@@ -71,6 +71,7 @@ class Endpoint:
         self.device: str = ctx["self"]["device"]
         self.identity: str = ctx["self"]["identity"]
         self.identities: dict[str, str] = dict(ctx.get("identities", {}))
+        self.relay: str | None = ctx.get("relay")   # §12.2: the relay this endpoint's invites go through
         self.now: int = ctx.get("start", 0)
         t = ctx.get("timers", {}) or {}
         self.t_establish = clamp(t.get("t_establish", T_ESTABLISH_DEFAULT), T_ESTABLISH_BOUNDS)
@@ -504,8 +505,14 @@ class Endpoint:
             return self.recv_invite(m)
         if t == "error":
             s = self.sessions.get(m.get("session"))
+            if s is not None and not self.error_sender(s, m):
+                # §12.2 (spec-gap 217): an error about a session from neither its other party nor the relay its
+                # invite went through (and a relay's only with a transport.* reason) is dropped; an error is
+                # never answered with an error
+                self.emit({"drop": "not-a-party"})
+                return
             if (m.get("reason") == "transport.no-response" and s is not None and s.role == "initiator"
-                    and s.state in ("INVITING", "PROCEEDING")):
+                    and m["from"] == self.relay and s.state in ("INVITING", "PROCEEDING")):
                 # §12.7 rule 6 (spec-gap 76): the relay's own error is the attempt outcome when every leg stayed
                 # silent; no cancel follows — the relay has closed every leg
                 self.end(s, "transport.no-response")
@@ -518,14 +525,17 @@ class Endpoint:
             return self.recv_grant(m)
         if t == "presence":
             return self.recv_own_record(m)
-        if t == "reject" and m.get("session") in self.pending_sent:
-            # §19.4 outcome 2: rejection addressed to the introduction id
+        if (t == "reject" and m.get("session") in self.pending_sent
+                and self.identity_of(m["from"]) == self.identity_of(self.pending_sent[m["session"]])):
+            # §19.4 outcome 2: rejection addressed to the introduction id, from the identity it was sent to
+            # (spec-gap 217); anyone else's finds no session below
             self.pending_sent.pop(m["session"])
             self.emit({"ui": "introduction_rejected", "reason": resolve_reason(m["reason"], "reject").effective})
             return
         s = self.sessions.get(m.get("session"))
-        if s is None:
-            # Spec §12.2: unknown session reference
+        if s is None or not self.party(s, m):
+            # Spec §12.2: unknown session reference; a known session named by a sender that is not a party to it
+            # is answered the same way, and nothing of the session changes (spec-gap 217)
             self.error(m, "session.unknown-session")
             return
         if s.state == "ENDED":
@@ -597,6 +607,40 @@ class Endpoint:
         self.epochs[sc] = int(e)
         self.emit({"keys": "seen", "scope": sc, "epoch": int(e)})
         self.regrant_carrying({sc})
+
+    def responder_side(self, s: Session, did: str) -> bool:
+        """§12.2: `did` is on the invited side of a session this endpoint initiated: the device the invite named, or
+        any device acting for the identity it named."""
+        if s.invite_to in self.identities:      # the invite named a device
+            return did == s.invite_to
+        return self.identity_of(did) == s.invite_to
+
+    def party(self, s: Session, m: dict) -> bool:
+        """§12.2 (spec-gap 217): may the sender of `m` send it in session `s`? Before an answer is applied the
+        responder side is every device of the invited identity (the legs, §12.7); `update`, `info`, `bye` and the
+        replies to an update pass only between the initiating device and the answering device; `cancel` is any
+        device's of the initiator (§12.11)."""
+        frm, t = m["from"], m["type"]
+        if s.role == "responder":
+            if t == "cancel":
+                return self.identity_of(frm) == self.identity_of(s.peer)
+            return frm == s.peer
+        if not self.responder_side(s, frm):
+            return False
+        if s.answered_device is None or (t in ("progress", "answer", "reject") and "in_reply_to" not in m):
+            return True                          # a leg: the state decides what becomes of it (§12.7 rules 4, 5)
+        return frm == s.answered_device
+
+    def error_sender(self, s: Session, m: dict) -> bool:
+        """§12.2: a session-scoped `error` is the other party's, or the relay's the invite went through with a
+        `transport.*` reason."""
+        if self.relay is not None and m["from"] == self.relay:
+            return str(m.get("reason", "")).startswith("transport.")
+        if s.role == "responder":
+            return m["from"] == s.peer
+        if s.answered_device is not None:
+            return m["from"] == s.answered_device
+        return self.responder_side(s, m["from"])
 
     def recv_invite(self, m: dict) -> None:
         sid = m["id"]

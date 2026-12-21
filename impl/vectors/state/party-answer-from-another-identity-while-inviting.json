@@ -1,0 +1,136 @@
+{
+  "vector": "state/party-answer-from-another-identity-while-inviting",
+  "format": 1,
+  "kind": "state",
+  "description": "§12.2: an answer from a device of an identity the invite did not name is answered as an unknown session and changes nothing: no media, no cancel to the invited identity, T-Establish still running; the invited identity's own answer then establishes the session.",
+  "spec_ref": [
+    "§12.2",
+    "§12.7",
+    "§14.3"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742SG00YYNVBMYAQK1CB31F",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00YYNVBMYAQK1CB31F"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "answer",
+            "id": "01K742SGZ8BMF2BWPCKSPBSGNY",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "answered_by": "user"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "error",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.unknown-session",
+                "in_reply_to": "01K742SGZ8BMF2BWPCKSPBSGNY"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "answer",
+            "id": "01K742SHYGVD6RG3ANPVBWAGTY",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "answered_by": "user"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "timer": "stop",
+              "name": "T-Establish"
+            },
+            {
+              "media": "start"
+            },
+            {
+              "ui": "answered",
+              "answered_by": "user"
+            },
+            {
+              "send": {
+                "type": "cancel",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.answered-elsewhere"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ACTIVE",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

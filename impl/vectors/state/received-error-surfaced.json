@@ -27,14 +27,14 @@
         "event": {
           "local": "place_call",
           "session": "01K742SG00YYNVBMYAQK1CB31F",
-          "to": "did:web:example.com:users:bob"
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
         },
         "expect": {
           "emit": [
             {
               "send": {
                 "type": "invite",
-                "to": "did:web:example.com:users:bob",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
                 "session": "01K742SG00YYNVBMYAQK1CB31F"
               }
             },

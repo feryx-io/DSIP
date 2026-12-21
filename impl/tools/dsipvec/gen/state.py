@@ -59,11 +59,13 @@ def rstep(event, emit, **attempts):
     return {"event": event, "expect": {"emit": emit, "attempts": attempts}}
 
 
-def trace(vid, desc, refs, self_, steps, timers=None, component="endpoint"):
+def trace(vid, desc, refs, self_, steps, timers=None, component="endpoint", relay=None):
     ctx = {"component": component, "start": NOW}
     if component == "endpoint":
         ctx["self"] = self_
         ctx["identities"] = IDENTITIES
+        if relay:
+            ctx["relay"] = relay
         if timers:
             ctx["timers"] = timers
     return vector(f"state/{vid}", "state", desc, refs, ctx, {"steps": steps}, {})
@@ -79,7 +81,7 @@ def msg(t, label, frm, session=None, at=NOW, **f):
 
 # ---------------------------------------------------------------- shared prefixes
 
-def initiator_to_active(sid, to=BOB_WEB, answerer=BPH):
+def initiator_to_active(sid, to=BOB, answerer=BPH):
     """place_call → ringing → answer; returns steps ending ACTIVE (with the answered-elsewhere cancel when forked)."""
     steps = [
         step({"local": "place_call", "session": sid, "to": to},
@@ -99,7 +101,7 @@ def initiator_to_active(sid, to=BOB_WEB, answerer=BPH):
 
 def responder_to_active(sid, caller=APH, answered_by="user"):
     steps = [
-        step({"recv": msg("invite", "inv", caller, None, NOW, to=BOB_WEB, expires_at=NOW + 30) | {"id": sid}},
+        step({"recv": msg("invite", "inv", caller, None, NOW, to=BOB, expires_at=NOW + 30) | {"id": sid}},
              [UI("offered")], **{sid: sess("responder", "OFFERED")}),
         step({"local": "alert", "session": sid, "ring_timeout": 120},
              [S(type="progress", to=caller, session=sid, status="ringing", ring_timeout=120), TS("T-Ring-Local", 120)],
@@ -177,10 +179,10 @@ def vectors() -> list[dict]:
                      "this endpoint already holds, live or ended, is refused invalid-state and changes nothing (spec-gap 90).",
                      ["§12.4", "§12.9"], ALICE_SELF, [
         initiator_to_active(sid)[0],
-        step({"local": "place_call", "session": sid, "to": BOB_WEB}, [{"refused": "invalid-state"}], **{sid: sess("initiator", "INVITING")}),
+        step({"local": "place_call", "session": sid, "to": BOB}, [{"refused": "invalid-state"}], **{sid: sess("initiator", "INVITING")}),
         step({"recv": msg("reject", "r", BPH, sid, NOW + 1, reason="endpoint.busy")},
              [TP("T-Establish"), UI("ended", reason="endpoint.busy")], **{sid: sess("initiator", "ENDED")}),
-        step({"local": "place_call", "session": sid, "to": BOB_WEB}, [{"refused": "invalid-state"}], **{sid: sess("initiator", "ENDED")}),
+        step({"local": "place_call", "session": sid, "to": BOB}, [{"refused": "invalid-state"}], **{sid: sess("initiator", "ENDED")}),
     ]))
     out.append(trace("unknown-session-rejected", "Message for a session this endpoint does not know → error session.unknown-session.",
                      ["§12.2"], ALICE_SELF, [
@@ -247,13 +249,13 @@ def vectors() -> list[dict]:
     out.append(trace("timer-t-establish", "No progress or answer within T-Establish → cancel session.timeout.", ["§12.9"], ALICE_SELF, [
         initiator_to_active(sid)[0],
         step({"advance": 14}, [], **{sid: sess("initiator", "INVITING")}),
-        step({"advance": 1}, [TF("T-Establish"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+        step({"advance": 1}, [TF("T-Establish"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                               UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
     ]))
     out.append(trace("timer-t-establish-configured", "T-Establish configured to 40 s (within 5–60 bounds).", ["§12.9"], ALICE_SELF, [
-        step({"local": "place_call", "session": sid, "to": BOB_WEB},
-             [S(type="invite", to=BOB_WEB, session=sid), TS("T-Establish", 40)], **{sid: sess("initiator", "INVITING")}),
-        step({"advance": 40}, [TF("T-Establish"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+        step({"local": "place_call", "session": sid, "to": BOB},
+             [S(type="invite", to=BOB, session=sid), TS("T-Establish", 40)], **{sid: sess("initiator", "INVITING")}),
+        step({"advance": 40}, [TF("T-Establish"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                               UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
     ], timers={"t_establish": 40}))
     out.append(trace("timer-t-ring-default", "Ringing without ring_timeout: T-Ring 120 s then cancel session.timeout.", ["§12.9"], ALICE_SELF, [
@@ -261,7 +263,7 @@ def vectors() -> list[dict]:
         step({"recv": msg("progress", "p", BPH, sid, NOW, status="ringing")},
              [TP("T-Establish"), UI("progress", status="ringing"), TS("T-Ring", 120)], **{sid: sess("initiator", "PROCEEDING")}),
         step({"advance": 119}, [], **{sid: sess("initiator", "PROCEEDING")}),
-        step({"advance": 1}, [TF("T-Ring"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+        step({"advance": 1}, [TF("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                               UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
     ]))
     out.append(trace("timer-t-ring-extension-honored", "ring_timeout 240 extends T-Ring; a later ringing with 300 restarts at the upper bound.",
@@ -273,7 +275,7 @@ def vectors() -> list[dict]:
                          step({"recv": msg("progress", "p2", BPH, sid, NOW + 200, status="ringing", ring_timeout=300)},
                               [UI("progress", status="ringing"), TS("T-Ring", 300)], **{sid: sess("initiator", "PROCEEDING")}),
                          step({"advance": 299}, [], **{sid: sess("initiator", "PROCEEDING")}),
-                         step({"advance": 1}, [TF("T-Ring"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+                         step({"advance": 1}, [TF("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                                                UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
                      ]))
     out.append(trace("timer-repeat-ringing-no-restart", "A second ringing progress without ring_timeout does not restart T-Ring (Impl, spec-gap 4).",
@@ -284,7 +286,7 @@ def vectors() -> list[dict]:
                          step({"advance": 100}, [], **{sid: sess("initiator", "PROCEEDING")}),
                          step({"recv": msg("progress", "p2", BLA, sid, NOW + 100, status="ringing")},
                               [UI("progress", status="ringing")], **{sid: sess("initiator", "PROCEEDING")}),
-                         step({"advance": 20}, [TF("T-Ring"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+                         step({"advance": 20}, [TF("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                                                 UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
                      ]))
     out.append(trace("timer-t-queue", "queued replaces T-Ring with T-Queue; ringing cancels T-Queue; re-queue is capped at 1800 s.",
@@ -298,7 +300,7 @@ def vectors() -> list[dict]:
                          step({"recv": msg("progress", "q2", BPH, sid, NOW + 300, status="queued", queue_timeout=2400)},
                               [UI("progress", status="queued"), TP("T-Ring"), TS("T-Queue", 1800)], **{sid: sess("initiator", "PROCEEDING")}),
                          step({"advance": 1799}, [], **{sid: sess("initiator", "PROCEEDING")}),
-                         step({"advance": 1}, [TF("T-Queue"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+                         step({"advance": 1}, [TF("T-Queue"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                                                UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
                      ]))
     out.append(trace("timer-t-queue-requeue-limit", "Three consecutive re-queues are honored; the fourth is treated as T-Queue expiry (Impl, spec-gap 11).",
@@ -311,14 +313,14 @@ def vectors() -> list[dict]:
                          step({"recv": msg("progress", "q3", BPH, sid, NOW, status="queued", queue_timeout=60)},
                               [UI("progress", status="queued"), TS("T-Queue", 60)], **{sid: sess("initiator", "PROCEEDING")}),
                          step({"recv": msg("progress", "q4", BPH, sid, NOW, status="queued", queue_timeout=60)},
-                              [UI("progress", status="queued"), TP("T-Queue"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+                              [UI("progress", status="queued"), TP("T-Queue"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                                UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
                      ]))
     out.append(trace("timer-queued-user-abandons", "The initiating user can abandon a queued session via cancel user.cancelled.", ["§12.10"], ALICE_SELF, [
         initiator_to_active(sid)[0],
         step({"recv": msg("progress", "q1", BPH, sid, NOW, status="queued", queue_timeout=900)},
              [TP("T-Establish"), UI("progress", status="queued"), TS("T-Queue", 900)], **{sid: sess("initiator", "PROCEEDING")}),
-        step({"local": "cancel", "session": sid}, [TP("T-Queue"), S(type="cancel", to=BOB_WEB, session=sid, reason="user.cancelled")],
+        step({"local": "cancel", "session": sid}, [TP("T-Queue"), S(type="cancel", to=BOB, session=sid, reason="user.cancelled")],
              **{sid: sess("initiator", "ENDED")}),
     ]))
     out.append(trace("timer-trying-backstop", "A trying progress stops T-Establish; T-Ring is started as the backstop (Impl, spec-gap 4); unknown status = trying.",
@@ -376,7 +378,7 @@ def vectors() -> list[dict]:
     # §12.5 cancel/answer race
     out.append(trace("race-initiator-cancel-then-answer", "Initiator cancels; a crossing answer arrives → bye session.cancelled; session not resurrected.",
                      ["§12.5"], ALICE_SELF, initiator_to_active(sid)[:3] + [
-                         step({"local": "cancel", "session": sid}, [TP("T-Ring"), S(type="cancel", to=BOB_WEB, session=sid, reason="user.cancelled")],
+                         step({"local": "cancel", "session": sid}, [TP("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="user.cancelled")],
                               **{sid: sess("initiator", "ENDED")}),
                          step({"recv": msg("answer", "a", BPH, sid, NOW + 3, answered_by="user")},
                               [S(type="bye", to=BPH, session=sid, reason="session.cancelled")], **{sid: sess("initiator", "ENDED")}),
@@ -408,7 +410,7 @@ def vectors() -> list[dict]:
         initiator_to_active(sid)[0],
         step({"recv": msg("progress", "p", BPH, sid, NOW, status="ringing")},
              [TP("T-Establish"), UI("progress", status="ringing"), TS("T-Ring", 120)], **{sid: sess("initiator", "PROCEEDING")}),
-        step({"advance": 120}, [TF("T-Ring"), S(type="cancel", to=BOB_WEB, session=sid, reason="session.timeout"),
+        step({"advance": 120}, [TF("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
                                 UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
         step({"recv": msg("answer", "a", BPH, sid, NOW + 120, answered_by="user")},
              [S(type="bye", to=BPH, session=sid, reason="session.cancelled")], **{sid: sess("initiator", "ENDED")}),
@@ -486,7 +488,7 @@ def vectors() -> list[dict]:
                               [UI("progress", status="ringing")], **{sid: sess("initiator", "PROCEEDING")}),
                          step({"recv": msg("answer", "a1", BPH, sid, NOW + 5, answered_by="user")},
                               [TP("T-Ring"), MEDIA("start"), UI("answered", answered_by="user"),
-                               S(type="cancel", to=BOB_WEB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
+                               S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
                          step({"recv": msg("answer", "a2", BLA, sid, NOW + 6, answered_by="user")},
                               [S(type="bye", to=BLA, session=sid, reason="session.already-answered")], **{sid: sess("initiator", "ACTIVE")}),
                          step({"recv": msg("progress", "p3", BLA, sid, NOW + 6, status="ringing")},
@@ -520,7 +522,7 @@ def vectors() -> list[dict]:
         initiator_to_active(sid)[0],
         step({"recv": msg("answer", "a", BPH, sid, NOW + 1, answered_by="service")},
              [TP("T-Establish"), MEDIA("start"), UI("answered", answered_by="service"),
-              S(type="cancel", to=BOB_WEB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
+              S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
     ]))
     out.append(trace("fork-responder-answered-elsewhere", "Laptop leg receives cancel session.answered-elsewhere: stops alerting, no missed call.", ["§12.7", "§12.11"], BOBLA_SELF,
                      responder_to_active(sid)[:2] + [
@@ -707,7 +709,7 @@ def vectors() -> list[dict]:
                      initiator_to_active(sid)[:4] + [
                          step({"recv": msg("answer", "a1", BPH, sid, NOW + 7, answered_by="screening")},
                               [TP("T-Ring"), MEDIA("start"), UI("answered", answered_by="screening"),
-                               S(type="cancel", to=BOB_WEB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
+                               S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
                          step({"recv": msg("update", "screen-up", BPH, sid, NOW + 20, answered_by="user")},
                               [UI("update_offered"), UI("answered", answered_by="user")],
                               **{sid: sess("initiator", "ACTIVE", {"id": su, "direction": "inbound"})}),
@@ -719,7 +721,7 @@ def vectors() -> list[dict]:
                      initiator_to_active(sid)[:4] + [
                          step({"recv": msg("answer", "a1", BPH, sid, NOW + 7, answered_by="screening")},
                               [TP("T-Ring"), MEDIA("start"), UI("answered", answered_by="screening"),
-                               S(type="cancel", to=BOB_WEB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
+                               S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
                          step({"recv": msg("bye", "b", BPH, sid, NOW + 15, reason="user.declined")},
                               [MEDIA("stop"), UI("ended", reason="user.declined")], **{sid: sess("initiator", "ENDED")}),
                      ]))
@@ -727,7 +729,7 @@ def vectors() -> list[dict]:
         initiator_to_active(sid)[0],
         step({"recv": msg("answer", "a", BPH, sid, NOW + 1, answered_by="butler")},
              [TP("T-Establish"), MEDIA("start"), UI("answered", answered_by="service"),
-              S(type="cancel", to=BOB_WEB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
+              S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **{sid: sess("initiator", "ACTIVE")}),
     ]))
 
     # received error surfaces
@@ -742,21 +744,141 @@ def vectors() -> list[dict]:
                      "The relay's own error transport.no-response is the attempt outcome when every leg stayed silent (spec-gap 76): the "
                      "initiator ends the attempt at once and sends no cancel — the relay has closed every leg; a late answer is not resurrected.",
                      ["§12.7", "§12.4"], ALICE_SELF, [
-        step({"local": "place_call", "session": sid, "to": BOB_WEB},
-             [S(type="invite", to=BOB_WEB, session=sid), TS("T-Establish", 15)], **{sid: sess("initiator", "INVITING")}),
+        step({"local": "place_call", "session": sid, "to": BOB},
+             [S(type="invite", to=BOB, session=sid), TS("T-Establish", 15)], **{sid: sess("initiator", "INVITING")}),
         step({"recv": msg("progress", "p1", BPH, sid, NOW + 2, status="ringing")},
              [TP("T-Establish"), UI("progress", status="ringing"), TS("T-Ring", 120)], **{sid: sess("initiator", "PROCEEDING")}),
         step({"recv": msg("error", "e-nr", RELAY, sid, NOW + 30, reason="transport.no-response")},
              [TP("T-Ring"), UI("ended", reason="transport.no-response")], **{sid: sess("initiator", "ENDED")}),
         step({"recv": msg("answer", "late", BPH, sid, NOW + 31, answered_by="user")},
              [S(type="bye", to=BPH, session=sid, reason="session.failed")], **{sid: sess("initiator", "ENDED")}),
-    ]))
+    ], relay=RELAY))
     out.append(trace("relay-no-response-after-answer-only-surfaced",
                      "Once ACTIVE the attempt is over: a transport.no-response arriving then is an error like any other — surfaced, no state change.",
                      ["§12.7", "§12.4"], ALICE_SELF, [
         *initiator_to_active(sid),
         step({"recv": msg("error", "e-nr", RELAY, sid, NOW + 30, reason="transport.no-response")},
              [UI("error", reason="transport.no-response")], **{sid: sess("initiator", "ACTIVE")}),
+    ], relay=RELAY))
+
+    # ---------------------------------------------------------------- §12.2 who may send (spec-gap 217)
+    STR = F.did("carol-phone")          # a device of an identity that is no party to the session
+    OTHER_RELAY = F.did("dave")         # a relay the invite did not go through
+
+    def unknown(m):
+        return S(type="error", to=m["from"], session=m["session"], reason="session.unknown-session", in_reply_to=m["id"])
+
+    def invalid(m):
+        return S(type="error", to=m["from"], session=m["session"], reason="session.invalid-state", in_reply_to=m["id"])
+
+    inviting = {sid: sess("initiator", "INVITING")}
+    proceeding = {sid: sess("initiator", "PROCEEDING")}
+    active_i = {sid: sess("initiator", "ACTIVE")}
+    active_r = {sid: sess("responder", "ACTIVE")}
+
+    m1 = msg("answer", "x-a", STR, sid, NOW + 1, answered_by="user")
+    out.append(trace("party-answer-from-another-identity-while-inviting",
+                     "§12.2: an answer from a device of an identity the invite did not name is answered as an unknown session and changes "
+                     "nothing: no media, no cancel to the invited identity, T-Establish still running; the invited identity's own answer "
+                     "then establishes the session.", ["§12.2", "§12.7", "§14.3"], ALICE_SELF, [
+        initiator_to_active(sid)[0],
+        step({"recv": m1}, [unknown(m1)], **inviting),
+        step({"recv": msg("answer", "a1", BPH, sid, NOW + 2, answered_by="user")},
+             [TP("T-Establish"), MEDIA("start"), UI("answered", answered_by="user"),
+              S(type="cancel", to=BOB, session=sid, reason="session.answered-elsewhere")], **active_i),
+    ]))
+    m1 = msg("answer", "x-a", STR, sid, NOW + 3, answered_by="user")
+    out.append(trace("party-answer-from-another-identity-while-proceeding",
+                     "§12.2: the same while PROCEEDING: T-Ring keeps running and the attempt goes on.", ["§12.2", "§12.7"], ALICE_SELF,
+                     initiator_to_active(sid)[:3] + [
+        step({"recv": m1}, [unknown(m1)], **proceeding),
+        step({"advance": 120}, [TF("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="session.timeout"),
+                                UI("ended", reason="session.timeout")], **{sid: sess("initiator", "ENDED")}),
+    ]))
+    m1 = msg("progress", "x-p", STR, sid, NOW + 1, status="ringing")
+    m2 = msg("reject", "x-r", STR, sid, NOW + 1, reason="user.declined")
+    out.append(trace("party-progress-and-reject-from-another-identity",
+                     "§12.2: progress and reject from a device of another identity neither move the attempt nor end it.",
+                     ["§12.2", "§12.7"], ALICE_SELF, [
+        initiator_to_active(sid)[0],
+        step({"recv": m1}, [unknown(m1)], **inviting),
+        step({"recv": m2}, [unknown(m2)], **inviting),
+    ]))
+    m1 = msg("answer", "x-a", BLA, sid, NOW + 1, answered_by="user")
+    out.append(trace("party-device-addressed-invite-answered-by-a-sibling",
+                     "§12.2: an invite addressed to a device is answered by that device only; its sibling's answer is no party's.",
+                     ["§12.2", "§12.7"], ALICE_SELF, [
+        step({"local": "place_call", "session": sid, "to": BPH},
+             [S(type="invite", to=BPH, session=sid), TS("T-Establish", 15)], **inviting),
+        step({"recv": m1}, [unknown(m1)], **inviting),
+    ]))
+    m1 = msg("bye", "x-b", STR, sid, NOW + 8, reason="user.hangup")
+    m2 = msg("update", "x-u", STR, sid, NOW + 8)
+    m3 = msg("info", "x-i", STR, sid, NOW + 8, about="media:dtmf")
+    out.append(trace("party-initiator-active-messages-from-another-identity",
+                     "§12.2: bye, update and info from a device of another identity leave an ACTIVE session as it is: no teardown, no "
+                     "update offered, nothing delivered.", ["§12.2", "§12.8", "§12.12"], ALICE_SELF, initiator_to_active(sid) + [
+        step({"recv": m1}, [unknown(m1)], **active_i),
+        step({"recv": m2}, [unknown(m2)], **active_i),
+        step({"recv": m3}, [unknown(m3)], **active_i),
+    ]))
+    m1 = msg("bye", "s-b", BLA, sid, NOW + 8, reason="user.hangup")
+    m2 = msg("update", "s-u", BLA, sid, NOW + 8)
+    m3 = msg("progress", "s-p", BLA, sid, NOW + 8, status="ringing")
+    out.append(trace("party-initiator-active-sibling-of-the-answering-device",
+                     "§12.2: once an answer is applied the responder is the answering device. Its sibling's bye and update are no "
+                     "party's; its sibling's progress is a leg's, late, and the state decides (§12.7).",
+                     ["§12.2", "§12.7"], ALICE_SELF, initiator_to_active(sid) + [
+        step({"recv": m1}, [unknown(m1)], **active_i),
+        step({"recv": m2}, [unknown(m2)], **active_i),
+        step({"recv": m3}, [invalid(m3)], **active_i),
+    ]))
+    m1 = msg("bye", "x-b", STR, sid, NOW + 8, reason="user.hangup")
+    m2 = msg("update", "s-u", ALA, sid, NOW + 8)
+    m3 = msg("bye", "s-b", ALA, sid, NOW + 8, reason="user.hangup")
+    out.append(trace("party-responder-active-messages-not-from-the-initiating-device",
+                     "§12.2: at the responder, bye from another identity, and update and bye from a sibling of the initiating device, "
+                     "leave the session ACTIVE; the initiating device's bye ends it.", ["§12.2"], BOBPH_SELF, responder_to_active(sid) + [
+        step({"recv": m1}, [unknown(m1)], **active_r),
+        step({"recv": m2}, [unknown(m2)], **active_r),
+        step({"recv": m3}, [unknown(m3)], **active_r),
+        step({"recv": msg("bye", "b", APH, sid, NOW + 9, reason="user.hangup")},
+             [MEDIA("stop"), UI("ended", reason="user.hangup")], **{sid: sess("responder", "ENDED")}),
+    ]))
+    m1 = msg("cancel", "x-c", STR, sid, NOW + 4, reason="user.cancelled")
+    out.append(trace("party-cancel-from-another-identity-while-alerting",
+                     "§12.11: a cancel signed for another identity than the invite's does not stop the alerting; one from a sibling of "
+                     "the initiating device is the initiator's and does.", ["§12.2", "§12.11"], BOBPH_SELF, responder_to_active(sid)[:2] + [
+        step({"recv": m1}, [unknown(m1)], **{sid: sess("responder", "ALERTING")}),
+        step({"recv": msg("cancel", "c", ALA, sid, NOW + 5, reason="user.cancelled")},
+             [TP("T-Ring-Local"), UI("missed_call"), UI("ended", reason="user.cancelled")], **{sid: sess("responder", "ENDED")}),
+    ]))
+    m1 = msg("answer", "x-a", STR, sid, NOW + 3, answered_by="user")
+    out.append(trace("party-late-answer-from-another-identity-after-the-end",
+                     "§12.2: after the attempt ended, a late answer of the invited identity is ended with bye (§12.5); one from another "
+                     "identity is answered as an unknown session.", ["§12.2", "§12.5"], ALICE_SELF, initiator_to_active(sid)[:3] + [
+        step({"local": "cancel", "session": sid}, [TP("T-Ring"), S(type="cancel", to=BOB, session=sid, reason="user.cancelled")],
+             **{sid: sess("initiator", "ENDED")}),
+        step({"recv": m1}, [unknown(m1)], **{sid: sess("initiator", "ENDED")}),
+        step({"recv": msg("answer", "a", BPH, sid, NOW + 3, answered_by="user")},
+             [S(type="bye", to=BPH, session=sid, reason="session.cancelled")], **{sid: sess("initiator", "ENDED")}),
+    ]))
+    out.append(trace("party-session-errors-by-sender",
+                     "§12.2: a session-scoped error is the other party's, or the relay's the invite went through with a transport.* "
+                     "reason. transport.no-response from another relay, or from a device of another identity, does not end the attempt; "
+                     "the relay's own session.* reason is not its to give; the invited identity's error is surfaced; the relay's "
+                     "transport.no-response then ends the attempt.", ["§12.2", "§12.7"], ALICE_SELF, initiator_to_active(sid)[:3] + [
+        step({"recv": msg("error", "e1", OTHER_RELAY, sid, NOW + 3, reason="transport.no-response")}, [{"drop": "not-a-party"}], **proceeding),
+        step({"recv": msg("error", "e2", STR, sid, NOW + 3, reason="transport.no-response")}, [{"drop": "not-a-party"}], **proceeding),
+        step({"recv": msg("error", "e3", RELAY, sid, NOW + 3, reason="session.failed")}, [{"drop": "not-a-party"}], **proceeding),
+        step({"recv": msg("error", "e4", BPH, sid, NOW + 3, reason="policy.rate-limited")}, [UI("error", reason="policy.rate-limited")], **proceeding),
+        step({"recv": msg("error", "e5", RELAY, sid, NOW + 30, reason="transport.no-response")},
+             [TP("T-Ring"), UI("ended", reason="transport.no-response")], **{sid: sess("initiator", "ENDED")}),
+    ], relay=RELAY))
+    out.append(trace("party-relay-error-with-no-relay-named",
+                     "§12.2: an endpoint whose invite went through no relay takes transport.no-response from nobody.",
+                     ["§12.2", "§12.7"], ALICE_SELF, initiator_to_active(sid)[:3] + [
+        step({"recv": msg("error", "e1", RELAY, sid, NOW + 30, reason="transport.no-response")}, [{"drop": "not-a-party"}], **proceeding),
     ]))
 
     # ---------------------------------------------------------------- §19.4 first contact (Phase 2)
@@ -1154,6 +1276,17 @@ def vectors() -> list[dict]:
         fcstep({"local": "place_call", "session": SID2, "to": BOB},
                [S(type="invite", to=BOB, session=SID2), TS("T-Establish", 15)], {SID2: sess("initiator", "INVITING")}),
     ], policy={}))
+    mx = msg("reject", "rej-x", CAR, I1, NOW + 4, reason="user.declined")
+    out.append(fctrace("first-contact-initiator-rejected-by-another-identity",
+                       "§19.4, §12.2: a reject naming a pending introduction counts only from the identity the introduction was sent "
+                       "to; another identity's is answered as an unknown session and the introduction stays pending.", ALICE_SELF, [
+        fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup."},
+               [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.")], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": mx}, [S(type="error", to=CAR, session=I1, reason="session.unknown-session", in_reply_to=mx["id"])], {},
+               contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("reject", "rej-1", BPH, I1, NOW + 5, reason="user.declined")},
+               [UI("introduction_rejected", reason="user.declined")], {}, contacts()),
+    ]))
     out.append(fctrace("first-contact-initiator-rejected", "Sender side: the introduction is declined.", ALICE_SELF, [
         fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup.", "contact_token": "tok-1"},
                [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.", contact_token="tok-1")], {}, contacts(pending_sent=[I1])),
@@ -1169,7 +1302,7 @@ def vectors() -> list[dict]:
 
     out.append(trace("relay-fork-answer-cancels-other-leg", "Relay forks to two legs; phone answers; initiator's cancel is delivered only to the laptop.",
                      ["§12.7"], None, [
-                         rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+                         rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
                                [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
                                **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
                          rstep({"recv": msg("progress", "p1", BPH, sid, NOW + 1, status="ringing")},
@@ -1186,7 +1319,7 @@ def vectors() -> list[dict]:
                      ], component="relay"))
     out.append(trace("relay-attempt-outcome-most-informative", "Both legs reject; the relay forwards the most informative reason (user.declined over user.no-answer).",
                      ["§12.7"], None, [
-                         rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+                         rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
                                [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
                                **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
                          rstep({"recv": msg("reject", "r1", BPH, sid, NOW + 120, reason="user.no-answer")}, [],
@@ -1196,7 +1329,7 @@ def vectors() -> list[dict]:
                                **{sid: {"legs": {BPH: "rejected", BLA: "rejected"}, "outcome": "rejected"}}),
                      ], component="relay"))
     out.append(trace("relay-attempt-outcome-busy-over-expired", "One leg busy, the other expires at the relay → endpoint.busy forwarded.", ["§12.7"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("reject", "r1", BPH, sid, NOW + 1, reason="endpoint.busy")}, [],
@@ -1207,7 +1340,7 @@ def vectors() -> list[dict]:
     ], component="relay"))
     out.append(trace("relay-all-legs-expired", "Every leg expires and none said anything: there is no reject to forward, so the relay "
                      "speaks for itself — its own error transport.no-response to the initiator (spec-gap 76).", ["§12.7", "§15.2"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"relay": "leg_expired", "session": sid, "leg": BPH}, [],
@@ -1219,7 +1352,7 @@ def vectors() -> list[dict]:
     out.append(trace("relay-user-cancel-all-legs", "Initiator abandons: cancel delivered per-leg to every live leg. The phone's answer that crossed "
                      "the cancel is still forwarded — only the initiator ends an answered leg (bye session.cancelled, §12.5 rule 3); the "
                      "leg stays recorded as cancelled (spec-gap 86).", ["§12.7", "§12.5"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("reject", "r1", BLA, sid, NOW + 1, reason="endpoint.busy")}, [],
@@ -1235,7 +1368,7 @@ def vectors() -> list[dict]:
                      "initiator ends it (bye session.failed, §12.4) — and nothing else changes: the leg stays expired, its later progress "
                      "is still dropped, and the attempt's outcome is still decided by the other leg (spec-gap 86).",
                      ["§12.7", "§12.4"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"relay": "leg_expired", "session": sid, "leg": BPH}, [],
@@ -1252,7 +1385,7 @@ def vectors() -> list[dict]:
                      "A leg that rejected and then answers is not the relay's to judge: the answer is forwarded, the leg stays rejected, "
                      "and a second reject from it is still dropped (spec-gap 86).",
                      ["§12.7"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("reject", "r1", BPH, sid, NOW + 1, reason="endpoint.busy")}, [],
@@ -1263,7 +1396,7 @@ def vectors() -> list[dict]:
               **{sid: {"legs": {BPH: "rejected", BLA: "delivered"}, "outcome": None}}),
     ], component="relay"))
     out.append(trace("relay-late-answer-forwarded", "A second leg's answer after the first is forwarded; the initiator decides (bye already-answered).", ["§12.7"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("answer", "a1", BPH, sid, NOW + 5, answered_by="user")}, [{"forward": {"type": "answer", "from": BPH}}],
@@ -1508,7 +1641,7 @@ def vectors() -> list[dict]:
            [{"queue": {"to": BPH, "type": "bye"}}], {BPH: 1}),
         sf({"relay": "bind", "device": BPH, "identity": BOB}, [{"deliver": {"leg": BPH, "type": "bye", "id": uid("b82", NOW)}}], {}),
     ], component="relay"))
-    fork2 = rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+    fork2 = rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
                   [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
                   **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}})
     out.append(trace("relay-device-addressed-cancel-reaches-one-leg",
@@ -1518,7 +1651,7 @@ def vectors() -> list[dict]:
         rstep({"recv": msg("cancel", "c-one", APH, sid, NOW + 3, to=BPH, reason="user.cancelled")},
               [{"deliver": {"leg": BPH, "type": "cancel", "reason": "user.cancelled"}}],
               **{sid: {"legs": {BPH: "cancelled", BLA: "delivered"}, "outcome": None}}),
-        rstep({"recv": msg("cancel", "c-all", APH, sid, NOW + 4, to=BOB_WEB, reason="user.cancelled")},
+        rstep({"recv": msg("cancel", "c-all", APH, sid, NOW + 4, to=BOB, reason="user.cancelled")},
               [{"deliver": {"leg": BLA, "type": "cancel", "reason": "user.cancelled"}}],
               **{sid: {"legs": {BPH: "cancelled", BLA: "cancelled"}, "outcome": "cancelled"}}),
     ], component="relay"))
@@ -1577,7 +1710,7 @@ def vectors() -> list[dict]:
     out.append(trace("relay-cancel-reaches-live-legs-in-device-order",
                      "A cancel to the identity goes to every live leg in device (DID) order, whatever order the legs were delivered in — "
                      "the suite's order wherever a relay fans out (spec-gap 89).", ["§12.7", "§12.11"], None, [
-        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH, BLA]},
+        rstep({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH, BLA]},
               [{"deliver": {"leg": BPH, "type": "invite"}}, {"deliver": {"leg": BLA, "type": "invite"}}],
               **{sid: {"legs": {BPH: "delivered", BLA: "delivered"}, "outcome": None}}),
         rstep({"recv": msg("cancel", "c", APH, sid, NOW + 2, reason="user.cancelled")},
@@ -1631,7 +1764,7 @@ def vectors() -> list[dict]:
     out.append(trace("relay-cancel-addressed-to-a-device-that-is-not-a-leg",
                      "A cancel addressed to a device the relay never forked this attempt to cancels no leg of it: it is routed by "
                      "`to` like any envelope, and with no route the initiator is told so (§13.2).", ["§12.11", "§13.2"], None, [
-        sf({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH]},
+        sf({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH]},
            [{"deliver": {"leg": BPH, "type": "invite"}}], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
         sf({"recv": msg("cancel", "c-stray", APH, sid, NOW + 3, to=BLA, reason="user.cancelled")},
            [{"send": {"type": "error", "to": APH, "reason": "transport.unknown-recipient", "in_reply_to": uid("c-stray", NOW + 3)}}], {},
@@ -1642,7 +1775,7 @@ def vectors() -> list[dict]:
                      "business — routed by `to` like any envelope, never dropped silently (spec-gap 82). The initiator decides what "
                      "an answer from that device is worth (§12.7 rule 2).", refs82, None, [
         sf({"relay": "bind", "device": APH, "identity": ALICE}, [], {}),
-        sf({"relay": "invite", "session": sid, "from": APH, "to": BOB_WEB, "legs": [BPH]},
+        sf({"relay": "invite", "session": sid, "from": APH, "to": BOB, "legs": [BPH]},
            [{"deliver": {"leg": BPH, "type": "invite"}}], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
         sf({"recv": msg("answer", "a-other", BLA, sid, NOW + 5, to=APH, answered_by="user")},
            [{"deliver": {"leg": APH, "type": "answer", "id": uid("a-other", NOW + 5)}}], {},

@@ -1,0 +1,268 @@
+{
+  "vector": "state/party-initiator-active-messages-from-another-identity",
+  "format": 1,
+  "kind": "state",
+  "description": "§12.2: bye, update and info from a device of another identity leave an ACTIVE session as it is: no teardown, no update offered, nothing delivered.",
+  "spec_ref": [
+    "§12.2",
+    "§12.8",
+    "§12.12"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742SG00YYNVBMYAQK1CB31F",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00YYNVBMYAQK1CB31F"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 2
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "progress",
+            "id": "01K742SHYG307P9607A0N8THB8",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "status": "ringing",
+            "ring_timeout": 120
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "timer": "stop",
+              "name": "T-Establish"
+            },
+            {
+              "ui": "progress",
+              "status": "ringing"
+            },
+            {
+              "timer": "start",
+              "name": "T-Ring",
+              "seconds": 120
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "PROCEEDING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 5
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "PROCEEDING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "answer",
+            "id": "01K742SPTRVD6RG3ANPVBWAGTY",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "answered_by": "user"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "timer": "stop",
+              "name": "T-Ring"
+            },
+            {
+              "media": "start"
+            },
+            {
+              "ui": "answered",
+              "answered_by": "user"
+            },
+            {
+              "send": {
+                "type": "cancel",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.answered-elsewhere"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ACTIVE",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "bye",
+            "id": "01K742SQT0DGK1DSVZW2FREWDX",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "reason": "user.hangup"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "error",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.unknown-session",
+                "in_reply_to": "01K742SQT0DGK1DSVZW2FREWDX"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ACTIVE",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "update",
+            "id": "01K742SQT07A5HFHJRA7HNEA1D",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "session": "01K742SG00YYNVBMYAQK1CB31F"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "error",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.unknown-session",
+                "in_reply_to": "01K742SQT07A5HFHJRA7HNEA1D"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ACTIVE",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "info",
+            "id": "01K742SQT0CYKPGM2AW9QJ73MY",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "about": "media:dtmf"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "error",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "session": "01K742SG00YYNVBMYAQK1CB31F",
+                "reason": "session.unknown-session",
+                "in_reply_to": "01K742SQT0CYKPGM2AW9QJ73MY"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00YYNVBMYAQK1CB31F": {
+              "role": "initiator",
+              "state": "ACTIVE",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

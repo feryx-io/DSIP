@@ -2,7 +2,7 @@
  * The endpoint session engine: per-session initiator and responder state machines, timers,
  * races, glare, renegotiation and first contact.
  *
- * Spec: §12.4 (state machine), §12.5 (cancel/answer race), §12.6 (glare), §12.7 (forking, as the
+ * Spec: §12.2 (who may send a session's messages), §12.4 (state machine), §12.5 (cancel/answer race), §12.6 (glare), §12.7 (forking, as the
  * initiator sees it), §12.8 (renegotiation), §12.9 (timers), §12.10 (progress), §12.12 (info),
  * §19.4 (first contact), P§12.3–P§12.5 (presence keys in the grants issued and held, rotation, re-granting).
  *
@@ -79,6 +79,8 @@ export interface EndpointContext {
   self: { device: string; identity: string };
   /** Device DID → identity DID, standing in for verified delegations. */
   identities?: Record<string, string>;
+  /** The relay this endpoint's invites go through; without it a relay's `error` is taken from nobody (§12.2). */
+  relay?: string;
   start: number;
   timers?: { t_establish?: number; t_ring?: number; t_ring_local?: number };
   policy?: { first_contact_required?: boolean; allow?: string[] };
@@ -96,7 +98,8 @@ export class Endpoint {
   private readonly timers: Timers;
   private emit: Json[] = [];
   private readonly requests = new Map<string, { device: string; identity: string }>(); // by introduction id
-  private readonly pendingSent = new Set<string>();
+  /** Introductions sent and not yet answered: id → the DID each was sent to (§19.4). */
+  private readonly pendingSent = new Map<string, string>();
   private readonly grantsIssued = new Map<string, Grant>();
   /**
    * Grants a `revoke` named (the grant named, not its chain), by id, with the grantee and `valid_until`: a `regrant`
@@ -179,7 +182,7 @@ export class Endpoint {
         grants_issued: [...this.grantsIssued.keys()].sort(),
         grants_held: [...this.grantsHeld.keys()].sort(),
         requests: [...this.requests.keys()].sort(),
-        pending_sent: [...this.pendingSent].sort(),
+        pending_sent: [...this.pendingSent.keys()].sort(),
       };
     }
     if ("presence_keys" in expect) {
@@ -368,7 +371,7 @@ export class Endpoint {
         return this.send("info", s.peer!, { session: id });
       case "introduce": {
         const intro = e["id"] as string;
-        this.pendingSent.add(intro);
+        this.pendingSent.set(intro, e["to"] as string);
         const extra: JsonObject = {};
         for (const k of ["purpose", "contact_token"]) if (k in e) extra[k] = e[k]!;
         return this.send("introduction", e["to"] as string, { id: intro, ...extra });
@@ -560,12 +563,21 @@ export class Endpoint {
     if (type === "error") return this.recvError(m);
     if (type === "presence") return this.recvOwnRecord(m);
     const id = m["session"] as string;
+    const unknownSession = (): void =>
+      this.send("error", m["from"] as string, { session: id, reason: "session.unknown-session", in_reply_to: m["id"]! });
+    if (type === "reject" && this.pendingSent.has(id)
+      && this.identityOf(m["from"] as string) !== this.identityOf(this.pendingSent.get(id)!)) {
+      // §12.2 / §19.4: a reject of a pending introduction counts only from the identity it was sent to; from anyone
+      // else it names no session, and the introduction stays pending
+      return unknownSession();
+    }
     if (type === "grant" || (type === "reject" && this.pendingSent.has(id))) return this.recvIntroductionOutcome(m);
 
     const s = this.sessions.get(id);
-    if (!s) {
-      return this.send("error", m["from"] as string, { session: id, reason: "session.unknown-session", in_reply_to: m["id"]! });
-    }
+    if (!s) return unknownSession();
+    // §12.2 "Who may send a session's messages": the sender is tested before the session's state, ENDED included; a
+    // message from a sender the list does not admit changes nothing and is answered as for an unknown session
+    if (!this.maySend(s, m)) return unknownSession();
     if (s.state === "ENDED") {
       if (type === "answer" && s.role === "initiator" && !("in_reply_to" in m)) {
         // §12.5 rule 3 (after our cancel) / §12.7 rule 4 (the invite was answered, however the call then ended) /
@@ -580,6 +592,60 @@ export class Endpoint {
   }
 
   /**
+   * Whether the device is on the invited side of a session we initiated: the invite's `to` when that names a device,
+   * else every device acting for the identity it names.
+   *
+   * Spec: §12.2 "Who may send a session's messages" (the invited side), §7.4
+   */
+  private invitedSide(s: Session, from: string): boolean {
+    const isDevice = this.ctx.identities !== undefined && Object.hasOwn(this.ctx.identities, s.to);
+    return isDevice ? from === s.to : this.identityOf(from) === s.to;
+  }
+
+  /**
+   * The sender test for a message, other than an `error`, that names a session this endpoint holds.
+   *
+   * Spec: §12.2 "Who may send a session's messages" — `progress` and an `answer`/`reject` replying to the invite: any
+   * device of the invited side; `cancel`: any device acting for the initiator; `update`, `info`, `bye` and update
+   * replies: the initiating device and, once an answer has been applied, the answering device, each to the other.
+   */
+  private maySend(s: Session, m: JsonObject): boolean {
+    const type = m["type"] as string;
+    const from = m["from"] as string;
+    if (s.role === "responder") {
+      // `s.to` is the device that sent the invite; a cancel may come from any device of its identity (§12.11)
+      if (type === "cancel") return this.identityOf(from) === this.identityOf(s.to);
+      return from === s.to;
+    }
+    if (!this.invitedSide(s, from)) return false;
+    // a leg's messages always pass: the session's state decides what becomes of one (§12.7 rules 4 and 5)
+    if (type === "progress" || ((type === "answer" || type === "reject") && !("in_reply_to" in m))) return true;
+    // before an answer is applied the invited side has no answering device, and the state rules meet the message
+    // (§12.4); afterwards only the answering device may send
+    return !s.answered || from === s.peer;
+  }
+
+  /**
+   * The sender test for a session-scoped `error`.
+   *
+   * Spec: §12.2 "Who may send a session's messages" — the other party (the invited side before an answer is applied,
+   * the answering device after it; at the responder, the initiating device), or the relay the receiver's invite went
+   * through, and from that relay only with a `transport.*` reason.
+   */
+  private maySendError(s: Session, m: JsonObject): boolean {
+    const from = m["from"] as string;
+    if (this.fromRelay(m)) return true;
+    if (s.role === "responder") return from === s.to;
+    return s.answered ? from === s.peer : this.invitedSide(s, from);
+  }
+
+  /** Spec: §12.2 — an `error` from the relay our invites go through, with a reason whose category is `transport`. */
+  private fromRelay(m: JsonObject): boolean {
+    return this.ctx.relay !== undefined && m["from"] === this.ctx.relay
+      && typeof m["reason"] === "string" && m["reason"].split(".")[0] === "transport";
+  }
+
+  /**
    * A received `error` is surfaced and changes nothing — except the relay's own
    * `transport.no-response`, which is the attempt outcome when every leg stayed silent.
    * Spec: §12.7 rule 6 (spec-gap 76) — no `cancel` follows: the relay has closed every leg.
@@ -587,8 +653,11 @@ export class Endpoint {
   private recvError(m: JsonObject): void {
     const id = m["session"] as string | undefined;
     const s = id !== undefined ? this.sessions.get(id) : undefined;
+    // §12.2: an error naming a held session from a sender that is no party to it is dropped and changes nothing
+    if (s && !this.maySendError(s, m)) return void this.emit.push({ drop: "not-a-party" });
     const attempt = s?.role === "initiator" && (s.state === "INVITING" || s.state === "PROCEEDING");
-    if (m["reason"] !== "transport.no-response" || !s || !attempt) return void this.emit.push({ ui: "error", reason: m["reason"]! });
+    // §12.7 rule 6: `transport.no-response` ends an attempt only from the relay the invite went through (§12.2)
+    if (m["reason"] !== "transport.no-response" || !s || !attempt || !this.fromRelay(m)) return void this.emit.push({ ui: "error", reason: m["reason"]! });
     this.stopAll(id!);
     s.endedBy = "other";
     this.end(id!, s, "transport.no-response");
