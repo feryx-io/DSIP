@@ -166,9 +166,11 @@ const MAX_PURPOSE_CHARS = 280;
 
 /**
  * The purpose of an introduction, and the introducer's profile card when the sealed plaintext holds one, opening
- * `sealed` with the recipient's key agreement key.
+ * `sealed` with the recipient's key agreement key. A sealed plaintext may name the dead group its sender re-forms
+ * (`successor_of`, a string), which the verdict then carries for the device's `successor-introduction` check; it
+ * "has no meaning on an introduction that is not sealed", so a plain introduction yields none.
  *
- * Spec: M§14.1, §19.4
+ * Spec: M§14.1, §19.4; M§7.5 (2.0, spec-gap 226) for `successor_of`
  */
 export function openIntroduction(payload: JsonObject, recipientSk: Buffer): Verdict {
   const sealed = payload["sealed"] as JsonObject | undefined;
@@ -187,14 +189,21 @@ export function openIntroduction(payload: JsonObject, recipientSk: Buffer): Verd
   const decoded = decodePayload(plaintext); // §10.3: UTF-8, a JSON object, no floats
   if (!decoded.ok) return reject("sealed-plaintext-invalid");
   const value: Json = decoded.value;
-  // the plaintext is exactly {"purpose": "…"}, optionally with `profile` (§19.4, profile-card/1.0)
+  // the plaintext is exactly {"purpose": "…"}, optionally with `profile` (§19.4, profile-card/1.0) and with
+  // `successor_of`, a string (M§7.5, spec-gap 226)
   const exact = value !== null && typeof value === "object" && !Array.isArray(value) &&
-    typeof value["purpose"] === "string" && Object.keys(value).every((k) => k === "purpose" || k === "profile");
+    typeof value["purpose"] === "string" &&
+    Object.keys(value).every((k) => k === "purpose" || k === "profile" || k === "successor_of") &&
+    (!("successor_of" in value) || typeof value["successor_of"] === "string");
   if (!exact) return reject("sealed-plaintext-invalid");
   const purpose = (value as JsonObject)["purpose"] as string;
   if ([...purpose].length > MAX_PURPOSE_CHARS) return reject("purpose-too-long");
-  if (!("profile" in (value as JsonObject))) return { verdict: "accept", purpose };
+  // M§7.5: the dead group the sender names, carried beside the purpose
+  const successor: JsonObject = "successor_of" in (value as JsonObject) ? { successor_of: (value as JsonObject)["successor_of"] as string } : {};
+  if (!("profile" in (value as JsonObject))) return { verdict: "accept", purpose, ...successor };
   // §19.4: a card that fails, or one on an introduction that does not list the extension, leaves the purpose as it is
   const card = listsProfileCard(payload) ? takeCard((value as JsonObject)["profile"]) : null;
-  return card === null ? { verdict: "accept", purpose, profile_ignored: true } : { verdict: "accept", purpose, profile: card };
+  return card === null
+    ? { verdict: "accept", purpose, profile_ignored: true, ...successor }
+    : { verdict: "accept", purpose, profile: card, ...successor };
 }
