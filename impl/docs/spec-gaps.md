@@ -7032,3 +7032,30 @@ Vectors (hand-authored): `messaging/deposit-budget-*` (10), `messaging/deposit-b
 `messaging/hub-fanout-refused-too-large-is-skipped` (hub-trace step `refused`).
 
 Not vectored: the envelope arithmetic itself (header and wrap sizes); held by the implementations' tests.
+
+## 226. M§7.5, M§14.2 — a mailbox is asked to judge a successor group by a group id alone
+
+**Found** 2026-12-20, reviewing M§7.5 with M§14.2 and M§15.1. **Decided (2026-12-21, user): the device vouches.**
+
+M§7.5 had a member's mailbox take a successor's `welcome`, and serve a `key-package-fetch` (spec-gap 61), without
+a grant when `successor_of` named a group registered for its owner. A mailbox knows which groups its owner is in
+and not who else is (M§15.1), so the test could only be of the group id. The receiving device does check the
+creator, after the mailbox has stored the welcome and handed out a KeyPackage.
+
+Choices considered:
+
+- **(a)** the mailbox learns each group's roster from its owner's devices: a new disclosure to the mailbox.
+- **(b)** per-member successor tokens distributed in the group: more machinery, rotation on every removal.
+- **(c)** no exemption: every member the creator holds no grant from gets a message request.
+- **(d)** no exemption at the mailbox, and the member's device, which knows the roster, grants the creator of its
+  own accord when the creator was a member.
+
+**Chosen: (d).** M§7.5 "The member's device vouches". Nothing new is disclosed to a mailbox (the predecessor's id
+travels sealed), the first-contact limits of M§14.1 apply to the introduction, and the cost is one round trip
+and a member device that must come online. Supersedes spec-gap 61's exemption.
+
+Vectors (hand-authored): `messaging/successor-introduction-*` (10); re-authored for the new rule:
+`messaging/mailbox-welcome-successor-group-no-grant`, `messaging/mailbox-key-packages-for-successor`.
+
+Not vectored: the sealed plaintext's `successor_of` member and the grant the device sends; held by the
+implementations' tests.

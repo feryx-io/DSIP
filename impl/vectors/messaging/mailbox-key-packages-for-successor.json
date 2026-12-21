@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-key-packages-for-successor",
   "format": 1,
   "kind": "messaging",
-  "description": "A KeyPackage fetch naming a group registered for the owner as successor_of is served without a grant (spec-gap 61), as the successor's welcome will be admitted; an unregistered one is not.",
+  "description": "A KeyPackage fetch that names a predecessor is served on the same terms as any other (spec-gap 226): `successor_of` authorizes nothing, whether or not that group is registered for the owner.",
   "spec_ref": [
     "M§7.5",
     "M§5.5",
@@ -128,12 +128,10 @@
       {
         "emit": [
           {
-            "key_packages": {
+            "error": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00SPE96C1TQQG63ZYM",
-              "devices": {
-                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "one-time"
-              }
+              "reason": "policy.first-contact-required"
             }
           }
         ],
@@ -144,7 +142,7 @@
           },
           "key_packages": {
             "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": {
-              "one_time": 1,
+              "one_time": 2,
               "last_resort": false
             }
           }

@@ -404,6 +404,22 @@ def check_roster_change(inp: dict) -> dict:
     return accept()
 
 
+def check_successor_introduction(inp: dict) -> dict:
+    """M§7.5 (spec-gap 226): whether a device answers an introduction that names a predecessor group with a grant of
+    its own accord. A mailbox knows no roster; the device does. Anything refused here is an ordinary request."""
+    who = inp["identity"]
+    if who in inp.get("blocked", []):
+        return reject("successor-blocked")
+    g = inp.get("group")
+    if g is None:
+        return reject("successor-unknown-group")
+    if who not in g["roster"]:
+        return reject("successor-not-a-member")
+    if who in inp.get("vouched", []):
+        return reject("successor-already-vouched")
+    return accept()
+
+
 def check_standalone_proposal(inp: dict) -> dict:
     """M§6.5, M§7.3 (spec-gap 224): the one proposal that travels on its own is a leave — a Remove of a leaf of the
     proposer's own identity. Every other change is a commit carrying its proposals."""
@@ -957,9 +973,8 @@ class Mailbox:
             if age < -ORIGIN_SKEW_S or age > self.pending_ttl:
                 return self._error(e["from"], e["id"], "policy.blocked")
             adder = o["identity"]
-        succ = e.get("successor_of")
-        ok = (self.admit == "open" or adder == self.owner or self._grant_ok(e.get("grant"), adder, e["recipient"])
-              or (succ is not None and succ in self.groups))
+        # spec-gap 226: `successor_of` authorizes nothing here; a successor's creator presents a grant like anyone
+        ok = self.admit == "open" or adder == self.owner or self._grant_ok(e.get("grant"), adder, e["recipient"])
         if not ok:  # M§14.2
             return self._error(e["from"], e["id"], "policy.first-contact-required")
         if e.get("digest") is not None:
@@ -1141,10 +1156,8 @@ class Mailbox:
         if e["target"] not in self.serves:
             return self._error(e["from"], e["id"], "transport.unknown-recipient")
         who = e["from_identity"]
-        # M§7.5 (spec-gap 61): a successor's creator re-adds members it may hold no grant from; a registered predecessor
-        # authorizes the fetch as it authorizes the successor's welcome
-        successor = e.get("successor_of") is not None and e["successor_of"] in self.groups
-        if not (self.admit == "open" or who == e["target"] or successor or self._grant_ok(e.get("grant"), who, e["target"])):
+        # M§7.5 (spec-gap 226, replacing spec-gap 61's exemption): `successor_of` authorizes nothing at a mailbox
+        if not (self.admit == "open" or who == e["target"] or self._grant_ok(e.get("grant"), who, e["target"])):
             return self._error(e["from"], e["id"], "policy.first-contact-required")
         served = {}
         for dv in self.devices:  # M§5.5: one per device, single use, then last resort
@@ -2703,6 +2716,8 @@ def run(v: dict) -> dict:
         return leave_proposals(inp)
     if check == "roster-change":
         return check_roster_change(inp)
+    if check == "successor-introduction":
+        return check_successor_introduction(inp)
     if check == "standalone-proposal":
         return check_standalone_proposal(inp)
     if check == "personal-group":
