@@ -418,7 +418,7 @@ def epoch_sender(inp: dict) -> dict:
             return reject("epoch-sender-tree-not-held")
     else:
         return reject("stale-epoch")
-    leaf = tree[idx] if 0 <= idx < len(tree) else None
+    leaf = tree[idx] if isinstance(idx, int) and not isinstance(idx, bool) and 0 <= idx < len(tree) else None
     if leaf is None:
         return reject("epoch-sender-no-leaf")
     if me != e and not any(l and l["device"] == leaf["device"] and l["identity"] == leaf["identity"] for l in inp["leaves"]):
@@ -586,7 +586,7 @@ class Hub:
         if cls == "group-info":
             # M§6.5 rule 6 / M§6.8: the hub keeps the latest GroupInfo so a returning device can
             # external-join, and forwards it to the members' mailboxes. Never sequenced.
-            if ident not in self.roster:
+            if d["device"] not in self.roster.get(ident, ()):  # membership is of the device (spec-gap 223)
                 return self._error(d, "policy.blocked")
             # spec-gap 221: the GroupInfo describes the group as this hub has it. `view` is what the daemon read of it:
             # its group id, its epoch, and its leaves (standing for the tree hash and the confirmed transcript hash).
@@ -597,8 +597,6 @@ class Hub:
                 return self._error(d, "mailbox.stale-epoch")
             if {i: sorted(v) for i, v in (view.get("roster") or {}).items()} != {i: sorted(v) for i, v in self.roster.items()}:
                 return self._error(d, "policy.blocked")
-            if d["device"] not in self.roster[ident]:  # its signer is a current leaf: the depositor's own
-                return self._error(d, "policy.blocked")
             self.group_info = True
             return [{"accepted": {"to": d["device"], "in_reply_to": d["id"]}}] + [
                 {"fanout": {"to": i, "class": "group-info"}} for i in sorted(self.roster)
@@ -606,7 +604,7 @@ class Hub:
         if cls == "ephemeral":  # M§11.2: never sequenced or stored; dropped once expired (from expires_at, spec-gap 141)
             if d["expires_at"] <= self.now:
                 return []
-            if ident not in self.roster:
+            if d["device"] not in self.roster.get(ident, ()):
                 return self._error(d, "policy.blocked")
             return [{"forward": {"to": i, "class": "ephemeral"}} for i in sorted(self.roster) if i != ident]
         if d["digest"] in self.digests:  # M§9.3
@@ -620,15 +618,13 @@ class Hub:
                                      "adds": commit.get("adds", []), "removes": commit.get("removes", [])})
             if v["verdict"] != "accept":
                 return self._error(d, "policy.blocked")
-        elif ident not in self.roster:  # M§6.5 rule 1
+        elif d["device"] not in self.roster.get(ident, ()):  # M§6.5 rule 1; by device (spec-gap 223)
             return self._error(d, "policy.blocked")
         e = d["epoch"]
         if cls == "application":
             if e not in (self.epoch, self.epoch - 1):  # M§6.5 rule 3
                 return self._error(d, "mailbox.stale-epoch")
-            # spec-gap 223: from a device that has a leaf now, and had one in the epoch the message is of
-            if d["device"] not in self.roster.get(ident, ()):
-                return self._error(d, "policy.blocked")
+            # spec-gap 223: from a device that had a leaf in the epoch the message is of (that it has one now is rule 1)
             if e == self.epoch - 1 and self.previous is not None and d["device"] not in self.previous.get(ident, ()):
                 return self._error(d, "policy.blocked")
             return self._sequence(d, sorted(self.roster))
@@ -721,7 +717,7 @@ class Hub:
             return self._error(d, "mailbox.unknown-group")
         self.previous = None  # spec-gap 223: the hub did not see the epoch before the one it is handed
         roster = {i: set(devs) for i, devs in (view.get("roster") or {}).items()}
-        if d["identity"] not in roster:
+        if d["device"] not in roster.get(d["identity"], ()):  # of the device, as everywhere (spec-gap 223)
             return self._error(d, "policy.blocked")
         if d["handover_seq"] < self.next_seq:
             return self._error(d, "policy.blocked")

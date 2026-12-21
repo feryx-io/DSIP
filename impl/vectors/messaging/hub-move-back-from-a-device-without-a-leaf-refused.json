@@ -1,0 +1,162 @@
+{
+  "vector": "messaging/hub-move-back-from-a-device-without-a-leaf-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The GroupInfo that brings a group back is deposited by a device with a leaf in it: another device of a member identity does not return it.",
+  "spec_ref": [
+    "M§7.4",
+    "M§6.5",
+    "M§6.5"
+  ],
+  "context": {
+    "component": "hub",
+    "hub": "did:web:mbx.alice.example",
+    "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+    "kind": "direct",
+    "now": 1760000000,
+    "epoch": 1,
+    "roster": {
+      "did:web:alice.example": [
+        "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+        "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+      ],
+      "did:web:example.com:users:bob": [
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+      ]
+    }
+  },
+  "input": {
+    "check": "hub-trace",
+    "steps": [
+      {
+        "event": {
+          "deposit": {
+            "id": "01K742SG00JD5Q2KRGAGNJ7ZMJ",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "class": "handshake",
+            "epoch": 1,
+            "digest": "mv",
+            "commit": {
+              "adds": [],
+              "removes": [],
+              "moves_to": "did:web:mbx.bob.example"
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "deposit": {
+            "id": "01K742SG0002ZFTGHWY9CWBRJG",
+            "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "identity": "did:web:example.com:users:bob",
+            "class": "group-info",
+            "digest": "gx",
+            "handover_seq": 5,
+            "view": {
+              "epoch": 4,
+              "roster": {
+                "did:web:alice.example": [
+                  "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+                  "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+                ],
+                "did:web:example.com:users:bob": [
+                  "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+                ]
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00JD5Q2KRGAGNJ7ZMJ",
+              "seq": 1
+            }
+          },
+          {
+            "fanout": {
+              "to": "did:web:alice.example",
+              "seq": 1,
+              "class": "handshake"
+            }
+          },
+          {
+            "fanout": {
+              "to": "did:web:example.com:users:bob",
+              "seq": 1,
+              "class": "handshake"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": "did:web:mbx.bob.example",
+          "welcomes": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "in_reply_to": "01K742SG0002ZFTGHWY9CWBRJG",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": "did:web:mbx.bob.example",
+          "welcomes": {}
+        }
+      }
+    ]
+  }
+}

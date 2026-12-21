@@ -881,9 +881,10 @@ The hub MUST:
    of the message's own epoch**, so a device keeps the leaves of *e − 1* for as long as it takes its messages, and
    one that does not hold them drops such a message instead of reading the index in the tree it has. A message of
    *e − 1* counts only while its sender's device still has a leaf: one from a device the commit removed is dropped
-   (`check: "epoch-sender"`). The hub takes an application message only from a device that has a leaf now and had
-   one in the epoch the message is of (`policy.blocked` otherwise), so a removed device deposits nothing more, and
-   a device deposits nothing of an epoch before it joined.
+   (`check: "epoch-sender"`). Rule 1's test is of the **device**: a hub takes a deposit of any class only from a device
+   that has a leaf now (an external joiner apart, M§6.8), and an application message of *e − 1* only from one
+   that also had a leaf then (`policy.blocked` otherwise). So a removed device deposits nothing more, though its
+   identity is still a member, and a device deposits nothing of an epoch before it joined.
 4. **Sequence.** Assign every accepted `handshake` and `application` item a `seq`: a per-group
    integer starting at 1, incremented by one per item. Answer the depositor with `accepted` carrying
    `seq`.

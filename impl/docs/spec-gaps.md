@@ -6949,8 +6949,12 @@ from a device that no longer has a leaf is dropped (`epoch-sender-removed`) — 
 nothing at all, in either epoch. So what a commit removes stops sending with that commit, and what is lost is the
 in-flight traffic of a device that was being removed.
 
-Vectors (hand-authored): `messaging/item-form-*` (15), `messaging/epoch-sender-*` (10),
-`messaging/hub-application-*` (3 traces). The hub trace keeps the roster a commit replaced
+Decided with it, from the second implementation's reading: a hub's membership test (rule 1) is of the depositing
+*device*, for every class and for a GroupInfo that returns a group, not of its identity.
+
+Vectors (hand-authored): `messaging/item-form-*` (17), `messaging/epoch-sender-*` (10),
+`messaging/hub-application-*` (3 traces), `messaging/hub-group-info-order-membership-before-group`,
+`messaging/hub-move-back-from-a-device-without-a-leaf-refused`. The hub trace keeps the roster a commit replaced
 (`context.previous_roster`); it is not in the snapshot.
 
 Not vectored: reading the wire format and content type from MLS bytes, and how long a device keeps the leaves of

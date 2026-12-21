@@ -862,6 +862,8 @@ def hub_vectors():
     gi_refused("unread-refused", "A GroupInfo the hub could not read describes nothing.", None, "mailbox.stale-epoch")
     gi_refused("signer-not-a-leaf-refused", "The depositor signs the GroupInfo with a leaf of the group: a device of a member "
                "identity that has no leaf does not.", V, "policy.blocked", device=BTAB)
+    gi_refused("order-membership-before-group", "Refusal order: the depositing device's membership before anything of the "
+               "GroupInfo.", {"group": b64url_encode(uid("group-other").encode()), "epoch": 0, "roster": {}}, "policy.blocked", device=BTAB)
     gi_refused("order-group-before-epoch", "Refusal order: the group id before the epoch.",
                {"group": b64url_encode(uid("group-other").encode()), "epoch": 0, "roster": {}}, "mailbox.unknown-group")
     gi_refused("order-epoch-before-tree", "The epoch before the tree.", {**V, "epoch": 0, "roster": {}}, "mailbox.stale-epoch")
@@ -3433,6 +3435,14 @@ def hub_change_vectors():
                          (dep("gi", APH, ALICE, "group-info", handover_seq=5, view={**back, "group": GROUP}), [acc_nc(APH, "gi")] + gi_fan,
                           hs(4, 6, R, {ALICE: [1], BOB: [1]}, group_info=True)),
                      ]))
+    out.append(trace("hub-move-back-from-a-device-without-a-leaf-refused",
+                     "The GroupInfo that brings a group back is deposited by a device with a leaf in it: another device of a "
+                     "member identity does not return it.", refs + ["M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("mv", BPH, BOB, "handshake", 1, commit=move), [acc(BPH, "mv", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                         (dep("gx", BTAB, BOB, "group-info", handover_seq=5, view=back), [err(BTAB, "gx", "policy.blocked")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                     ]))
     out.append(trace("hub-move-back-returns-the-group",
                      "A group that moved away comes back: the committer's group-info deposit carries handover_seq and names this "
                      "hub again, so the hub hosts it from the GroupInfo's epoch and roster and numbers on from handover_seq + 1. "
@@ -4194,6 +4204,10 @@ def item_form_vectors():
     itf("member-application-private-commit-refused", "A commit sent as a PrivateMessage under class application went past the "
         "hub unseen: a member does not process it.", "application", "private", "commit", reject("item-content"))
     itf("member-application-private-proposal-refused", "Nor a proposal.", "application", "private", "proposal", reject("item-content"))
+    itf("member-application-private-unread-refused", "What a member cannot read as application content is not processed.",
+        "application", "private", None, reject("item-content"))
+    itf("hub-handshake-public-unread-refused", "A public handshake item the hub cannot read as a proposal or a commit.",
+        "handshake", "public", None, reject("item-content"), "hub")
     itf("member-wire-before-content", "Refusal order: the wire form first.", "application", "public", "commit", reject("item-wire-form"))
 
     def leaf(identity, device):
@@ -4242,6 +4256,13 @@ def item_form_vectors():
                          (dep("old", BPH, BOB, "application", 1), [err(BPH, "old", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
                          (dep("old2", BPH, BOB, "application", 2), [err(BPH, "old2", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
                          (dep("early", BTAB, BOB, "application", 1), [err(BTAB, "early", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("old-prop", BPH, BOB, "handshake", 2), [err(BPH, "old-prop", "policy.blocked")], hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("old-typ", BPH, BOB, "ephemeral", expires_at=NOW + 10), [err(BPH, "old-typ", "policy.blocked")],
+                          hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("old-stale", BPH, BOB, "application", 0), [err(BPH, "old-stale", "policy.blocked")],
+                          hs(2, 2, R3, q, welcomes={BOB: [1]})),
+                         (dep("k-again", BPH, BOB, "handshake", 1, commit=swap, digest="k"), [acc(BPH, "k-again", 1, dup=True)],
+                          hs(2, 2, R3, q, welcomes={BOB: [1]})),
                          (dep("a-prev", APH, ALICE, "application", 1), [acc(APH, "a-prev", 2)],
                           hs(2, 3, R3, {ALICE: [1, 2], BOB: [1, 2]}, welcomes={BOB: [1]})),
                          (dep("t-now", BTAB, BOB, "application", 2), [acc(BTAB, "t-now", 3)],

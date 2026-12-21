@@ -91,6 +91,68 @@
       {
         "event": {
           "deposit": {
+            "id": "01K742SG00FE42XCAJ2XR9KF9G",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "class": "handshake",
+            "epoch": 2,
+            "digest": "old-prop"
+          }
+        }
+      },
+      {
+        "event": {
+          "deposit": {
+            "id": "01K742SG00VTCFVTPWBWFG7A7Z",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "class": "ephemeral",
+            "digest": "old-typ",
+            "expires_at": 1760000010
+          }
+        }
+      },
+      {
+        "event": {
+          "deposit": {
+            "id": "01K742SG00RQFVZN6J56N0E54T",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "class": "application",
+            "epoch": 0,
+            "digest": "old-stale"
+          }
+        }
+      },
+      {
+        "event": {
+          "deposit": {
+            "id": "01K742SG006AGNBNVMDYVQA40D",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "class": "handshake",
+            "epoch": 1,
+            "digest": "k",
+            "commit": {
+              "adds": [
+                {
+                  "identity": "did:web:example.com:users:bob",
+                  "device": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+                }
+              ],
+              "removes": [
+                {
+                  "identity": "did:web:example.com:users:bob",
+                  "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+                }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "deposit": {
             "id": "01K742SG00QTATT2DW2QECAT9W",
             "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "identity": "did:web:alice.example",
@@ -261,6 +323,163 @@
               "to": "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
               "in_reply_to": "01K742SG00KVNG46NVP2MMXJQK",
               "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": null,
+          "welcomes": {
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00FE42XCAJ2XR9KF9G",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": null,
+          "welcomes": {
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00VTCFVTPWBWFG7A7Z",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": null,
+          "welcomes": {
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00RQFVZN6J56N0E54T",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "epoch": 2,
+          "next_seq": 2,
+          "roster": {
+            "did:web:alice.example": [
+              "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+              "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+            ],
+            "did:web:example.com:users:bob": [
+              "did:dsip:bobtabletaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          },
+          "pending": {
+            "did:web:alice.example": [
+              1
+            ],
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          },
+          "group_info": false,
+          "moved_to": null,
+          "welcomes": {
+            "did:web:example.com:users:bob": [
+              1
+            ]
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG006AGNBNVMDYVQA40D",
+              "seq": 1,
+              "duplicate": true
             }
           }
         ],

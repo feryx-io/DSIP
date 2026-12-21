@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/item-form-member-application-private-unread-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "What a member cannot read as application content is not processed.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "member",
+    "class": "application",
+    "wire": "private"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-content"
+  }
+}

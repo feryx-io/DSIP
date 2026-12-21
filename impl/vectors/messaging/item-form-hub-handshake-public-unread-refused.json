@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/item-form-hub-handshake-public-unread-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A public handshake item the hub cannot read as a proposal or a commit.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "hub",
+    "class": "handshake",
+    "wire": "public"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-content"
+  }
+}

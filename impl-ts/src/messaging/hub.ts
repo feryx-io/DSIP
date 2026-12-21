@@ -3,7 +3,8 @@
  *
  * Spec: M§6.5 (authenticate depositors, order commits, bound staleness, sequence, fan out in
  * order, welcomes queued — spec-gaps 34, 50, 59, 66), M§6.8 (external joins, spec-gap 62), M§7.3
- * (device-ownership rule on the public commit), M§7.4 (moving the group, spec-gap 60), M§9.3
+ * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
+ * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
  * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored).
  *
  * MLS is abstracted as the traces abstract it: the hub sees an epoch, a commit's adds and removes,
@@ -72,6 +73,8 @@ export interface HubContext {
   group?: string;
   epoch: number;
   roster: Record<string, string[]>;
+  /** The roster of the epoch before, when the hub starts holding it: what a commit replaced (spec-gap 223). */
+  previous_roster?: Record<string, string[]>;
   owner?: string;
   /** A new hub continues after the moving commit's seq (`handover_seq` + 1). */
   next_seq?: number;
@@ -113,6 +116,14 @@ export class Hub implements Machine {
   private epoch: number;
   private nextSeq: number;
   private roster: Record<string, string[]>;
+  /**
+   * The roster the last commit replaced: the leaves of the epoch before. Null while the hub holds none (no commit
+   * yet, or a group that has just returned). Kept until the next commit and across a restart; not in the snapshot.
+   *
+   * Spec: M§6.5 rule 3 (2.0, spec-gap 223); the vectors README's hub refusal order: `context.previous_roster` is
+   * taken as given, and every ordered commit replaces it.
+   */
+  private previousRoster: Record<string, string[]> | null;
   private readonly pending: Record<string, number[]> = {};
   private readonly welcomes: Record<string, number[]> = {};
   private readonly classes = new Map<number, string>();
@@ -133,6 +144,7 @@ export class Hub implements Machine {
     this.retention = ctx.mls_retention_s ?? MLS_RETENTION_S;
     this.epoch = ctx.epoch;
     this.nextSeq = ctx.next_seq ?? 1;
+    this.previousRoster = ctx.previous_roster ? sortedRoster(ctx.previous_roster) : null;
     this.roster = sortedRoster(ctx.roster);   // sorted from the start: a list given unsorted is not reported as given
   }
 
@@ -173,10 +185,14 @@ export class Hub implements Machine {
     const view = d.view ?? { epoch: this.epoch, roster: {} };
     // M§6.5 rule 1 (spec-gap 221): there is no view to compare with, but the group_id MUST still be the deposit's group
     if (view.group !== undefined && view.group !== this.ctx.group) return this.refuse(d, "mailbox.unknown-group");
-    if (!(d.identity in view.roster) || d.handover_seq! < this.nextSeq) return this.refuse(d, "policy.blocked");
+    // rule 1 (spec-gap 223): membership is of the depositing device — listed under its identity in the view's roster
+    if (!this.listed(d, view.roster) || d.handover_seq! < this.nextSeq) return this.refuse(d, "policy.blocked");
     this.movedTo = null;
     this.epoch = view.epoch;
     this.roster = sortedRoster(view.roster);
+    // spec-gap 223: a group that has just returned has no roster of the epoch before here, until the next commit
+    // this hub orders; only the current is tested
+    this.previousRoster = null;
     this.nextSeq = d.handover_seq! + 1;
     this.groupInfo = true;
     this.emit.push({ accepted: { to: d.device, in_reply_to: d.id } });
@@ -197,8 +213,10 @@ export class Hub implements Machine {
     const known = d.class === "handshake" || d.class === "application" ? this.digests.get(d.digest) : undefined;
     if (known !== undefined) return void this.emit.push({ accepted: { to: d.device, in_reply_to: d.id, seq: known, duplicate: true } });
     const external = d.class === "handshake" && d.commit?.external === true;
-    // rule 1: only a device whose identity has a leaf in the group — or an authorized external joiner (M§6.8)
-    if (external ? !this.authorized(d, d.commit!) : !(d.identity in this.roster)) return this.refuse(d, "policy.blocked");
+    // rule 1, rule 3 (2.0, spec-gap 223): the test is of the device — a deposit of any class only from a device
+    // listed under its identity in the roster, before the epoch; or an authorized external joiner (M§6.8). So a
+    // removed device deposits nothing more, though its identity is still a member.
+    if (external ? !this.authorized(d, d.commit!) : !this.listed(d, this.roster)) return this.refuse(d, "policy.blocked");
     if (d.class === "ephemeral") {
       // forwarded to the other member identities; no seq, no `accepted`, nothing queued
       for (const to of Object.keys(this.roster).sort()) if (to !== d.identity) this.emit.push({ forward: { to, class: "ephemeral" } });
@@ -220,6 +238,10 @@ export class Hub implements Machine {
     if (d.class === "application") {
       // rule 3: epoch e or e − 1
       if (d.epoch !== this.epoch && d.epoch !== this.epoch - 1) return this.refuse(d, "mailbox.stale-epoch");
+      // rule 3 (2.0, spec-gap 223): after the epoch test, a message of e − 1 only from a device that also had a
+      // leaf then — a device deposits nothing of an epoch before it joined. With no roster of the epoch before
+      // held, only the current one (tested above) is.
+      if (d.epoch === this.epoch - 1 && this.previousRoster !== null && !this.listed(d, this.previousRoster)) return this.refuse(d, "policy.blocked");
     } else if (!d.commit) {
       // a standalone proposal for the current epoch is sequenced without advancing it
       if (d.epoch !== this.epoch) return this.refuse(d, "mailbox.stale-epoch");
@@ -253,6 +275,9 @@ export class Hub implements Machine {
         if (!this.carriedGroupInfoHolds(d, d.commit.group_info, roster)) return this.refuse(d, "policy.blocked");
         carried = true;
       }
+      // rule 3 (spec-gap 223): the leaves of the epoch this commit ends; every ordered commit replaces it, one that
+      // changes no leaf and an external one included
+      this.previousRoster = this.roster;
       this.roster = roster;
       for (const identity of joined) this.unregistered.add(identity);
       // rule 5: the members as they were, so a removed identity still receives the commit
@@ -298,8 +323,8 @@ export class Hub implements Machine {
    * Why a member's `group-info` deposit is refused, or null: the GroupInfo a hub keeps and hands on is one of the
    * group as the hub has it. In order: another group's (`mailbox.unknown-group`); another epoch's, or one the hub
    * cannot read (`mailbox.stale-epoch`); another tree's — the trace's roster stands for the tree hash and the
-   * confirmed transcript hash (`policy.blocked`); a signer that is not a leaf of the depositor's identity
-   * (`policy.blocked`). The depositor's membership was asked before.
+   * confirmed transcript hash (`policy.blocked`). The depositing device's membership, a leaf of its identity, was
+   * asked before (spec-gap 223), so the signer is a leaf of the depositor's.
    *
    * Spec: M§6.5 rule 1 (2.0, spec-gap 221); M§6.2 (the signer is a leaf that authenticates).
    */
@@ -309,7 +334,6 @@ export class Hub implements Machine {
     // "A GroupInfo it cannot read is refused as one of another epoch."
     if (view === null || view.epoch !== this.epoch) return "mailbox.stale-epoch";
     if (!sameRoster(view.roster, this.roster)) return "policy.blocked";
-    if (!(this.roster[d.identity] ?? []).includes(d.device)) return "policy.blocked";
     return null;
   }
 
@@ -330,6 +354,15 @@ export class Hub implements Machine {
       this.unregistered.delete(who);
       this.waiting.delete(who);
     }
+  }
+
+  /**
+   * Whether the depositing device is listed under its identity in a roster: has a leaf in it.
+   *
+   * Spec: M§6.5 rule 1 as rule 3 reads it (2.0, spec-gap 223: "Rule 1's test is of the device").
+   */
+  private listed(d: Deposit, roster: Record<string, string[]>): boolean {
+    return (roster[d.identity] ?? []).includes(d.device);
   }
 
   /** M§7.3 device-ownership rule and M§6.8, on the public commit; MLS validity is the trace's `valid`. */
