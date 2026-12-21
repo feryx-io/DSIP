@@ -448,6 +448,7 @@ class Hub:
         self.now = ctx["now"]
         self.kind = ctx.get("kind", "direct")
         self.owner = ctx.get("owner")
+        self.group = ctx.get("group")
         self.epoch = ctx["epoch"]
         self.next_seq = ctx.get("next_seq", 1)
         self.roster = {i: set(d) for i, d in ctx["roster"].items()}
@@ -507,6 +508,17 @@ class Hub:
             # external-join, and forwards it to the members' mailboxes. Never sequenced.
             if ident not in self.roster:
                 return self._error(d, "policy.blocked")
+            # spec-gap 221: the GroupInfo describes the group as this hub has it. `view` is what the daemon read of it:
+            # its group id, its epoch, and its leaves (standing for the tree hash and the confirmed transcript hash).
+            view = d.get("view") or {}
+            if view.get("group", self.group) != self.group:
+                return self._error(d, "mailbox.unknown-group")
+            if view.get("epoch") != self.epoch:
+                return self._error(d, "mailbox.stale-epoch")
+            if {i: sorted(v) for i, v in (view.get("roster") or {}).items()} != {i: sorted(v) for i, v in self.roster.items()}:
+                return self._error(d, "policy.blocked")
+            if d["device"] not in self.roster[ident]:  # its signer is a current leaf: the depositor's own
+                return self._error(d, "policy.blocked")
             self.group_info = True
             return [{"accepted": {"to": d["device"], "in_reply_to": d["id"]}}] + [
                 {"fanout": {"to": i, "class": "group-info"}} for i in sorted(self.roster)
@@ -546,6 +558,21 @@ class Hub:
         if check_roster_change({"committer": ident, "roster": roster, "adds": commit.get("adds", []),
                                 "removes": commit.get("removes", [])})["verdict"] != "accept":
             return self._error(d, "policy.blocked")  # M§7.3: the rule every member checks too (spec-gap 126)
+        carried = "group_info" in commit
+        if carried:
+            # spec-gap 221: a GroupInfo carried on a commit is of the group as the commit leaves it, or the commit is
+            # refused; nothing has changed yet
+            after = {i: set(devs) for i, devs in self.roster.items()}
+            for r in commit.get("removes", []):
+                after.get(r["identity"], set()).discard(r["device"])
+            for a in commit.get("adds", []):
+                after.setdefault(a["identity"], set()).add(a["device"])
+            after = {i: sorted(v) for i, v in after.items() if v}
+            gi = commit["group_info"] or {}
+            if (gi.get("group", self.group) != self.group or gi.get("epoch") != self.epoch + 1
+                    or {i: sorted(v) for i, v in (gi.get("roster") or {}).items()} != after
+                    or d["device"] not in after.get(ident, [])):
+                return self._error(d, "policy.blocked")
         targets = sorted(self.roster)
         out = self._sequence(d, targets)
         before = {i: set(devs) for i, devs in self.roster.items()}
@@ -575,6 +602,9 @@ class Hub:
                 q.append(seq)
                 if len(q) == 1:
                     out.append({"fanout": {"to": i, "seq": seq, "class": "welcome"}})
+        if carried:  # kept as the group's latest and handed on, as a deposited one is: to the group as it now is
+            self.group_info = True
+            out += [{"fanout": {"to": i, "class": "group-info"}} for i in sorted(self.roster)]
         return out
 
     def restart(self) -> list:
@@ -601,6 +631,8 @@ class Hub:
         the daemon read (it names this hub); numbering goes on from `handover_seq` + 1, never reusing a seq this hub gave
         (M§12.2), and what was ordered before the group left keeps draining."""
         view = d.get("view") or {}
+        if view.get("group", self.group) != self.group:  # spec-gap 221: the GroupInfo is of the group the deposit names
+            return self._error(d, "mailbox.unknown-group")
         roster = {i: set(devs) for i, devs in (view.get("roster") or {}).items()}
         if d["identity"] not in roster:
             return self._error(d, "policy.blocked")

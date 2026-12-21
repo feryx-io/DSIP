@@ -830,14 +830,94 @@ def hub_vectors():
                      "The hub keeps each group's latest GroupInfo — what a returning device external-joins from — and "
                      "forwards it to the members' mailboxes. It is not sequenced and does not advance the epoch.",
                      ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
-                         (dep("gi1", APH, ALICE, "group-info", 1),
+                         (dep("gi1", APH, ALICE, "group-info", 1, view={"group": GROUP, "epoch": 1, "roster": R}),
                           [acc_nc(APH, "gi1"), {"fanout": {"to": ALICE, "class": "group-info"}},
                            {"fanout": {"to": BOB, "class": "group-info"}}], hs(1, 1, R, group_info=True)),
-                         (dep("gi2", APH, ALICE, "group-info", 1, digest="gi2"),
+                         (dep("gi2", APH, ALICE, "group-info", 1, digest="gi2", view={"epoch": 1, "roster": R}),
                           [acc_nc(APH, "gi2"), {"fanout": {"to": ALICE, "class": "group-info"}},
                            {"fanout": {"to": BOB, "class": "group-info"}}], hs(1, 1, R, group_info=True)),
                          (dep("a1", APH, ALICE, "application", 1), [acc(APH, "a1", 1), fan(ALICE, 1), fan(BOB, 1)],
                           hs(1, 2, R, {ALICE: [1], BOB: [1]}, group_info=True)),
+                     ]))
+    # spec-gap 221: the GroupInfo a hub keeps and hands on is one of the group as the hub has it
+    V = {"group": GROUP, "epoch": 1, "roster": R}
+    gi_ok = [acc_nc(APH, "gi"), {"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}]
+
+    def gi_refused(vid, desc, view, reason, device=APH, **kw):
+        out.append(trace(f"hub-group-info-{vid}", desc, ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
+            (dep("gi-x", device, ALICE, "group-info", view=view, **kw), [err(device, "gi-x", reason)], hs(1, 1, R)),
+            (dep("gi", APH, ALICE, "group-info", view=V), gi_ok, hs(1, 1, R, group_info=True)),
+        ]))
+    gi_refused("of-another-group-refused", "A GroupInfo of another group is not this group's, whoever deposits it; the hub "
+               "keeps none of it and a true one is still taken.", {**V, "group": b64url_encode(uid("group-other").encode())},
+               "mailbox.unknown-group")
+    gi_refused("older-epoch-refused", "A GroupInfo of an epoch the group has left.", {**V, "epoch": 0}, "mailbox.stale-epoch")
+    gi_refused("later-epoch-refused", "Or of one the hub has not ordered.", {**V, "epoch": 2}, "mailbox.stale-epoch")
+    gi_refused("other-tree-refused", "The right group and epoch with other leaves: its tree is not the hub's.",
+               {**V, "roster": {ALICE: [ALA, APH], BOB: [BPH], MALLORY: [MPH]}}, "policy.blocked")
+    gi_refused("fewer-leaves-refused", "A leaf missing is another tree too.", {**V, "roster": {ALICE: [APH], BOB: [BPH]}},
+               "policy.blocked")
+    gi_refused("unread-refused", "A GroupInfo the hub could not read describes nothing.", None, "mailbox.stale-epoch")
+    gi_refused("signer-not-a-leaf-refused", "The depositor signs the GroupInfo with a leaf of the group: a device of a member "
+               "identity that has no leaf does not.", V, "policy.blocked", device=BTAB)
+    gi_refused("order-group-before-epoch", "Refusal order: the group id before the epoch.",
+               {"group": b64url_encode(uid("group-other").encode()), "epoch": 0, "roster": {}}, "mailbox.unknown-group")
+    gi_refused("order-epoch-before-tree", "The epoch before the tree.", {**V, "epoch": 0, "roster": {}}, "mailbox.stale-epoch")
+    out.append(trace("hub-group-info-follows-the-epoch", "After a commit the GroupInfo is the new epoch's, with the new leaves; "
+                     "the one that was good before is not.", ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(), [
+                         (dep("k", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []},
+                              digest="k-221"), [err(APH, "k", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k2", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
+                          [acc(BPH, "k2", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"),
+                           {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}],
+                          hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                         (dep("gi-old", APH, ALICE, "group-info", view=V), [err(APH, "gi-old", "mailbox.stale-epoch")],
+                          hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                         (dep("gi", APH, ALICE, "group-info", view={"epoch": 2, "roster": {ALICE: [ALA, APH], BOB: [BTAB, BPH]}}),
+                          gi_ok, hs(2, 2, {ALICE: [ALA, APH], BOB: [BTAB, BPH]}, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]},
+                                    group_info=True)),
+                     ]))
+    R2 = {ALICE: [ALA, APH], BOB: [BTAB, BPH]}
+    add_tab = {"adds": [{"identity": BOB, "device": BTAB}], "removes": []}
+    after_add = [acc(BPH, "k", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}]
+    out.append(trace("hub-commit-group-info-kept-and-handed-on", "A commit may carry the GroupInfo of the group as it leaves it: "
+                     "the hub checks it with the commit, keeps it as the latest and hands it on after the commit and its "
+                     "welcome, unsequenced.", ["M§6.5", "M§5.2"], "hub-trace", hub_ctx(), [
+                         (dep("k", BPH, BOB, "handshake", 1, commit={**add_tab, "group_info": {"group": GROUP, "epoch": 2, "roster": R2}}),
+                          after_add + [{"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}],
+                          hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]}, group_info=True)),
+                     ]))
+
+    def carried_refused(vid, desc, gi):
+        out.append(trace(f"hub-commit-group-info-{vid}", desc, ["M§6.5", "M§5.2"], "hub-trace", hub_ctx(), [
+            (dep("kx", BPH, BOB, "handshake", 1, commit={**add_tab, "group_info": gi}, digest="kx-221"),
+             [err(BPH, "kx", "policy.blocked")], hs(1, 1, R)),
+            (dep("k", BPH, BOB, "handshake", 1, commit=add_tab), after_add, hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+        ]))
+    carried_refused("of-the-epoch-before-refused", "A carried GroupInfo of the epoch the commit leaves is not of the group it "
+                    "makes: the commit is refused, nothing changes, and the same change without it is ordered.",
+                    {"group": GROUP, "epoch": 1, "roster": R})
+    carried_refused("without-the-commits-change-refused", "The right epoch, but its leaves are not the commit's result.",
+                    {"group": GROUP, "epoch": 2, "roster": R})
+    carried_refused("of-another-group-refused", "Another group's.", {"group": b64url_encode(uid("group-other").encode()), "epoch": 2, "roster": R2})
+    carried_refused("unread-refused", "One the hub cannot read.", None)
+    out.append(trace("hub-commit-group-info-after-validity", "The commit's own validity and M§7.3 are judged first; all three "
+                     "refusals are policy.blocked, and none changes anything.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
+                         (dep("k1", APH, ALICE, "handshake", 1, commit={**add_tab, "group_info": {"group": GROUP, "epoch": 2, "roster": R2}}),
+                          [err(APH, "k1", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k", BPH, BOB, "handshake", 1, commit=add_tab), after_add, hs(2, 2, R2, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
+    out.append(trace("hub-refused-commit-changes-nothing", "A hub's view changes only by a commit it orders: after one refused "
+                     "for its roster change (M§7.3) and one refused as invalid, the next good commit for the same epoch is "
+                     "ordered against the same roster.", ["M§6.5", "M§7.3"], "hub-trace", hub_ctx(), [
+                         (dep("r1", APH, ALICE, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
+                          [err(APH, "r1", "policy.blocked")], hs(1, 1, R)),
+                         (dep("r2", APH, ALICE, "handshake", 1, commit={"valid": False, "adds": [{"identity": CAROL, "device": CPH}],
+                                                                        "removes": []}),
+                          [err(APH, "r2", "policy.blocked")], hs(1, 1, R)),
+                         (dep("ok", BPH, BOB, "handshake", 1, commit={"adds": [], "removes": []}),
+                          [acc(BPH, "ok", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
     out.append(trace("hub-group-info-from-non-member-refused",
                      "Only a member may publish the group's GroupInfo.", ["M§6.5"], "hub-trace", hub_ctx(), [
@@ -3339,6 +3419,18 @@ def hub_change_vectors():
     # hands the machine its epoch and roster as `view`, with the `handover_seq` the other hub gave the moving commit.
     gi_fan = [{"fanout": {"to": ALICE, "class": "group-info"}}, {"fanout": {"to": BOB, "class": "group-info"}}]
     back = {"epoch": 4, "roster": R}
+    out.append(trace("hub-move-back-group-info-of-another-group-refused",
+                     "A GroupInfo that would bring a group back is of that group (spec-gap 221): another group's is refused "
+                     "before anything else is asked of it, the group stays away, and the true one returns it.",
+                     refs + ["M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("mv", BPH, BOB, "handshake", 1, commit=move), [acc(BPH, "mv", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                         (dep("gx", MPH, MALLORY, "group-info", handover_seq=5,
+                              view={"group": b64url_encode(uid("group-other").encode()), "epoch": 4, "roster": {MALLORY: [MPH]}}),
+                          [err(MPH, "gx", "mailbox.unknown-group")], hs(2, 2, R, {ALICE: [1], BOB: [1]}, moved_to=HUB_B)),
+                         (dep("gi", APH, ALICE, "group-info", handover_seq=5, view={**back, "group": GROUP}), [acc_nc(APH, "gi")] + gi_fan,
+                          hs(4, 6, R, {ALICE: [1], BOB: [1]}, group_info=True)),
+                     ]))
     out.append(trace("hub-move-back-returns-the-group",
                      "A group that moved away comes back: the committer's group-info deposit carries handover_seq and names this "
                      "hub again, so the hub hosts it from the GroupInfo's epoch and roster and numbers on from handover_seq + 1. "

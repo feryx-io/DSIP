@@ -827,13 +827,26 @@ The hub MUST:
    `group-info` deposit from a member: that one is stored as the group's latest GroupInfo and
    forwarded to the members' mailboxes **without a `seq`**, since it is state, not conversation.
    Any other class is refused `mailbox.unsupported-class`.
+   *(2.0, spec-gap 221)* The GroupInfo a hub keeps and hands on is one **of the group as the hub has it**. A hub
+   MUST accept a `group-info` deposit only when the GroupInfo's `group_id` is the deposit's `group`
+   (`mailbox.unknown-group` otherwise), its epoch is the hub's (`mailbox.stale-epoch`), its tree hash and its
+   confirmed transcript hash are those of the hub's view, and its signer is a leaf of the group that authenticates
+   (M§6.2) and belongs to the depositor (`policy.blocked`). A GroupInfo it cannot read is refused as one of another
+   epoch. The first GroupInfo of a group (rule 6) and one that brings a group to a hub (`handover_seq`, M§7.4) have
+   no view to be compared with: their `group_id` MUST still be the deposit's `group`. A committer SHOULD send the
+   GroupInfo on its commit (`group_info`, M§5.2). A hub checks a carried GroupInfo with the commit, by the same
+   tests against its view **as the commit leaves it**, and refuses the commit (`policy.blocked`) when one fails or
+   cannot be read: it does not order the commit and drop the GroupInfo. A carried GroupInfo of a commit it orders
+   is kept and handed on as a deposited one is, after the commit.
 2. **Order commits.** Track the group's epoch and public tree from the commits it accepts. For the
    current epoch *e*, accept the **first** commit that validates (framing signature by a current
    member leaf, M§7.3 authorization, credentials per M§6.2); assign it the next `seq`; advance to
    *e + 1*. Refuse any later commit for *e* (which now arrives at epoch *e + 1*) with
    `mailbox.commit-conflict`, a commit that fails validation or M§7.3 with `policy.blocked`, and any
    handshake message for another epoch with `mailbox.stale-epoch`. A standalone proposal for the
-   current epoch is sequenced and fanned out without advancing the epoch.
+   current epoch is sequenced and fanned out without advancing the epoch. *(2.0, spec-gap 221)* **A hub's view
+   changes only by a commit it orders**: a commit it refuses, for any reason, leaves its epoch, its tree and its
+   pending proposals as they were, and the next commit for that epoch is judged against them.
 3. **Bound staleness.** Accept application messages for epoch *e* or *e − 1*; refuse older ones with
    `mailbox.stale-epoch`. Discard pending standalone proposals when the epoch advances.
 4. **Sequence.** Assign every accepted `handshake` and `application` item a `seq`: a per-group
@@ -2278,5 +2291,6 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
