@@ -824,6 +824,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `call-event` | `alerted`, `answered_here`, `ended_by` (`local`\|`remote`), `reason` | `{send, outcome?}` (M§13.3, spec-gap 63) |
 | `peer-timeline` | `content: [{id, at}]` (seq order), `calls: [{session, at, outcome}]` (seq order) | `{timeline: [content:id\|call:session], collapsed}` (M§13.3, spec-gap 63) |
 | `external-join` | `kind`, `owner?`, `roster` (identities), `joiner {identity, device}`, `adds`, `removes` | `accept`, or `external-join-adds` / `external-join-not-member` / `external-join-removes-other` (M§6.8, spec-gap 62) |
+| `external-join-from` | `identity` (this device's), `group_info {group, conversation, kind, hub, epoch, signer, leaves [{identity, device, delegation: valid\|lapsed\|invalid}]}`, `held? {group, conversation, kind, hub, epoch, roster}`, `record?` (the same members, from a `group-record`) | `accept {hub, added, removed}`, or an `external-join-from-…` code (M§6.8, spec-gap 220) |
 | `leave-proposals` | `me` (this device's identity), `proposer {identity, device}`, `removes [{identity, device}]` (the Remove proposals that proposer's identity has pending in this epoch, together), `others` (how many of its pending proposals are not Remove), `roster [{identity, device}]` (the group's leaves) | the first that applies: `others` > 0 → `{action: ignore, reason: not-a-leave}`; a remove whose `identity` is not the proposer's, or whose `device` is not a leaf of that identity in `roster` → `{action: ignore, reason: not-own-leaves}`; the removed devices are not every leaf of the proposer's identity → `{action: wait}`; `proposer.identity` = `me` → `{action: left}`; otherwise `{action: commit}` (M§7.3 "Leaving", spec-gap 125) |
 | `roster-change` | `committer` (the committing leaf's identity; empty when it no longer authenticates), `roster [{identity, device}]` (the group's leaves before the commit), `adds [{identity, device}]`, `removes [{identity, device, delegation_valid?}]` (`delegation_valid` false when the removed leaf no longer verifies, M§6.2; absent means true) | the first that applies: an add whose `identity` is a member identity in `roster` other than `committer` → `roster-adds-other-devices`; for an identity other than `committer` with removes, unless its removes cover every one of its leaves in `roster` or every one of them has `delegation_valid` false → `roster-removes-part-of-identity`; otherwise `accept`. Every member checks it on every commit before merging and does not merge one that fails; the hub refuses such a commit `policy.blocked` (M§7.3, spec-gap 126) |
 | `conversation-update` | `before`, `after` (`dsip_conversation` values) | `schema-invalid`, `conversation-immutable` (conversation, kind or successor_of changed), or `effective {moves_to: did\|null, hub}` (M§7.4, spec-gap 60) |
@@ -893,6 +894,17 @@ present and is not an object of exactly `content_type` and `data`, both strings,
 `image/png` and `data` matching `^[A-Za-z0-9_-]+$`, of a length that is not 1 mod 4, encoding 1 to 4,096 bytes. The
 bytes `data` encodes are counted as ⌊3n/4⌋ for its n characters: the string is not decoded, so its unused trailing bits
 are not looked at, and the image is not parsed. `{}` is a card.
+
+`external-join-from` (spec-gap 220) is the test of the GroupInfo, made before an external commit is built. The
+reference is `held` or `record`, the one at the higher `epoch` (`held` on a tie); `hub` is a DID. It runs: no
+reference and `kind` not `personal` → `external-join-from-unknown-group`; then, with a reference, `group` →
+`-other-group`, `conversation` or `kind` → `-other-conversation`, `hub` → `-other-hub`, `epoch` lower →
+`-older-epoch`; then any leaf `invalid` → `-unauthenticated-leaf`; `kind` `personal` and a leaf of another
+identity than `identity` → `-not-personal`; no leaf whose `device` is `signer` and whose `identity` is in the
+reference's roster (with no reference: is `identity`) → `-unknown-signer`. A leaf's `delegation` is `valid` when
+M§6.2 holds, `lapsed` when it holds but for being live (expired, or its subject's key rotated), `invalid`
+otherwise. Accepted, `added` are the identities of the leaves, in leaf order, that the reference's roster lacks,
+`removed` those of the roster, in its order, with no leaf, and `hub` the GroupInfo's.
 
 `external-join` checks run `external-join-adds` → `external-join-not-member` → `external-join-removes-other`;
 `blob-replicate` skips run `mode` → `stored` → `too-large` → `not-https`, and `attempt` defaults to 1 of `max_attempts` 5. The `ratchet_tree_blob` of a `welcome` or `group-info` item is replicated and renamed by the same two checks (spec-gap 210): it is the `entry` of `blob-replicate`, and the one-entry `manifest` of `items-blobs`.

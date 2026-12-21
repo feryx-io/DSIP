@@ -6822,3 +6822,41 @@ client `hello` in the suite now carries `uri`. The context gains `addressed_as` 
 Not vectored: which message types each service acts on and which it routes (the verdict vectors take the receiver's
 word, `context.router`); the per-component traces (mailbox, authority, wake) are not given an `addressed_as`, so
 "each handler applies the stage" is held by the implementations' own tests.
+
+## 220. M§6.8, M§8.5, M§12.3 — nothing says what a device checks of the GroupInfo it joins from
+
+**Found** 2026-12-20, reviewing M§6.8 with M§6.2. **Decided (2026-12-21, user): (a) with (a2), and (d).**
+
+M§6.8 lets a device join by external commit "using the latest `group-info` item from its own mailbox", and defines
+"latest" as "the one the device's own mailbox last delivered". M§8.5 calls an unsequenced `group-info` "state …
+simply applied". Nothing said what the device checks of that GroupInfo, that the members a joiner finds are
+authenticated as those who enter later are (M§6.2), or that the state it holds outlives a join that is not ordered.
+
+Choices considered, for a device that holds or held the group:
+
+- **(a)** continuity with what the device knew: same group, conversation, kind and hub; epoch not lower; signer a
+  leaf of an identity it knew in the group; every leaf's delegation signed by its subject; state kept until the
+  hub it knew answers `accepted`. With identities it did not know either **(a1)** a refusal or **(a2)** a roster
+  change rendered at the join.
+- **(b)** the GroupInfo comes only from the hub, in an envelope the hub signs: narrows who supplies it, and does
+  not say what is checked.
+- **(c)** no external rejoin for a device that holds state: loses the case the section exists for.
+
+and for a device that never held it: **(d)** it joins only groups a sibling recorded in the personal group, and
+checks against the record; **(e)** it never joins externally.
+
+**Chosen: (a) with (a2), and (d).** M§6.8 "The GroupInfo a device joins from" and the new personal-group object
+`group-record` (M§8.1; schema `group-record`). Decided with it: the reference is the held state or the record,
+whichever is at the higher epoch, so a record tells a returning device of a hub move (M§7.4) it missed; a lapsed
+leaf does not stop a join (spec-gap 139) and any other failing leaf stops it; the personal group needs no
+reference, its test being that every leaf is the identity's own. Consequence, stated in M§12.3: a device with no
+sibling and no record it can read joins only the personal group, and comes back to a conversation by being removed
+and added.
+
+Vectors (hand-authored): `messaging/external-join-from-*` (27: each refusal, the reference chosen, the personal
+group, the order of refusals) and `messaging/group-record-*` (4). The pinned check and its order are in the
+vectors README.
+
+Not vectored: "state kept until `accepted` from the reference's hub" and "every leaf is shown" are device
+behaviour with no pinned check; held by the implementations' own tests. When a device sends a `group-record` is
+not traced.

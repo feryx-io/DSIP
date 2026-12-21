@@ -344,6 +344,17 @@ OBJECTS = {
         "accepted_at": {"$ref": "#/$defs/timestamp"},
     }, ["conversation", "recorders", "accepted_at"],
         "The user's acceptance of a recorded conversation, personal group only (Recording Profile C§5, v0.10)."),
+    "group-record": content_object("group-record", {
+        "group": {"$ref": "#/$defs/b64url"},
+        "conversation": {"$ref": "#/$defs/ulid"},
+        "kind": {"$ref": "#/$defs/token"},
+        "hub": {"$ref": "#/$defs/did"},
+        "epoch": {"type": "integer", "minimum": 0},
+        "roster": {"type": "array", "minItems": 1, "maxItems": 4096, "uniqueItems": True, "items": {"$ref": "#/$defs/did"}},
+        "at": {"$ref": "#/$defs/timestamp"},
+    }, ["group", "conversation", "kind", "hub", "epoch", "roster", "at"],
+        "What one of the identity's devices knows of a group it is in, personal group only: what a sibling that "
+        "does not hold the group checks a GroupInfo against before it joins by external commit (M§6.8, spec-gap 220)."),
     "profile-card": content_object("profile-card", {
         "id": {"$ref": "#/$defs/ulid"},
         "conversation": {"$ref": "#/$defs/ulid"},

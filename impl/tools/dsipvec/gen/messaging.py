@@ -101,6 +101,7 @@ def vectors() -> list[dict]:
     out += enrolment_vectors()
     out += successor_vectors()
     out += external_join_vectors()
+    out += external_join_from_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -338,6 +339,16 @@ def object_vectors():
       ctx={**OBJ_CTX, "conversation_kind": "personal"})
     o("archive-key-outside-personal-group-refused", "An archive key in a direct conversation would disclose it to the peer.",
       ["M§12.1"], ak, reject("personal-group-only"))
+    gr = {"object": "group-record", "group": GROUP, "conversation": uid("gr-conv"), "kind": "group", "hub": HUB_A, "epoch": 7,
+          "roster": [ALICE, BOB, CAROL], "at": NOW}
+    o("group-record-in-personal-group", "A device tells its siblings what it knows of a group it is in (spec-gap 220).",
+      ["M§6.8", "M§8.1"], gr, accept(), ctx={**OBJ_CTX, "conversation_kind": "personal"})
+    o("group-record-outside-personal-group-refused", "A group record anywhere else is refused.", ["M§6.8", "M§8.1"], gr,
+      reject("personal-group-only"))
+    o("group-record-empty-roster", "A group has at least one identity.", ["M§6.8"], {**gr, "roster": []}, reject("schema-invalid"),
+      ctx={**OBJ_CTX, "conversation_kind": "personal"})
+    o("group-record-no-epoch", "The epoch is what orders two records, and a record against held state.", ["M§6.8"],
+      {k: v for k, v in gr.items() if k != "epoch"}, reject("schema-invalid"), ctx={**OBJ_CTX, "conversation_kind": "personal"})
     ra = {"object": "recording-acceptance", "conversation": uid("rec-conv"), "recorders": ["did:dsip:bobrecorderaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"], "accepted_at": NOW}
     o("recording-acceptance-in-personal-group", "A recording acceptance travels in the personal group, to the identity's "
       "other devices (Recording Profile C§5).", ["C§5", "M§8.1"], ra, accept(), ctx={**OBJ_CTX, "conversation_kind": "personal"})
@@ -4065,6 +4076,89 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def external_join_from_vectors():
+    """M§6.8 (spec-gap 220): expectations authored from the rule's text, one refusal each and the order between them."""
+    out = []
+    refs = ["M§6.8"]
+    CONV, OTHER_CONV = uid("xjf-conv"), uid("xjf-conv-2")
+    OTHER_GROUP = b64url_encode(uid("group-xjf-2").encode())
+
+    def leaf(identity, device, delegation="valid"):
+        return {"identity": identity, "device": device, "delegation": delegation}
+    held = {"group": GROUP, "conversation": CONV, "kind": "group", "hub": HUB_A, "epoch": 7, "roster": [ALICE, BOB, CAROL]}
+    gi = {"group": GROUP, "conversation": CONV, "kind": "group", "hub": HUB_A, "epoch": 9, "signer": APH,
+          "leaves": [leaf(ALICE, APH), leaf(BOB, BPH), leaf(CAROL, CPH)]}
+    same = accept(hub=HUB_A, added=[], removed=[])
+
+    def xf(vid, desc, expect, extra=(), **inp):
+        out.append(mv(f"external-join-from-{vid}", desc, refs + list(extra),
+                      {"check": "external-join-from", "identity": BOB, "group_info": gi, **inp}, expect))
+    xf("held-group", "A returning device joins from a GroupInfo of the group it held, at a later epoch.", same, held=held)
+    xf("same-epoch", "The epoch may be the one it held.", same, held=held, group_info={**gi, "epoch": 7})
+    xf("older-epoch-refused", "A GroupInfo from before what the device held is not the latest.",
+       reject("external-join-from-older-epoch"), held=held, group_info={**gi, "epoch": 6})
+    xf("other-group-refused", "The GroupInfo is of the group the item names, not of another.",
+       reject("external-join-from-other-group"), held=held, group_info={**gi, "group": OTHER_GROUP})
+    xf("other-conversation-refused", "Same group id, another conversation.", reject("external-join-from-other-conversation"),
+       held=held, group_info={**gi, "conversation": OTHER_CONV})
+    xf("other-kind-refused", "Same group id and conversation, another kind.", reject("external-join-from-other-conversation"),
+       held=held, group_info={**gi, "kind": "direct"})
+    xf("other-hub-refused", "A hub the device does not know the group to have: the join is surfaced, not made (a sibling's "
+       "record, or being added, brings the device to a group that moved while it was away, M§7.4).",
+       reject("external-join-from-other-hub"), ["M§7.4"], held=held, group_info={**gi, "hub": MBX_B})
+    xf("unauthenticated-leaf-refused", "A leaf whose delegation its subject did not sign: the whole join is refused, and the "
+       "leaf is not a member nobody is shown.", reject("external-join-from-unauthenticated-leaf"), ["M§6.2"], held=held,
+       group_info={**gi, "leaves": gi["leaves"] + [leaf(CAROL, "did:dsip:unknownleafaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invalid")]})
+    xf("lapsed-leaf-kept", "A leaf whose delegation has run out was still the subject's: it stays in the roster until a "
+       "commit removes it (spec-gap 139) and does not stop the join.", same, ["M§6.2"], held=held,
+       group_info={**gi, "leaves": [leaf(ALICE, APH), leaf(BOB, BPH, "lapsed"), leaf(CAROL, CPH)]})
+    xf("signer-not-in-known-roster-refused", "The GroupInfo is signed by a leaf of an identity the device knew in the group.",
+       reject("external-join-from-unknown-signer"), held=held,
+       group_info={**gi, "signer": MPH, "leaves": gi["leaves"] + [leaf(MALLORY, MPH)]})
+    xf("signer-not-a-leaf-refused", "The signer is one of the GroupInfo's own leaves.", reject("external-join-from-unknown-signer"),
+       held=held, group_info={**gi, "signer": ALA})
+    xf("new-identity-rendered", "An identity that joined while the device was away is told, to be rendered as any roster "
+       "change (M§7.3).", accept(hub=HUB_A, added=[MALLORY], removed=[]), ["M§7.3"], held=held,
+       group_info={**gi, "leaves": gi["leaves"] + [leaf(MALLORY, MPH)]})
+    xf("removed-identity-rendered", "So is one that left.", accept(hub=HUB_A, added=[], removed=[CAROL]), ["M§7.3"], held=held,
+       group_info={**gi, "leaves": gi["leaves"][:2]})
+    xf("two-devices-one-identity", "The roster is by identity: a second device of a known member is no change.", same, held=held,
+       group_info={**gi, "leaves": gi["leaves"] + [leaf(ALICE, ALA)]})
+    record = {**held, "epoch": 8}
+    xf("from-a-siblings-record", "A device that never held the group joins from what a sibling wrote to the personal group.",
+       same, record=record)
+    xf("unknown-group-refused", "With no state and no record there is nothing to check a GroupInfo against: the device "
+       "waits to be added (M§12.3).", reject("external-join-from-unknown-group"), ["M§12.3"])
+    xf("record-newer-than-held", "The reference is the one at the higher epoch: the sibling's record knows the hub moved.",
+       accept(hub=MBX_B, added=[], removed=[]), ["M§7.4"], held=held, record={**record, "hub": MBX_B},
+       group_info={**gi, "hub": MBX_B})
+    xf("held-newer-than-record", "And the held state when it is the later.", reject("external-join-from-other-hub"), ["M§7.4"],
+       held=held, record={**record, "epoch": 5, "hub": MBX_B}, group_info={**gi, "hub": MBX_B})
+    xf("held-wins-a-tie", "At the same epoch the device's own state is the reference.", reject("external-join-from-other-hub"),
+       held=held, record={**record, "epoch": 7, "hub": MBX_B}, group_info={**gi, "hub": MBX_B})
+    xf("record-older-epoch-refused", "The epoch test is against the reference chosen.", reject("external-join-from-older-epoch"),
+       held=held, record={**record, "epoch": 12})
+    PCONV = uid("xjf-personal")
+    pgi = {"group": GROUP, "conversation": PCONV, "kind": "personal", "hub": MBX_B, "epoch": 4, "signer": BPH,
+           "leaves": [leaf(BOB, BPH), leaf(BOB, BLA, "lapsed")]}
+    xf("personal-group-with-no-reference", "A first device back joins its identity's personal group with nothing to compare: "
+       "every leaf is its own identity's, which only the identity can delegate.", accept(hub=MBX_B, added=[], removed=[]),
+       ["M§7.1"], group_info=pgi)
+    xf("personal-group-foreign-leaf-refused", "A personal group holds one identity.", reject("external-join-from-not-personal"),
+       ["M§7.1"], group_info={**pgi, "leaves": pgi["leaves"] + [leaf(MALLORY, MPH)]})
+    xf("personal-group-foreign-signer-refused", "Its GroupInfo is signed by one of the identity's own leaves.",
+       reject("external-join-from-unknown-signer"), ["M§7.1"], group_info={**pgi, "signer": MPH})
+    xf("order-group-before-epoch", "Refusal order: the group id is tested before the epoch.",
+       reject("external-join-from-other-group"), held=held, group_info={**gi, "group": OTHER_GROUP, "epoch": 1})
+    xf("order-hub-before-epoch", "The hub before the epoch.", reject("external-join-from-other-hub"), held=held,
+       group_info={**gi, "hub": MBX_B, "epoch": 1})
+    xf("order-epoch-before-leaves", "The epoch before the leaves.", reject("external-join-from-older-epoch"), held=held,
+       group_info={**gi, "epoch": 1, "leaves": [leaf(ALICE, APH, "invalid")]})
+    xf("order-leaves-before-signer", "The leaves before the signer.", reject("external-join-from-unauthenticated-leaf"), held=held,
+       group_info={**gi, "signer": MPH, "leaves": gi["leaves"] + [leaf(MALLORY, MPH, "invalid")]})
+    return out
+
 
 def external_join_vectors():
     out = []
