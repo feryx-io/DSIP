@@ -1131,6 +1131,21 @@ Each identity's first messaging device creates its personal group (`kind: person
 the identity's primary mailbox, and generates the first archive key (M§12). Every later device of
 the identity joins it before any other group.
 
+*(2.0, spec-gap 225)* **What makes a group the personal group** is its leaves, not what it says of itself: `kind` is
+a member of `dsip_conversation` that any group's creator sets. An identity's personal group is a group of
+`kind: personal` **every leaf of which is that identity's** (the `subject` of its delegation, M§6.2). The pinned rule
+(`check: "personal-group"`):
+
+- A device MUST refuse a Welcome, and MUST NOT join from a GroupInfo, of a group of `kind: personal` that has a leaf
+  of any other identity (`personal-foreign-leaf`), and MUST NOT merge a commit that would add one to its personal
+  group. The hub of a personal group MUST refuse such a commit (`policy.blocked`).
+- A device that holds its personal group takes no other: a Welcome or GroupInfo of another group of
+  `kind: personal` is refused (`personal-second-group`), unless it is the held group's successor (M§7.5), which
+  passes the same test.
+- Everything in a personal group is the identity's own to send: a device MUST refuse an object in it whose MLS
+  sender leaf is not its own identity's (`personal-foreign-sender`). The objects that travel only there (M§8.1)
+  are therefore accepted only from the identity itself.
+
 ### M§7.2 Direct conversations
 
 A direct conversation is created by the first identity to send: it fetches the peer's KeyPackages
@@ -2327,6 +2342,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |

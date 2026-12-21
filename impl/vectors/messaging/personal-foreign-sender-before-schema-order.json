@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/personal-foreign-sender-before-schema-order",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The sender is asked after the object's schema and before anything else of it.",
+  "spec_ref": [
+    "M§7.1",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:mallory.example",
+    "self": "did:web:example.com:users:bob"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "archive-key",
+      "akid": "01K742SG00A3MP5Y0G4AZ84W2D",
+      "key": "short",
+      "created_at": 1760000000
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}
