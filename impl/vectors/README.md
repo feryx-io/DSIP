@@ -407,8 +407,9 @@ rotations are due. The trace does not model the first-contact rate window or the
 with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (the
 records are held through the grace, P§3; a grace of 0 drops them at the restart; a grace already running runs on).
 Policies, capabilities, publications, grant revocations and the last accepted record times (as P§8 keeps them, per
-device and audience) are kept. After it no device is bound, so a target that was known only through a bound
-device (§9.3) is known no longer. The clock is not changed. (A mailbox has its own `restart` step; the relay component
+device and audience) are kept. After it no device is bound. Whether a target known
+only through a binding (§9.3: bound now or within the retention window) is still known after a restart is not
+pinned here: no trace asks it. The clock is not changed. (A mailbox has its own `restart` step; the relay component
 has none: nothing its trace holds is kept.)
 
 **How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
