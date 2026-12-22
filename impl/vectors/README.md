@@ -735,8 +735,9 @@ the terminal one: the publication body when `publication` is named and served, e
 publication body is notified when the publication changes and not when presence does; `events` is kept as sent (it is
 what a renewal and a termination match). At the semantic stage a `subscribe` naming a class not in the registry is
 accepted with `warnings: ["event-unknown"]`, once however many it names. The target-exists check
-is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device, had one
-whose binding, its last, ended no more than `context.offline_retention_s` ago (default 86,400; at exactly that it is still known; spec-gap 249),
+is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device, or
+the last binding of any of its devices ended no more than `context.offline_retention_s` ago (default 86,400; at exactly that it is
+still known; spec-gap 249; an envelope a relay holds for it, or a presence record still in its grace, does not count),
 or the authority holds a policy or an issued capability for it (spec-gap 149 (a): what an authority issued or was told
 about a target is knowledge of it, so a capability admits before its target ever binds); for publication, when it is
 a published stream. A refused renewal leaves the earlier subscription as it
