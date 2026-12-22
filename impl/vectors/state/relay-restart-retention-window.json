@@ -1,0 +1,136 @@
+{
+  "vector": "state/relay-restart-retention-window",
+  "format": 1,
+  "kind": "state",
+  "description": "How long a recipient stays known runs from the end of its last binding: for Bob, unbound 1000 s before the restart, from then, the restart changing nothing; for Carol, bound when the relay stopped, from the restart. 3601 s after Bob's binding ended he is never-seen here, and Carol is still known.",
+  "spec_ref": [
+    "§13.3",
+    "§12.9"
+  ],
+  "context": {
+    "component": "relay",
+    "start": 1760000000,
+    "offline_retention_s": 3600
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "relay": "bind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "relay": "bind",
+          "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+          "identity": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "relay": "unbind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "advance": 1000
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "restart": true
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "advance": 2601
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K7467CK8GA4H67CMA7DN7793",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "expires_at": 1760003631
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "error",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+                "reason": "transport.unknown-recipient",
+                "in_reply_to": "01K7467CK8GA4H67CMA7DN7793"
+              }
+            }
+          ],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K7467CK8V9880VR3DZGGJXHJ",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+            "expires_at": 1760003631
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "queue": {
+                "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+                "type": "invite"
+              }
+            }
+          ],
+          "attempts": {},
+          "inbox": {
+            "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq": 1
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

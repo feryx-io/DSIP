@@ -7350,11 +7350,18 @@ Choices considered:
 
 **Chosen: (a); (c) as a SHOULD beside it; (b) as a MAY for the replay ids.** §12.9 "What survives a restart".
 Sessions, attempts, bindings and subscriptions are not in the list. In traces: `{"restart": true}` at an endpoint
-and at an authority (vectors README "Restart"); for presence records a restart is an unbind (P§3). The relay
-component's trace holds nothing durable, so it has no such event.
+and at an authority (vectors README "Restart"); for presence records a restart is an unbind (P§3).
+
+**The relay's store-and-forward queue** (asked separately: (a) is about what is held to refuse, and the queue is held to
+deliver). Choices: it MUST outlast a restart; it SHOULD; or it is left unsaid. **Decided (2026-12-22, user): MUST**, with
+an exception for a relay that has nowhere durable: it advertises `offline_retention_s: 0`, holds nothing and refuses
+with `transport.routing-refused`. A sender is told nothing when an envelope is held, so a queue lost at a restart is
+lost with neither side knowing. The exception leaves one silent loss, an introduction (never refused, §19.4), and §13.3
+says so. §13.3 "What a relay holds outlasts a restart"; the relay trace gains `{"restart": true}`.
 
 Vectors (hand-authored): `state/first-contact-restart-keeps-the-contact-store`,
-`state/first-contact-restart-initiator`, `state/presence-authority-restart`.
+`state/first-contact-restart-initiator`, `state/presence-authority-restart`, `state/relay-restart-*` (4),
+`state/relay-that-holds-nothing-says-so`.
 
 ## 242. W§4.2, W§5.1, §19.4 — whom a waker wakes a device for
 
