@@ -157,6 +157,7 @@ export type ScheduleEntry = { seq: number; issued_at: number; expires_at: number
  * payload, or null when it does not verify.
  *
  * Spec: W§4.5 step 1 (DHT Hints Profile §4 steps 1–2, the clock at the hint's `issued_at`), §10.3.
+ * Spec: §8.3, DHT Hints Profile §2 (2.0, spec-gap 233) — that its `seq` is its `issued_at` is part of verifying it.
  * The verification is `verifyHint`, the `dht` kind's, with no existing record and no seen ids
  * (vectors README, kind `wake`, `schedule`).
  */

@@ -4,7 +4,7 @@
  * Spec: §10.2 (the `ML-DSA-65-Ed25519` signature over the transmitted bytes), §7.2 (`did:dsip` key
  * records, held or presented in `dsip_keys`), §10.3 (payload rules), §7.4 (delegation, its `mls_key`
  * rule and revocation; 2.0, spec-gap 232: revocations presented in the header's `revocations`), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
- * exceptions, P§3), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
+ * exceptions, P§3), §8.3 and DHT Hints Profile §2 (2.0, spec-gap 233: a hint's `seq` is its `issued_at`), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
 import { didOf, isWellFormedKid, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
@@ -364,6 +364,18 @@ export function mlsKeyRuleHolds(delegation: JsonObject): boolean {
 }
 
 /**
+ * Whether a reachability hint keeps the `seq` rule: its `seq` equals its `issued_at`, so no hint outranks
+ * the present by more than the 300 s a clock may run ahead. A `seq` that is absent or not an integer is
+ * not judged here: the schema refuses it later.
+ *
+ * Spec: §8.3, DHT Hints Profile §2 (2.0, spec-gap 233)
+ */
+export function hintSeqHolds(hint: JsonObject): boolean {
+  const { seq, issued_at } = hint;
+  return !isInteger(seq) || seq === issued_at;
+}
+
+/**
  * Whether a delegation keeps the lifetime rule: `expires_at` is not greater than `issued_at` +
  * D-Delegation. It reads no clock.
  *
@@ -568,6 +580,10 @@ export function bindAndWindow(
     // §12.9 (v0.8, spec-gap 96): a hint lives in the DHT for its whole lifetime, so its age is
     // bounded by expires_at under a 3,600 s cap; the future bound stays.
     if (expires - issued > MAX_HINT_VALIDITY_S) return reject("hint-validity");
+    // §8.3, DHT Hints Profile §2 (2.0, spec-gap 233): a hint's `seq` MUST equal its `issued_at`; a hint with
+    // another number is refused, after the validity cap and before the window. A `seq` that is absent or
+    // no integer is the schema's concern (stage 13).
+    if (!hintSeqHolds(core.payload)) return reject("hint-seq");
     if (issued > ctx.now + REPLAY_WINDOW_S) return reject("replay-window");
   } else if (type === "presence") {
     // §12.9 (v0.17, spec-gap 134), P§3: the authority keeps and forwards a record for its whole
