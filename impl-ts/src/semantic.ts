@@ -9,7 +9,7 @@ import { b64urlDecode } from "./encoding.js";
 import { decodePayload } from "./envelope.js";
 import { HPKE_SEALED_ALG, hpkeOpen } from "./hpke.js";
 import { introductionCap } from "./profile-card.js";
-import { effectiveAnsweredBy, effectivePresenceState, effectiveReason, effectiveStatus, isRegisteredPresenceState } from "./registry.js";
+import { effectiveAnsweredBy, effectivePresenceState, effectiveReason, effectiveStatus, isRegisteredPresenceState, isRegisteredSubscriptionEvent } from "./registry.js";
 import type { SchemaSet } from "./schema.js";
 import { reject, type Verdict } from "./verdict.js";
 
@@ -311,6 +311,11 @@ export function interpret(payload: JsonObject): { effective?: JsonObject; warnin
     // P§5: the registry is open — an unknown state is accepted and read as `available`.
     effective["state"] = effectivePresenceState(payload["state"]);
     if (!isRegisteredPresenceState(payload["state"])) warnings.push("presence-state-unknown");
+  }
+  if (type === "subscribe" && Array.isArray(payload["events"])) {
+    // §9.3 (2.0, spec-gap 238): a class not in `dsip-subscription-event` is not an error (registries grow);
+    // warned once however many are named.
+    if (payload["events"].some((e) => !isRegisteredSubscriptionEvent(e))) warnings.push("event-unknown");
   }
   return {
     ...(Object.keys(effective).length ? { effective } : {}),

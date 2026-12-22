@@ -7165,3 +7165,27 @@ Vectors (hand-authored): `envelope/delegation-lifetime-*` (10), `dht/bundle-dele
 30; every vector signed under one was regenerated.
 
 Not vectored: renewal (who renews and when is the issuer's).
+
+## 238. §9.3, P§6, vectors README — a `subscribe` whose `events` names a class the authority does not serve
+
+**Found** 2026-12-20, reviewing §9.3 with P§6. **Decided (2026-12-22, user): (a).**
+
+§9.3 says `events` "names registered event classes"; the schema asks only the token's shape. Nothing said what an
+authority does with a class that is not registered, or one it does not serve. The admission rules are per class
+(P§6 for presence, §22 for publication), and the README gave the first `notify` a presence body for whatever was not
+a publication: a `subscribe` naming neither class was admitted by neither rule and still answered. The README's
+case of both classes also took the admission of one and the target test of the other.
+
+Choices considered:
+
+- **(a)** a class the authority does not serve contributes nothing; a `subscribe` is admitted only when it names a
+  served class and every served class named admits it by its own rule; otherwise the uniform `policy.blocked`. An
+  unregistered class is accepted at the envelope (registries grow) with the warning `event-unknown`.
+- **(b)** refuse by name with a new reason token, before the target is looked at.
+- **(c)** a closed list in the schema: against the rule for registry-governed values.
+
+**Chosen: (a).** §9.3; vectors README "Classes". `events` stays as sent (it is what a renewal matches).
+
+Vectors (hand-authored): `state/subscribe-unserved-class-admits-nothing`, `-beside-presence`,
+`state/subscribe-each-served-class-by-its-own-rule`, `state/broadcast-authority-unserved-class`, `state/broadcast-authority-both-classes-one-body`,
+`semantic/subscribe-unregistered-class*` (4).

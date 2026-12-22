@@ -1867,6 +1867,32 @@ def vectors() -> list[dict]:
         bstep({"advance": 600}, [notify(APH, SUB1, 4, "terminated", {"event": "publication", "state": "withdrawn", "publication": PUB2}, "session.expired")],
               subscriptions={}),
     ]))
+    out.append(btrace("broadcast-authority-unserved-class",
+                      "A public stream: a subscribe naming publication and a class this authority does not serve is admitted as "
+                      "a publication subscription, `events` kept as sent; one naming only the unserved class is refused like "
+                      "any target not seen (§9.3, spec-gap 238).", ["§9.3", "§22.1"], [
+        bstep({"local": "policy", "target": STREAM, "mode": "public"}, []),
+        bstep({"recv": publish("pub-1")}, [{"publication": {"stream": STREAM, "state": "live"}}]),
+        bstep({"recv": subscribe("sub-1", APH, STREAM, ["publication", "telemetry"], 600, NOW + 1)},
+              [notify(APH, SUB1, 1, "active", live)],
+              subscriptions=subsnap(SUB1, ALICE, STREAM, ["publication", "telemetry"], 1, NOW + 600)),
+        bstep({"recv": subscribe("sub-2", APH, STREAM, ["telemetry"], 600, NOW + 2)},
+              [S(type="reject", to=APH, session=SUB2, reason="policy.blocked")]),
+    ]))
+    out.append(btrace("broadcast-authority-both-classes-one-body",
+                      "A public stream the authority holds a policy for is a target both rules know. A subscribe naming presence "
+                      "and publication is admitted by each, gets one first notify with the publication body, and follows the "
+                      "publication (§9.3, spec-gap 238).", ["§9.3", "§22.1"], [
+        bstep({"local": "policy", "target": STREAM, "mode": "public"}, []),
+        bstep({"recv": publish("pub-1")}, [{"publication": {"stream": STREAM, "state": "live"}}]),
+        bstep({"recv": subscribe("sub-1", APH, STREAM, ["presence", "publication"], 600, NOW + 1)},
+              [notify(APH, SUB1, 1, "active", live)],
+              subscriptions=subsnap(SUB1, ALICE, STREAM, ["presence", "publication"], 1, NOW + 600)),
+        bstep({"recv": publish("pub-2", NOW + 100, state="ended")},
+              [{"publication": {"stream": STREAM, "state": "ended"}}, notify(APH, SUB1, 2, "active", {"event": "publication", "state": "ended", "publication": PUB2})]),
+        bstep({"advance": 600}, [notify(APH, SUB1, 3, "terminated", {"event": "publication", "state": "ended", "publication": PUB2}, "session.expired")],
+              subscriptions={}),
+    ]))
     out.append(btrace("broadcast-authority-anti-enumeration",
                       "Unauthorized and nonexistent targets get the identical reject policy.blocked; an allowlisted subscriber and a capability token get in.",
                       ["§9.3"], [

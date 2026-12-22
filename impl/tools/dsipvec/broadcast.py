@@ -263,12 +263,17 @@ class Authority:
                 self.emit({"drop": "no-matching-subscription"})
             return
         # §9.3 anti-enumeration: unauthorized and nonexistent targets get the identical reject
-        admitted = {} if "presence" not in events else self.admit_presence(target, identity, m)
-        if (not self.target_exists(target, events) or admitted is None
-                or ("presence" not in events and not self.authorized(target, identity, m.get("capability")))):
+        # §9.3 (spec-gap 238): a class this authority does not serve contributes nothing; each served class named
+        # admits by its own rule, and with none named nothing admits
+        served = [e for e in events if e in SUBSCRIPTION_EVENTS]
+        admitted = {} if "presence" not in served else (
+            self.admit_presence(target, identity, m) if self.target_exists(target, ["presence"]) else None)
+        if (not served or admitted is None
+                or ("publication" in served and not (self.target_exists(target, ["publication"])
+                                                     and self.authorized(target, identity, m.get("capability"))))):
             self.send(type="reject", to=m["from"], session=m["id"], reason="policy.blocked")
             return
-        cap = min(SUBSCRIPTION_EVENTS.get(e, 86400) for e in events)
+        cap = min(SUBSCRIPTION_EVENTS[e] for e in served)
         lifetime = min(m["expires_in"], cap)
         if existing is not None:
             # renewal replaces the prior subscription (same device, target and events)
@@ -309,7 +314,8 @@ class Authority:
 
     def presence_changed(self, identity: str) -> None:
         """P§6 (spec-gap 146): each presence subscription to the subject is notified exactly when its own body changed."""
-        for sid in sorted(s for s, sub in self.subscriptions.items() if sub["target"] == identity and "presence" in sub["events"]):
+        for sid in sorted(s for s, sub in self.subscriptions.items() if sub["target"] == identity and "presence" in sub["events"]
+                          and "publication" not in sub["events"]):  # spec-gap 238: one body; a publication body follows publications
             sub = self.subscriptions[sid]
             if self.body_for(sub) != sub.get("body"):
                 self.notify(sid, "active")
