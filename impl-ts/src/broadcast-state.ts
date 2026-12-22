@@ -241,7 +241,7 @@ export class Authority {
    * since its last notify gets one.
    * Impl: subjects in order (P§3), then subscription order within a subject, read as subscription-id code-point
    * order (the order `state/presence-audiences` expects).
-   * Impl: a subscription naming both `presence` and `publication` carries the publication body (§9.3, spec-gap
+   * Spec: vectors README, "Classes" (one body) — a subscription naming both `presence` and `publication` carries the publication body (§9.3, spec-gap
    * 238), which no presence event changes, so it is not notified here; the texts give it one body and do not say
    * what a presence change sends it.
    */
