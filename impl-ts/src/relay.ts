@@ -4,6 +4,8 @@
  *
  * Spec: §12.7 (forking rules 3 and 6), §13.2 (bindings), §13.3 (offline delivery boundary),
  * §19.4 (introductions to unknown recipients are accepted without a routing response).
+ * Spec: §7.4 (2.0, spec-gap 234) — a binding lasts as long as the delegation its `hello` presented, and ends at
+ * once when the relay holds a revocation that covers it.
  *
  * The relay routes verified envelopes; it never reads media and never answers for anyone.
  */
@@ -60,6 +62,11 @@ export class Relay {
   private now: number;
   private emit: Json[] = [];
   private readonly bound = new Map<string, string>(); // device → identity, in binding order
+  /**
+   * Bound device → the `expires_at` of the delegation its `hello` presented; a device bound without one has no entry.
+   * Spec: §7.4 (2.0, spec-gap 234) — the verifier keeps, with the link, the `expires_at` of the delegation it verified.
+   */
+  private readonly boundUntil = new Map<string, number>();
   private readonly known = new Set<string>(); // identities and devices bound here, or bound within retention
   private readonly lastUnbound = new Map<string, number>(); // identity or device → when its last binding ended
   private readonly attempts = new Map<string, Attempt>();
@@ -74,6 +81,7 @@ export class Relay {
     this.emit = [];
     if ("advance" in e) {
       this.now += e["advance"] as number;
+      this.endBindings(); // §7.4 (spec-gap 234): before anything else an advance does
       this.expireQueue();
       this.expireSilentLegs();
       this.forget();
@@ -84,9 +92,13 @@ export class Relay {
     } else if (e["relay"] === "leg_expired") {
       this.legEnded(e["session"] as string, e["leg"] as string, "expired");
     } else if (e["relay"] === "bind") {
-      this.bind(e["device"] as string, e["identity"] as string);
+      this.bind(e["device"] as string, e["identity"] as string, e["until"] as number | undefined);
     } else if (e["relay"] === "unbind") {
       this.unbind(e["device"] as string);
+    } else if (e["relay"] === "revoked") {
+      // §7.4 (spec-gap 234): a revocation that covers a bound device's delegation ends that binding at once;
+      // nothing for a device not bound
+      this.endBinding(e["device"] as string, "delegation-revoked");
     } else {
       throw new Error(`unknown relay event ${JSON.stringify(e)}`);
     }
@@ -181,12 +193,42 @@ export class Relay {
     const identity = this.bound.get(device);
     if (identity === undefined) return;
     this.bound.delete(device);
+    this.boundUntil.delete(device); // the end belongs to the binding (§7.4, spec-gap 234)
     this.lastUnbound.set(device, this.now);
     if (this.devicesOf(identity).length === 0) this.lastUnbound.set(identity, this.now);
   }
 
-  private bind(device: string, identity: string): void {
+  /**
+   * End a device's binding because its delegation did: exactly what an unbind does, then the `unbound` emission.
+   * Spec: §7.4 (2.0, spec-gap 234) — "A service ends the binding as it does for a revocation"; §13.2 — the relay
+   * stops routing for the identity to this connection when the delegation ends.
+   */
+  private endBinding(device: string, why: "delegation-expired" | "delegation-revoked"): void {
+    const identity = this.bound.get(device);
+    if (identity === undefined) return;
+    this.unbind(device);
+    this.emit.push({ unbound: { device, identity, why } });
+  }
+
+  /**
+   * End every binding whose delegation's `expires_at` the clock has reached or passed, devices in DID order.
+   * Spec: §7.4 (2.0, spec-gap 234) — "The link ends at that instant".
+   */
+  private endBindings(): void {
+    for (const device of [...this.boundUntil.keys()].sort()) {
+      if (this.boundUntil.get(device)! <= this.now) this.endBinding(device, "delegation-expired");
+    }
+  }
+
+  /**
+   * Spec: §13.2 — a `hello` on an established connection replaces the prior binding.
+   * Spec: §7.4 (2.0, spec-gap 234) — and with it the binding's end: `until` is the new delegation's `expires_at`;
+   * without one the binding has no end in the trace.
+   */
+  private bind(device: string, identity: string, until?: number): void {
     this.bound.set(device, identity);
+    if (until === undefined) this.boundUntil.delete(device);
+    else this.boundUntil.set(device, until);
     this.known.add(device).add(identity);
     // Flush what was held for this identity or this device, in order.
     const mine = this.queue.filter((q) => q.to === identity || q.to === device);

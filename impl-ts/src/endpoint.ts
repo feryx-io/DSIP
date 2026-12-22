@@ -79,6 +79,12 @@ export interface EndpointContext {
   self: { device: string; identity: string };
   /** Device DID → identity DID, standing in for verified delegations. */
   identities?: Record<string, string>;
+  /**
+   * Device DID → the `expires_at` of the delegation its link in `identities` came from; a device not listed has no
+   * end in the trace.
+   * Spec: §7.4 (2.0, spec-gap 234)
+   */
+  delegation_until?: Record<string, number>;
   /** The relay this endpoint's invites go through; without it a relay's `error` is taken from nobody (§12.2). */
   relay?: string;
   start: number;
@@ -118,9 +124,22 @@ export class Endpoint {
   private readonly lastRotated = new Map<string, number>();
   private readonly due = new Map<string, number>();
   private readonly heldKeys = new Map<string, Map<string, Set<number>>>(); // grantor → scope → epochs
+  /**
+   * Whose device each known device is: the identity, and the instant the link ends — the `expires_at` of the
+   * delegation it came from (absent: no end in the trace), or `-Infinity` once a held revocation covers it.
+   * Spec: §7.4 (2.0, spec-gap 234) — an endpoint's record of whose device a peer is keeps, with the link, the
+   * `expires_at` of the delegation it verified.
+   * Impl: a device whose link has ended stays a device (a key of this map, as of `context.identities`): the vectors
+   * README says only that it "acts for no identity", not that it stops being one of the context's devices.
+   */
+  private readonly links = new Map<string, { identity: string; until?: number }>();
 
   constructor(private readonly ctx: EndpointContext) {
     this.timers = new Timers(ctx.start);
+    for (const [device, identity] of Object.entries(ctx.identities ?? {})) {
+      const until = ctx.delegation_until?.[device];
+      this.links.set(device, { identity, ...(until !== undefined ? { until } : {}) });
+    }
     const pk = ctx.presence_keys;
     this.sealed = new Set(pk?.sealed ?? []);
     this.tRotate = clamp(pk?.t_rotate ?? T_PRESENCE_ROTATE, T_PRESENCE_ROTATE_BOUNDS);
@@ -212,8 +231,17 @@ export class Endpoint {
     return this.timers.now;
   }
 
+  /**
+   * The identity a device acts for: its link's identity while the link lasts, else the device itself — for every
+   * rule (parties, grants, policy lists).
+   * Spec: §7.4 (2.0, spec-gap 234) — the link ends at the delegation's `expires_at` (at it, not after it) and when a
+   * revocation covers it; "from then the device is a device that acts for no identity, until it presents a
+   * delegation that verifies".
+   */
   private identityOf(did: string): string {
-    return this.ctx.identities?.[did] ?? did;
+    const link = this.links.get(did);
+    if (link === undefined || (link.until !== undefined && this.now >= link.until)) return did;
+    return link.identity;
   }
 
   private send(type: string, to: string, fields: JsonObject = {}): void {
@@ -478,6 +506,20 @@ export class Endpoint {
       case "issue_token":
         this.tokens.set(e["token"] as string, e["grant_id"] as string);
         return;
+      case "delegation": {
+        // §7.4 (spec-gap 234): a delegation that verified makes or renews the link, to its expires_at; nothing is
+        // emitted and no session that exists is touched
+        const until = e["until"] as number | undefined;
+        this.links.set(e["device"] as string, { identity: e["identity"] as string, ...(until !== undefined ? { until } : {}) });
+        return;
+      }
+      case "revocation": {
+        // §7.4 (spec-gap 234): a held revocation that covers the delegation ends the link now, until a later
+        // `delegation`; nothing is emitted and no session that exists is touched
+        const link = this.links.get(e["device"] as string);
+        if (link) link.until = -Infinity;
+        return;
+      }
       default:
         throw new Error(`unknown local event ${verb}`);
     }
@@ -598,7 +640,7 @@ export class Endpoint {
    * Spec: §12.2 "Who may send a session's messages" (the invited side), §7.4
    */
   private invitedSide(s: Session, from: string): boolean {
-    const isDevice = this.ctx.identities !== undefined && Object.hasOwn(this.ctx.identities, s.to);
+    const isDevice = this.links.has(s.to);
     return isDevice ? from === s.to : this.identityOf(from) === s.to;
   }
 
