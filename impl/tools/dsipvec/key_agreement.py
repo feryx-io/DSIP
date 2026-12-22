@@ -28,7 +28,7 @@ def _validator():
     return Validator(json.loads(SCHEMA.read_text()))
 
 
-def verify(cred, now: int, subject: str | None = None, ctx: dict | None = None) -> tuple[dict | None, str | None]:
+def verify(cred, now: int, subject: str | None = None, ctx: dict | None = None, expiry: bool = True) -> tuple[dict | None, str | None]:
     """§7.3: the delegation's payload, or the code of the first check it fails.
 
     In order: `credential-invalid` (stages 2–6 of the pipeline, as a delegation is verified: shape, header, kid
@@ -36,7 +36,7 @@ def verify(cred, now: int, subject: str | None = None, ctx: dict | None = None) 
     pattern admits exactly the unpadded base64url of 1,216 bytes as `key`),
     `not-subject-signed` (the signing kid's DID is not `subject`: a device's signature does not count),
     `subject-mismatch` (another subject than the one asked for), `validity-invalid` (not issued_at < expires_at <=
-    issued_at + cap), `not-yet-valid` (issued_at > now + 300), `expired` (now >= expires_at)."""
+    issued_at + cap), `not-yet-valid` (issued_at > now + 300), `expired` (now >= expires_at; not asked without `expiry`)."""
     context = E.Context.from_vector({**(ctx or {}), "now": now}) if ctx else E.Context(now=now)
     v, ver = E.verify_raw(cred, context, core_shape=False)
     if not v.ok:
@@ -52,15 +52,15 @@ def verify(cred, now: int, subject: str | None = None, ctx: dict | None = None) 
         return None, "validity-invalid"
     if p["issued_at"] > now + FUTURE_S:
         return None, "not-yet-valid"
-    if now >= p["expires_at"]:
+    if expiry and now >= p["expires_at"]:
         return None, "expired"
     return p, None
 
 
 def current(delegations: list, subject: str, now: int, ctx: dict | None = None) -> dict | None:
-    """§7.3: of the delegations that verify for `subject`, the one with the greatest `issued_at`, ties to the smaller
-    `key` (compared as strings)."""
-    good = [p for p in (verify(d, now, subject, ctx)[0] for d in delegations) if p is not None]
+    """§7.3: of the delegations that verify for `subject`, expiry aside (spec-gap 236: a sender never goes back), the
+    one with the greatest `issued_at`, ties to the smaller `key` (compared as strings)."""
+    good = [p for p in (verify(d, now, subject, ctx, expiry=False)[0] for d in delegations) if p is not None]
     if not good:
         return None
     return min(good, key=lambda p: (-p["issued_at"], p["key"]))
@@ -93,4 +93,7 @@ def run(v: dict) -> dict:
         return {"verdict": "accept", "subject": p["subject"], "key": p["key"], "expires_at": p["expires_at"]}
     if i["check"] == "recipient-key":
         return {"verdict": "accept", **recipient_key(i["did"], i.get("document_key_agreement"), i.get("delegations", []), now, ctx)}
+    if i["check"] == "after-revocation":
+        # §7.3 (spec-gap 236): what revoking a device obliges; an unregistered reason is "any other"
+        return {"verdict": "accept", "new_key": "must" if i["reason"] in ("lost", "compromised") else "should"}
     raise ValueError(f"unknown key-agreement check {i['check']}")

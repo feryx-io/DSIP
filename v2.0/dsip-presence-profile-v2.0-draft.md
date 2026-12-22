@@ -355,9 +355,18 @@ A client MAY say that it holds presence it cannot read.
   and the grant's audience, if any, except a scope the grant that changed the share carries too (spec-gap 161): the
   scope's epoch rises by one. It rotates a scope at most once per T-Presence-Rotate (P§8): the first time at once,
   then a scope whose grant ends sooner is rotated when that time has passed, with every scope due then.
+- **A new key agreement key** (spec-gaps 215, 236). When the `s` a device holds is another than the one its epochs were
+  reached with (§7.3), every key and every tag of P§12.1 changes with it, and the device rotates every scope at once, whatever
+  T-Presence-Rotate says: until it does, no grantee can read what it seals. Each scope's epoch rises by one. A sealed
+  audience's scope goes on under the tag its label has under the new `s`, at the epoch so reached; a scope whose
+  label the device does not hold is dropped. A rotation that was waiting is done by this one. The device re-grants as
+  below, naming the new tag as `presence_audience`, and publishes its records again under the new tags and keys. A
+  followed grant is not revoked for it, though its audience's tag no longer names any new record: the grantee
+  subscribes again presenting the new grant when `presence_audience` differs. Each device of the subject does this
+  when it is given the new key, a sibling's epochs already risen or not; until then what it seals is under the old `s`.
 - **Re-granting.** When a scope's epoch rises, by its own rotation or a sibling's record, the device issues, for each
   live grant it issued that carries that scope's key, a grant that follows it (§19.4, spec-gap 150) with the same
-  `scope`, `valid_until` and `presence_audience` and the new keys. A rotation changes nothing the grantee may do, so the
+  `scope`, `valid_until` and `presence_audience` (for a new key agreement key, the audience's new tag) and the new keys. A rotation changes nothing the grantee may do, so the
   followed grant is not revoked at the authority. A grant issued by an offline sibling is re-granted when that sibling
   returns; until then its grantee cannot read the new epoch.
 - **Rotation chains** (spec-gap 159). The grants that followed one another by re-granting form a chain, which all share

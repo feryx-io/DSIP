@@ -1178,7 +1178,7 @@ This profile uses HPKE outside MLS for sealing the free-text part of a first-con
 `hpke-base-xwing-sha256-aes256gcm` (§10.4; 2.0, spec-gap 199): X-Wing / HKDF-SHA256 / AES-256-GCM,
 mode `base`. Its KEM is the X-Wing of the MLS suite (M§6.1). The recipient key is the recipient
 identity's X-Wing key agreement key (§7.3): its DID document's `keyAgreement` method; else its
-current key agreement delegation (spec-gap 179); else, for a `did:dsip`, the `#ka` key of its key
+current key agreement delegation (spec-gap 179), one that has expired included (spec-gap 236); else, for a `did:dsip`, the `#ka` key of its key
 record. (spec-gap 55) The identity's messaging devices must hold the private half to open sealed
 introductions; how they receive it is deployment-defined, like the controller key itself. In 2.0 no
 key agreement key is derived from a signing key, so holding it never amounts to holding the identity
@@ -1866,6 +1866,9 @@ When a device is lost, revoked, or its delegation lapses:
   conversation group. Other members MAY remove it once its delegation fails (M§6.2).
 - A remaining device MUST create a new archive key and send it to the personal group, which no
   longer contains the removed device. New archive records are unreadable to it.
+- *(2.0, spec-gap 236)* The identity replaces its key agreement key (§7.3), which the removed device also holds: a MUST
+  when the device was lost or compromised. Its private half can reach the remaining messaging devices as the archive key
+  does, once the personal group no longer contains the removed device.
 - Records archived before removal stay readable by anything that exfiltrated them and their key.
   Re-encrypting old archive under the new key is OPTIONAL (costly, and it cannot recall copies
   already taken).

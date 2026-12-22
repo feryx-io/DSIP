@@ -281,6 +281,24 @@ class Endpoint:
             self.emit({"keys": "rotated", "scope": sc, "epoch": self.epochs[sc]})
         self.regrant_carrying(set(scopes))
 
+    def new_secret(self, tags: dict) -> None:
+        """P§12.5 "A new key agreement key" (spec-gaps 215, 236): every scope rotates now, whatever T-Presence-Rotate
+        says, an audience's scope under its new tag (`tags`: old → new); a scope with no label here is dropped."""
+        if not self.keys_on:
+            return
+        name = {"main": "main", **tags}
+        self.epochs = {name[sc]: e + 1 for sc, e in self.epochs.items() if sc in name}
+        self.sealed = {name[sc] for sc in self.sealed if sc in name}
+        self.due = {}
+        self.last_rotated = {sc: self.now for sc in self.epochs}
+        for g in self.grants_issued.values():
+            if g["keys"]:
+                g["keys"] = [name[sc] for sc in g["keys"] if sc in name]
+                g["audience"] = name.get(g["audience"], g["audience"])
+        for sc in sorted(self.epochs, key=lambda sc: (sc != "main", sc)):
+            self.emit({"keys": "rotated", "scope": sc, "epoch": self.epochs[sc]})
+        self.regrant_carrying(set(self.epochs))
+
     def regrant_carrying(self, scopes: set) -> None:
         """P§12.5: a grant that follows each live grant carrying a key of `scopes`; the followed one heads its chain
         (spec-gap 159) and is not revoked."""
@@ -393,6 +411,9 @@ class Endpoint:
             del self.grants_issued[ev["grant"]]
             self.issue_grant(ev["id"], old["grantee"], old["scope"], ev["valid_until"], ev["grant"], old["audience"],
                              [ev["grant"]] + old["chain"])
+            return
+        if kind == "new_key_agreement_key":
+            self.new_secret(ev.get("tags", {}))
             return
         if kind == "reject_introduction":
             req = self.requests.pop(ev["introduction"], None)
