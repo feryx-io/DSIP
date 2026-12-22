@@ -1257,6 +1257,39 @@ def vectors() -> list[dict]:
         fcstep({"local": "revocation", "device": CAR}, []),
         refused("inv-d", NOW + 20),
     ]), {CAR: NOW + 1000}))
+    sid_b, sid_c = uid("inv-b", NOW + 10), uid("inv-c", NOW + 20)
+    out.append(fctrace("first-contact-restart-keeps-the-contact-store",
+                       "A restart ends the sessions an endpoint held and nothing of its contact store: the request, the id of "
+                       "the introduction (a second copy is still a duplicate), the grant it issued (the grantee's invite is "
+                       "still offered) and, once revoked, the revocation (§12.9, spec-gap 235).", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})], {}, contacts(requests=[I1])),
+        fcstep({"restart": True}, [], {}, contacts(requests=[I1])),
+        fcstep({"recv": intro1}, [{"drop": "duplicate-introduction"}], {}, contacts(requests=[I1])),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite"], "valid_until": year},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite"], valid_until=year)], {}, contacts(grants_issued=[G1])),
+        fcstep({"recv": msg("invite", "inv-b", CAR, None, NOW + 10, to=BOB, expires_at=NOW + 40, grant=G1)},
+               [UI("offered")], {sid_b: sess("responder", "OFFERED")}),
+        fcstep({"restart": True}, [], {sid_b: None}, contacts(grants_issued=[G1])),
+        fcstep({"recv": msg("invite", "inv-c", CAR, None, NOW + 20, to=BOB, expires_at=NOW + 50, grant=G1)},
+               [UI("offered")], {sid_c: sess("responder", "OFFERED")}),
+        fcstep({"local": "revoke", "grant": G1}, [{"revoke": [G1]}], {}, contacts()),
+        fcstep({"restart": True}, [], {sid_c: None}, contacts()),
+        fcstep({"recv": msg("invite", "inv-d", CAR, None, NOW + 30, to=BOB, expires_at=NOW + 60, grant=G1)},
+               [S(type="reject", to=CAR, session=uid("inv-d", NOW + 30), reason="policy.first-contact-required")],
+               {uid("inv-d", NOW + 30): sess("responder", "ENDED")}),
+    ]))
+    out.append(fctrace("first-contact-restart-initiator",
+                       "Sender side: the introduction still pending after a restart is answered by its grant, and the grant "
+                       "held is used by the next invite after another.", ALICE_SELF, [
+        fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup."},
+               [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.")], {}, contacts(pending_sent=[I1])),
+        fcstep({"restart": True}, [], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("grant", "grant-1", BPH, I1, NOW + 5, scope=["dsip.invite"], valid_until=year)},
+               [UI("granted", by=BOB)], {}, contacts(grants_held=[G1])),
+        fcstep({"restart": True}, [], {}, contacts(grants_held=[G1])),
+        fcstep({"local": "place_call", "session": sid, "to": BOB},
+               [S(type="invite", to=BOB, session=sid, grant=G1), TS("T-Establish", 15)], {sid: sess("initiator", "INVITING")}),
+    ], policy={}))
     out.append(fctrace("first-contact-contact-token",
                        "An introduction bearing a locally issued contact token is auto-granted; the token is single-use.", BOBPH_SELF, [
         fcstep({"local": "issue_token", "token": "tok-meetup-2026", "grant_id": G1}, []),

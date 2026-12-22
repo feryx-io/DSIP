@@ -398,6 +398,15 @@ attempt — through a scripted event sequence with a mock clock.
 "input": { "steps": [ {"event": {...}, "expect": {...}}, … ] }
 ```
 
+**Restart (§12.9, spec-gap 235).** `{"restart": true}` is the component stopping and starting again; it emits nothing.
+At an **endpoint** every session and timer is gone (a snapshot of a session it held is `null`) and everything else is
+kept: the policy, grants issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens,
+the links of `context.identities` with their ends, and presence keys. At an **authority** every subscription is gone
+with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (they
+are held through the grace, P§3). Policies, capabilities, publications, grant revocations and each device's last
+accepted record time are kept. The clock is not changed. (A mailbox has its own `restart` step; the relay component
+has none: nothing its trace holds is kept.)
+
 **How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
 `context.identities` to the `expires_at` of the delegation that link came from. Once the clock is at or past it the
 device acts for no identity: wherever this section says "the identity a device acts for", it is the device itself,

@@ -1,0 +1,291 @@
+{
+  "vector": "state/first-contact-restart-keeps-the-contact-store",
+  "format": 1,
+  "kind": "state",
+  "description": "A restart ends the sessions an endpoint held and nothing of its contact store: the request, the id of the introduction (a second copy is still a duplicate), the grant it issued (the grantee's invite is still offered) and, once revoked, the revocation (§12.9, spec-gap 235).",
+  "spec_ref": [
+    "§19.4"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    },
+    "policy": {
+      "first_contact_required": true
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "recv": {
+            "type": "introduction",
+            "id": "01K742SG008KG93RNF92TESQ98",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "purpose": "Met at the meetup."
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "introduction_received",
+              "from": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [
+              "01K742SG008KG93RNF92TESQ98"
+            ],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "restart": true
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [
+              "01K742SG008KG93RNF92TESQ98"
+            ],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "introduction",
+            "id": "01K742SG008KG93RNF92TESQ98",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "purpose": "Met at the meetup."
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "drop": "duplicate-introduction"
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [
+              "01K742SG008KG93RNF92TESQ98"
+            ],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "local": "grant",
+          "introduction": "01K742SG008KG93RNF92TESQ98",
+          "id": "01K742SMW89Y0PJMQ89X1MZA2G",
+          "scope": [
+            "dsip.invite"
+          ],
+          "valid_until": 1791536000
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "grant",
+                "to": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq",
+                "session": "01K742SG008KG93RNF92TESQ98",
+                "id": "01K742SMW89Y0PJMQ89X1MZA2G",
+                "scope": [
+                  "dsip.invite"
+                ],
+                "valid_until": 1791536000
+              }
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742SMW89Y0PJMQ89X1MZA2G"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K742SSRGWK2Y0FQGMM29VR0G",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "expires_at": 1760000040,
+            "grant": "01K742SMW89Y0PJMQ89X1MZA2G"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "offered"
+            }
+          ],
+          "sessions": {
+            "01K742SSRGWK2Y0FQGMM29VR0G": {
+              "role": "responder",
+              "state": "OFFERED",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "restart": true
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {
+            "01K742SSRGWK2Y0FQGMM29VR0G": null
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [
+              "01K742SMW89Y0PJMQ89X1MZA2G"
+            ],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K742T3H0E7Z15NJ5E8P5S37V",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "expires_at": 1760000050,
+            "grant": "01K742SMW89Y0PJMQ89X1MZA2G"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "offered"
+            }
+          ],
+          "sessions": {
+            "01K742T3H0E7Z15NJ5E8P5S37V": {
+              "role": "responder",
+              "state": "OFFERED",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "local": "revoke",
+          "grant": "01K742SMW89Y0PJMQ89X1MZA2G"
+        },
+        "expect": {
+          "emit": [
+            {
+              "revoke": [
+                "01K742SMW89Y0PJMQ89X1MZA2G"
+              ]
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "restart": true
+        },
+        "expect": {
+          "emit": [],
+          "sessions": {
+            "01K742T3H0E7Z15NJ5E8P5S37V": null
+          },
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K742TD9GMBVYR7B3W6D4M46X",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "expires_at": 1760000060,
+            "grant": "01K742SMW89Y0PJMQ89X1MZA2G"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "reject",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "session": "01K742TD9GMBVYR7B3W6D4M46X",
+                "reason": "policy.first-contact-required"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742TD9GMBVYR7B3W6D4M46X": {
+              "role": "responder",
+              "state": "ENDED",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

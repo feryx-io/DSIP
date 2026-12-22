@@ -719,6 +719,27 @@ def admission_vectors() -> list[dict]:
         adv(3600),
         step({"recv": (ps := subscribe("a-presub", grants=[pre], at=NOW + 3600))}, [blocked(ps)]),
     ]))
+    rs_g, rs_pre = grant("rs-g"), grant("rs-pre")
+    rs1 = subscribe("rs-1", grants=[rs_g])
+    rs2 = subscribe("rs-2", grants=[rs_pre], at=NOW + 10)
+    rs3 = subscribe("rs-3", grants=[rs_g], at=NOW + 10)
+    rs_rec = rec("rs-r1")
+    out.append(trace("presence-authority-restart",
+                     "A restart ends an authority's subscriptions and bindings, silently, and nothing it holds in order to "
+                     "refuse: a grant revoked before it still admits nothing after it. A subscriber that renews is admitted "
+                     "again; no device is bound yet, and the record published before the restart is still held through the "
+                     "grace, so the body asserts offline and carries it (§12.9, P§3, P§7, spec-gap 235).",
+                     ["§12.9", "P§3", "P§7"], [
+        bind(),
+        step({"recv": revocation("rs-rev", rs_pre)}, []),
+        step({"recv": rs_rec}, []),
+        step({"recv": rs1}, [notify(rs1, 1, body("offline", rs_rec))], subscriptions=subsnap(rs1, 1, ALICE, grant=rs_g["id"])),
+        step({"restart": True}, [], subscriptions={}),
+        step({"recv": rs2}, [blocked(rs2)]),
+        step({"recv": rs3}, [notify(rs3, 1, body("offline", rs_rec))],
+             subscriptions=subsnap(rs3, 1, ALICE, grant=rs_g["id"])),
+        bind(),
+    ]))
     # --- §9.3 (spec-gap 238): a class the authority does not serve contributes nothing
     def classes(label, events, frm=APH, grants=(), target=BOB, at=NOW):
         return {**subscribe(label, frm=frm, grants=grants, target=target, at=at), "events": events}
