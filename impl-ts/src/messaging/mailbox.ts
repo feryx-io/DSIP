@@ -91,6 +91,11 @@ export class Mailbox implements Machine {
   private readonly revokedGrants = new Set<string>();
   /** Introductions the owner sent and has not yet been answered for (mailbox-config `introductions_sent`). */
   private readonly introductionsSent = new Set<string>();
+  /**
+   * Introductions the owner sent, each with the identity it was sent to (mailbox-config `introductions`): id → `to`.
+   * Spec: M§5.7 (2.0, spec-gap 239) — durable like `introductions_sent`; an id listed both ways is held to its `to`.
+   */
+  private readonly introductions = new Map<string, string>();
   private readonly introTimes: { sender: string; recipient: string; at: number }[] = [];
   private emit: Json[] = [];
 
@@ -307,6 +312,24 @@ export class Mailbox implements Machine {
     this.push(cursor);
   }
 
+  /**
+   * Whether a grant naming `session`, signed for `sender`, is the answer to an introduction the owner listed; the
+   * entry it answers is consumed.
+   * Spec: M§5.7, M§14.1 (2.0, spec-gap 239) — an entry that names whom the introduction went to is answered only by
+   * a grant signed for that identity; from anyone else the grant is unsolicited and the entry stays. An id listed
+   * both ways is held to its `to`, so the bare entry is consulted only when the id has no `to`.
+   * Impl: the answer to an id listed both ways consumes both entries — the texts say it "consumes the entry"; one
+   * introduction admits one answer (M§14.1), which a surviving bare entry would not keep.
+   */
+  private answers(session: string, sender: string): boolean {
+    const to = this.introductions.get(session);
+    if (to === undefined) return this.introductionsSent.delete(session);
+    if (to !== sender) return false;
+    this.introductions.delete(session);
+    this.introductionsSent.delete(session);
+    return true;
+  }
+
   /** Spec: M§14.1 (spec-gap 54) — §19.4's relay rules, applied by the mailbox. */
   private firstContact(f: JsonObject): void {
     const [id, from, sender] = [f["id"] as string, f["from"] as string, f["sender_identity"] as string];
@@ -315,7 +338,7 @@ export class Mailbox implements Machine {
     const limit = this.ctx.intro_limit ?? Infinity;
     // M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for —
     // not metered, and the entry is consumed: one introduction, one answer
-    const solicited = f["kind"] === "grant" && typeof f["session"] === "string" && this.introductionsSent.delete(f["session"]);
+    const solicited = f["kind"] === "grant" && typeof f["session"] === "string" && this.answers(f["session"], sender);
     if (!solicited) {
       // rate limits are mandatory, per sender identity and per recipient inbox; an unsolicited grant
       // is an unmetered write into someone's mailbox otherwise, so it takes the introduction budget
@@ -386,6 +409,8 @@ export class Mailbox implements Machine {
     }
     for (const grant of (c["revoked_grants"] ?? []) as string[]) this.revokedGrants.add(grant);
     for (const intro of (c["introductions_sent"] ?? []) as string[]) this.introductionsSent.add(intro);
+    // M§5.7 (2.0, spec-gap 239): each with the identity it was sent to; added to what the mailbox holds
+    for (const intro of (c["introductions"] ?? []) as JsonObject[]) this.introductions.set(intro["id"] as string, intro["to"] as string);
     this.accepted(device, id);
     for (const revoked of (c["revoked_devices"] ?? []) as string[]) {
       // spec-gap 57: refuse the device from then on, forget its registration and KeyPackages, close its binding
