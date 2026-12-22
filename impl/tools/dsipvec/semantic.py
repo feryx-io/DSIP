@@ -237,6 +237,8 @@ def registry_effects(payload: dict) -> dict:
         eff["state"] = payload["state"] if payload["state"] in PRESENCE_STATES else PRESENCE_STATE_FALLBACK
         if payload["state"] not in PRESENCE_STATES:
             warnings.append("presence-state-unknown")
+    if t == "subscribe" and any(e not in SUBSCRIPTION_EVENTS for e in payload.get("events", [])):
+        warnings.append("event-unknown")  # §9.3 (spec-gap 238): accepted; the class contributes nothing
     if t == "publish" and "integrity" in payload:
         eff["integrity"] = effective_integrity(payload["integrity"])
         if payload["integrity"] not in INTEGRITY_MODES:

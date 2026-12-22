@@ -719,6 +719,50 @@ def admission_vectors() -> list[dict]:
         adv(3600),
         step({"recv": (ps := subscribe("a-presub", grants=[pre], at=NOW + 3600))}, [blocked(ps)]),
     ]))
+    # --- §9.3 (spec-gap 238): a class the authority does not serve contributes nothing
+    def classes(label, events, frm=APH, grants=(), target=BOB, at=NOW):
+        return {**subscribe(label, frm=frm, grants=grants, target=target, at=at), "events": events}
+
+    gx = grant("x-g1")
+    x_plain, x_own = classes("x-plain", ["telemetry"]), classes("x-own", ["telemetry"], frm=BLA)
+    x_grant, x_public = classes("x-grant", ["telemetry"], grants=[gx]), classes("x-public", ["telemetry"])
+    x_unknown = classes("x-unknown", ["telemetry"], target=MAL)
+    out.append(trace("subscribe-unserved-class-admits-nothing",
+                     "A subscribe that names only a class this authority does not serve is admitted by no rule: not "
+                     "for the target's own device, not with a grant that would admit a presence subscriber, not under "
+                     "a public policy. The answer is the uniform policy.blocked, the same as for a target never seen, "
+                     "and no subscription is made (§9.3, spec-gap 238).", ["§9.3", "P§6"], [
+        bind(),
+        step({"recv": x_plain}, [blocked(x_plain)]),
+        step({"recv": x_own}, [blocked(x_own)]),
+        step({"recv": x_grant}, [blocked(x_grant)]),
+        step({"local": "policy", "target": BOB, "mode": "public"}, []),
+        step({"recv": x_public}, [blocked(x_public)]),
+        step({"recv": x_unknown}, [blocked(x_unknown)], subscriptions={}),
+    ]))
+    both = classes("x-both", ["presence", "telemetry"], grants=[gx])
+    both_none = classes("x-both-none", ["presence", "telemetry"], frm=CPH)
+    xr = rec("x-r1")
+    out.append(trace("subscribe-unserved-class-beside-presence",
+                     "Beside presence the unserved class changes nothing: the presence rule decides, the body is the "
+                     "presence body, and the subscription keeps `events` as sent (§9.3, spec-gap 238).", ["§9.3", "P§6"], [
+        bind(),
+        step({"recv": both}, [notify(both, 1, body("available"))],
+             subscriptions={both["id"]: {"subscriber": ALICE, "target": BOB, "events": ["presence", "telemetry"], "seq": 1,
+                                         "expires_at": NOW + 3600, "grant": gx["id"]}}),
+        step({"recv": both_none}, [blocked(both_none)]),
+        step({"recv": xr}, [notify(both, 2, body("offline", xr))]),
+    ]))
+    two = classes("x-two", ["presence", "publication"], grants=[gx])
+    two_own = classes("x-two-own", ["publication", "presence"], frm=BLA)
+    out.append(trace("subscribe-each-served-class-by-its-own-rule",
+                     "Naming presence and publication for an identity: the presence rule admits (a grant; the target's "
+                     "own device), the publication rule does not, because the target is no published stream. Every "
+                     "served class named must admit (§9.3, spec-gap 238).", ["§9.3", "P§6", "§22.1"], [
+        bind(),
+        step({"recv": two}, [blocked(two)]),
+        step({"recv": two_own}, [blocked(two_own)], subscriptions={}),
+    ]))
     return out
 
 

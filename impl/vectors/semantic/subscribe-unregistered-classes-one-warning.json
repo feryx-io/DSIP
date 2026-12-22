@@ -1,0 +1,52 @@
+{
+  "vector": "semantic/subscribe-unregistered-classes-one-warning",
+  "format": 1,
+  "kind": "semantic",
+  "description": "Two unregistered classes beside a registered one: one warning.",
+  "spec_ref": [
+    "§9.3"
+  ],
+  "context": {
+    "now": 1760000000,
+    "supported": {
+      "core": "2.0",
+      "profiles": [
+        "interactive-media/1.0",
+        "verified-broadcast/1.0"
+      ],
+      "extensions": []
+    }
+  },
+  "input": {
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "interactive-media/1.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "subscribe",
+      "id": "01K742SG00HF5KFVRKQ9K51S75",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "to": "did:web:example.com",
+      "target": "did:web:example.com:users:bob",
+      "events": [
+        "telemetry",
+        "presence",
+        "x-later"
+      ],
+      "expires_in": 3600,
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "warnings": [
+      "event-unknown"
+    ]
+  }
+}

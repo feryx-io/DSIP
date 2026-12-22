@@ -173,6 +173,17 @@ def vectors() -> list[dict]:
     out.append(sv("subscribe-mixed-events-presence-cap-applies", "Mixed events: the tighter presence cap applies.", ["§9.3"],
                   {**sub, "events": ["publication", "presence"], "expires_in": 7200}, reject("subscription-lifetime-exceeded", "policy.subscription-lifetime")))
 
+    out.append(sv("subscribe-unregistered-class-warned", "A class the registry does not list is accepted (registries grow) "
+                  "with a warning; what an authority does with it is §9.3's (spec-gap 238).", ["§9.3"],
+                  {**sub, "events": ["telemetry"]}, accept(warnings=["event-unknown"])))
+    out.append(sv("subscribe-unregistered-classes-one-warning", "Two unregistered classes beside a registered one: one "
+                  "warning.", ["§9.3"], {**sub, "events": ["telemetry", "presence", "x-later"]}, accept(warnings=["event-unknown"])))
+    out.append(sv("subscribe-unregistered-class-caps-nothing", "An unregistered class has no cap of its own: the schema's 86,400 s is accepted.", ["§9.3"],
+                  {**sub, "events": ["telemetry"], "expires_in": 86400}, accept(warnings=["event-unknown"])))
+    out.append(sv("subscribe-unregistered-class-beside-presence-cap", "Beside presence, the presence cap still refuses.", ["§9.3"],
+                  {**sub, "events": ["telemetry", "presence"], "expires_in": 3601},
+                  reject("subscription-lifetime-exceeded", "policy.subscription-lifetime")))
+
     # --- key rotation (§7.5, v0.7, spec-gap 22)
     k1, k2 = F.web_kid(F.BOB_WEB), f"{F.BOB_WEB}#key-2"
     rot = {"dsip": F.VERSION, "type": "key-rotation", "id": uid("rot"), "from": F.BOB_WEB, "subject": F.BOB_WEB,

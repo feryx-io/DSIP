@@ -677,8 +677,15 @@ contains `dsip.subscribe`, `valid_until` > now, and (target, `id`) is not revoke
 `presence_audience` and it records the grant; (3) a `capability` issued for the target; (4) a `policy` for the target
 that admits (`public`, or the identity in `allow`), the audience being the policy's `audience`. With none of these, the
 uniform `reject policy.blocked`. With **no policy** for a target only (1)–(3) admit: presence is private by default.
-(A `subscribe` naming only `publication` keeps the publication rules: no policy admits. One naming `presence` and
-`publication` is admitted by these rules, and the target-exists check is the publication one.) The target-exists check
+(A `subscribe` naming only `publication` keeps the publication rules: no policy admits.) **Classes** (§9.3, spec-gap
+238): the classes this authority serves are `presence` and `publication`; any other entry of `events` contributes
+nothing. A `subscribe` is admitted when at least one served class is named and every served class named admits it:
+`presence` by the rules above with the presence target-exists check, `publication` by the publication rules with the
+publication one (so one naming both is admitted only for a target that is both). Otherwise the uniform `reject
+policy.blocked`, with no subscription. The lifetime cap is the tightest among the served classes named; the body is
+the publication body when `publication` is named and served, else the presence body; `events` is kept as sent (it is
+what a renewal and a termination match). At the semantic stage a `subscribe` naming a class not in the registry is
+accepted with `warnings: ["event-unknown"]`, once however many it names. The target-exists check
 is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device,
 or the authority holds a policy or an issued capability for it (spec-gap 149 (a): what an authority issued or was told
 about a target is knowledge of it, so a capability admits before its target ever binds); for publication, when it is
