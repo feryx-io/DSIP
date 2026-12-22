@@ -6,6 +6,8 @@
  * §19.4 (introductions to unknown recipients are accepted without a routing response).
  * Spec: §7.4 (2.0, spec-gap 234) — a binding lasts as long as the delegation its `hello` presented, and ends at
  * once when the relay holds a revocation that covers it.
+ * Spec: §13.3, §12.9 (2.0, spec-gap 235) — what is held for delivery, and who is known, outlasts a restart; a relay
+ * with an `offline_retention_s` of 0 holds nothing and says so.
  *
  * The relay routes verified envelopes; it never reads media and never answers for anyone.
  */
@@ -99,6 +101,8 @@ export class Relay {
       // §7.4 (spec-gap 234): a revocation that covers a bound device's delegation ends that binding at once;
       // nothing for a device not bound
       this.endBinding(e["device"] as string, "delegation-revoked");
+    } else if (e["restart"] === true) {
+      this.restart();
     } else {
       throw new Error(`unknown relay event ${JSON.stringify(e)}`);
     }
@@ -146,8 +150,29 @@ export class Relay {
     this.emit.push({ deliver: { leg, type: "invite", ...(withId ? { id: session } : {}) } });
   }
 
-  /** §13.3: hold an envelope for a recipient that is not connected, until it expires or retention runs out. */
+  /**
+   * The relay stops and starts again at this instant; nothing is emitted. The queue stays as it is, in arrival order
+   * and each envelope with the instant it is dropped, and so do the known recipients.
+   * Spec: §13.3 (2.0, spec-gap 235) — "A binding that was live when the relay stopped ended then, and the retention
+   * window of its device and identity runs from there".
+   * Spec: §12.9 — attempts and bindings end with the process; traffic of a session whose attempt is gone is routed
+   * by `to` (§13.3, spec-gap 82).
+   */
+  private restart(): void {
+    this.attempts.clear();
+    for (const device of [...this.bound.keys()]) this.unbind(device);
+  }
+
+  /**
+   * Hold an envelope for a recipient that is not connected, until it expires or retention runs out.
+   * Spec: §13.3; (2.0, spec-gap 235) — a relay whose `offline_retention_s` is 0 holds nothing: it refuses the envelope
+   * to its sender at once, and drops an `introduction` silently (§19.4).
+   */
   private hold(to: string, msg: JsonObject): void {
+    if (this.retention() === 0) {
+      if (msg["type"] === "introduction") return; // never refused: its sender learns nothing (§19.4)
+      return void this.emit.push({ send: { type: "error", to: msg["from"]!, reason: "transport.routing-refused", in_reply_to: msg["id"]! } });
+    }
     const retention = this.now + this.retention();
     const until = Math.min(typeof msg["expires_at"] === "number" ? msg["expires_at"] : Infinity, retention);
     this.queue.push({ to, msg, until });
