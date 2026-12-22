@@ -249,6 +249,10 @@ def bundle_vectors() -> list[dict]:
     b_three = bundle("alice", revocations=[arev(), arev(revoked_at=NOW - 70), arev(revoked_at=NOW - 80)])
     out.append(dv("bundle-revocations-three", "A bundle holds at most two revocations.", RR, self_hint("rv6", b_three),
                   reject("credentials-invalid"), ctx=node_context(b_three)))
+    b_norec = bundle("alice", keys=[], key_agreement=None, revocations=[arev()])
+    out.append(dv("bundle-revocation-verified-with-another-bundles-record", "A held bundle of the subject carries a revocation "
+                  "and no key record; the record in the bundle the hint names verifies it.", RR, dev_hint("rv8", B_ALICE_PHONE),
+                  reject("delegation-revoked"), ctx=node_context(B_ALICE_PHONE, b_norec)))
     b_other = bundle("bob", revocations=[arev()])
     out.append(dv("bundle-revocation-in-another-subjects-bundle", "A held bundle of another subject is not this subject's: what "
                   "it carries is not read.", RR, dev_hint("rv7", B_ALICE_PHONE), ok_dev, ctx=node_context(B_ALICE_PHONE, b_other)))
@@ -395,6 +399,21 @@ def store_vectors() -> list[dict]:
         (adv(299), h("b-a", "b-b")), (adv(1), h("b-b"))])
     sv("expired-hint-is-not-stored", "A hint at its `expires_at` is stored nowhere and names nothing.", [
         (put("b-a"), h("b-a")), (hint_("b-a", NOW), h("b-a", stored=False)), (adv(300), h())])
+    sv("hint-expired-before-the-next", "A bundle is provisional from its hint's expiry, not from a later hint for another "
+       "bundle: an expired hint is not held, so nothing replaces it.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 100), h("b-a", stored=True)), (adv(200), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (hint_("b-b", NOW + 3800), h("b-a", "b-b", stored=True)),
+        (adv(199), h("b-a", "b-b")), (adv(1), h("b-b"))])
+    sv("expiry-makes-a-fifth", "A named bundle whose hint expires becomes a fifth provisional one: the one provisional "
+       "longest goes, of those as old the one put first.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 100), h("b-a", stored=True)), (adv(50), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")), (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-e"), h("b-a", "b-b", "b-c", "b-d", "b-e")), (adv(50), h("b-a", "b-c", "b-d", "b-e")),
+        (adv(250), h("b-a")), (adv(50), h())])
+    sv("put-again-after-dropped", "A bundle dropped and put again is put anew: it is not the first put of its instant.", [
+        (put("b-a"), h("b-a")), (adv(300), h()), (put("b-b"), h("b-b")), (put("b-a"), h("b-a", "b-b")),
+        (put("b-c"), h("b-a", "b-b", "b-c")), (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-e"), h("b-a", "b-c", "b-d", "b-e"))])
     sv("subjects-apart", "The bound is a subject's: five bundles of two subjects are all held.", [
         (put("b-a"), h("b-a")), (put("b-b"), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")),
         (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),

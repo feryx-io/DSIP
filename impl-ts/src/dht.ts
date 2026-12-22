@@ -4,6 +4,7 @@
  *
  * Spec: §8.3 (conflict rules), §8.5 (DHT status), §8.1 (hints sit last in the authority order),
  * DHT Hints Profile §2 (the record), §2.1 (the credential bundle; 2.0, spec-gap 205), §4 (verification).
+ * Which bundles a node keeps: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244), `BundleStore`.
  * The order of the checks is the conformance suite's (`impl/vectors/README.md`, "Kind: `dht`").
  */
 import { createHash } from "node:crypto";
@@ -11,7 +12,7 @@ import { didOf, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
 import {
   bindAndWindow, decodeCore, decodePayload, encodedSize, isReject, keySources, mlsKeyRuleHolds, delegationLifetimeHolds, openCredential, parseEnvelope, verifySignature,
-  type Envelope, type ReceiverContext,
+  type Envelope, type PresentedRevocation, type ReceiverContext,
 } from "./envelope.js";
 import { verifyKeyAgreement } from "./key-agreement.js";
 import { didOfRecord, isKeyRecord, KeyRecords } from "./pq.js";
@@ -44,6 +45,8 @@ export interface Bundle {
   records: KeyRecords;
   /** Its `delegation`, when it has one. */
   delegation?: Json;
+  /** Its `revocations`, none of them verified: one that does not verify is ignored when a hint binds. Spec: DHT Hints Profile §2.1 (2.0, spec-gap 232) */
+  revocations: Json[];
 }
 
 /** The payload an envelope claims, read before anything is verified; `null` when it cannot be read. */
@@ -66,6 +69,8 @@ function claimedPayload(envelope: Json | undefined): JsonObject | null {
  * and revocation are judged when a hint binds through it (vectors README, "Checking a bundle").
  * §7.2 — the bundle's `keys` serve its `delegation` and `key_agreement`; the `dsip_keys` either carries
  * in its own header serve it alone.
+ * §7.4 (2.0, spec-gap 232), DHT Hints Profile §2.1 — `revocations` is held to the schema alone (at most 2
+ * envelope objects): an entry that does not verify as a revocation by the subject refuses nothing.
  */
 export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverContext, schemas: SchemaSet): Bundle | Reject {
   if (bytes.length > MAX_BUNDLE_BYTES) return reject("credentials-invalid");
@@ -96,7 +101,8 @@ export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverCon
     const verified = verifyKeyAgreement(bundle["key_agreement"], ctx, schemas, { subject, records: sources.records, atOwnIssuedAt: true });
     if ("verdict" in verified) return reject("key-agreement-invalid");
   }
-  return { records: sources.records, ...(delegation !== undefined ? { delegation } : {}) };
+  const revocations = Array.isArray(bundle["revocations"]) ? bundle["revocations"] : [];
+  return { records: sources.records, revocations, ...(delegation !== undefined ? { delegation } : {}) };
 }
 
 /** The held bundle named `name`, as bytes; `undefined` when none is. */
@@ -111,19 +117,44 @@ function heldBundle(name: Json | undefined, bundles: Json[] | undefined): Buffer
 }
 
 /**
+ * The revocations presented when a hint of `subject` binds: those of every held bundle that passes its
+ * check for that subject, the one the hint names or not.
+ *
+ * Spec: DHT Hints Profile §4 step 2, §7.4 (2.0, spec-gap 232) — a held bundle of another subject, or one
+ * that fails its check, is not read; they count also when the hint names no bundle. They are verified
+ * with `sources`, the key records the hint itself is verified with (the node's own and the `keys` of the
+ * bundle the hint names) and no others: the `keys` of the bundle that carries a revocation serve it only
+ * when that is the bundle the hint names (vectors README, "Checking a bundle").
+ */
+function bundleRevocations(subject: Json | undefined, ctx: HintContext, schemas: SchemaSet, sources: KeySources): PresentedRevocation[] {
+  if (typeof subject !== "string") return [];
+  const out: PresentedRevocation[] = [];
+  for (const b of ctx.bundles ?? []) {
+    if (typeof b !== "string") continue;
+    const bundle = checkBundle(Buffer.from(b, "utf8"), subject, ctx, schemas);
+    if (isReject(bundle)) continue;
+    for (const record of bundle.revocations) out.push({ record, sources });
+  }
+  return out;
+}
+
+/**
  * Verify a hint and decide whether it replaces `existing`, a record accepted earlier for the subject.
  *
- * Spec: DHT Hints Profile §4 — the header carries no `delegations` and no `dsip_keys`; the envelope is
+ * Spec: DHT Hints Profile §4 — the header carries no `delegations`, no `dsip_keys` and no `revocations`
+ * (§7.4, 2.0, spec-gap 232: they ride in the bundle); the envelope is
  * at most 8,192 bytes; the bundle it names is held and checks out for the hint's subject; the envelope
  * verifies with the bundle's key records and delegation as the ones presented, the delegation live at
- * the hint's own time; `from == subject == verified identity`. §8.3 — higher `seq` wins; a record past
+ * the hint's own time; `from == subject == verified identity`. §4 step 2, §7.4 (2.0, spec-gap 232) — the
+ * revocations of every held bundle that passes its check for the hint's subject count, whichever bundle
+ * the hint names, verified with the key records the hint itself is verified with and no others. §8.3 — higher `seq` wins; a record past
  * expiration is invalid and carries no authority; two live records with the same `seq` and different
  * content are a warning and the existing one is kept.
  */
 export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet, existing?: Json): Verdict {
   const parsed = parseEnvelope(envelope);
   if (isReject(parsed)) return parsed;
-  if ("delegations" in parsed.header || "dsip_keys" in parsed.header) return reject("hint-header");
+  if (["delegations", "dsip_keys", "revocations"].some((member) => member in parsed.header)) return reject("hint-header");
   // the payload is parsed before the signature here: it names what the signature is checked with
   const core = decodeCore(parsed.bytes);
   if (isReject(core)) return core;
@@ -142,7 +173,8 @@ export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet,
   }
   const opened = verifySignature(parsed, sources);
   if (isReject(opened)) return opened;
-  const bound = bindAndWindow(opened, core, ctx, opened.sources, { delegations: presented, delegationNow: core.issued });
+  const revocations = bundleRevocations(hint["subject"], ctx, schemas, opened.sources);
+  const bound = bindAndWindow(opened, core, ctx, opened.sources, { delegations: presented, delegationNow: core.issued, revocations });
   if (isReject(bound)) return bound;
   if (core.type !== "reachability-hint" || typeof hint["subject"] !== "string" || hint["subject"] !== bound.identity) {
     return reject("hint-subject-mismatch");
@@ -165,4 +197,163 @@ export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet,
     }
   }
   return { ...verdict, type: core.type, signer: didOf(opened.kid), identity: bound.identity, winner, conflict };
+}
+
+/** Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — T-Bundle: a bundle no held hint names is kept 300 s. */
+export const T_BUNDLE = 300;
+/** Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a node holds at most 4 provisional bundles for one subject. */
+export const MAX_PROVISIONAL_BUNDLES = 4;
+
+/** A bundle a node holds for a subject: when it became provisional, and its place in the order of puts. */
+interface StoredBundle {
+  /** The time it has been provisional since; meaningful while no held, unexpired hint names it. */
+  since: number;
+  /** Order of the put that stored it, for two provisional as long. */
+  order: number;
+}
+
+/** What a node holds for one subject: its bundles by name, and the one hint. */
+interface SubjectStore {
+  bundles: Map<string, StoredBundle>;
+  hint?: { credentials: string; expires_at: number };
+}
+
+/**
+ * Which credential bundles a hints node keeps: the bundles and the one hint it holds for each subject.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a bundle that a held, unexpired hint names
+ * is kept, whatever else arrives; one that no held hint names is provisional and is kept for T-Bundle
+ * (300 s) from when it was put, or from when it stopped being named (its hint expired, or a newer hint
+ * names another bundle); a node holds at most 4 provisional bundles for one subject, a fifth dropping
+ * the one provisional longest (of two as old, the one put first); the named bundle is not counted and
+ * never dropped for it. A node holds one record a subject (§8.3).
+ * The trace's rules are the conformance suite's (`impl/vectors/README.md`, "Which bundles a node keeps").
+ */
+export class BundleStore {
+  private readonly subjects = new Map<string, SubjectStore>();
+  private puts = 0;
+
+  /** `now` is the node's clock, in seconds. */
+  constructor(private now: number) {}
+
+  private subject(did: string): SubjectStore {
+    let s = this.subjects.get(did);
+    if (!s) this.subjects.set(did, (s = { bundles: new Map() }));
+    return s;
+  }
+
+  /**
+   * Settle everything due at the clock.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a bundle whose hint expired is provisional
+   * from that hint's `expires_at`; a provisional bundle is dropped when now ≥ that time + 300; of more
+   * than 4 provisional the one provisional longest goes, of two with the same time the one put first.
+   */
+  private settle(): void {
+    for (const [did, s] of this.subjects) {
+      // §8.3, Hints Profile §4: a hint names its bundle only while expires_at > now
+      if (s.hint && s.hint.expires_at <= this.now) {
+        const named = s.bundles.get(s.hint.credentials);
+        if (named) named.since = s.hint.expires_at;
+        delete s.hint;
+      }
+      const named = s.hint?.credentials;
+      const provisional = [...s.bundles].filter(([name]) => name !== named);
+      // longest provisional first; of two with the same time, the one put first
+      provisional.sort(([, a], [, b]) => a.since - b.since || a.order - b.order);
+      let kept = provisional.length;
+      for (const [name, b] of provisional) {
+        if (this.now >= b.since + T_BUNDLE || kept > MAX_PROVISIONAL_BUNDLES) {
+          s.bundles.delete(name);
+          kept -= 1;
+        }
+      }
+      if (s.bundles.size === 0 && !s.hint) this.subjects.delete(did);
+    }
+  }
+
+  /**
+   * A bundle that passed its check is put for `subject`.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — it is provisional from when it was put;
+   * putting a bundle the node already holds changes nothing.
+   */
+  putBundle(subject: string, name: string): void {
+    const s = this.subject(subject);
+    if (!s.bundles.has(name)) s.bundles.set(name, { since: this.now, order: this.puts++ });
+    this.settle();
+  }
+
+  /**
+   * A hint that verified, naming the bundle `credentials`, is put for `subject`; true when it is stored.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — it is stored when the bundle it names is
+   * held and `expires_at` > now, and then replaces the subject's hint; a bundle the replaced hint named,
+   * when the new one names another, is provisional from now.
+   */
+  putHint(subject: string, credentials: string, expiresAt: number): boolean {
+    const s = this.subjects.get(subject);
+    const stored = s !== undefined && s.bundles.has(credentials) && expiresAt > this.now;
+    if (stored) {
+      const before = s.hint?.credentials;
+      if (before !== undefined && before !== credentials) {
+        const unnamed = s.bundles.get(before);
+        if (unnamed) unnamed.since = this.now;
+      }
+      s.hint = { credentials, expires_at: expiresAt };
+    }
+    this.settle();
+    return stored;
+  }
+
+  /** The clock moves on by `seconds`. */
+  advance(seconds: number): void {
+    this.now += seconds;
+    this.settle();
+  }
+
+  /** Each subject that has bundles, with their names sorted by code point. */
+  held(): JsonObject {
+    const out: JsonObject = {};
+    for (const did of [...this.subjects.keys()].sort(byCodePoint)) {
+      const names = [...this.subjects.get(did)!.bundles.keys()].sort(byCodePoint);
+      if (names.length > 0) out[did] = names;
+    }
+    return out;
+  }
+}
+
+/** Order strings by Unicode code point (not by UTF-16 code unit). */
+function byCodePoint(a: string, b: string): number {
+  const [x, y] = [Array.from(a), Array.from(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
+
+/**
+ * Runner for a `dht` vector with `input.check: "bundle-store"`: a trace with no envelope.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244). Steps and results: `impl/vectors/README.md`,
+ * "Which bundles a node keeps" — one entry a step, `held` and, for a `put_hint`, `stored`.
+ */
+export function runBundleStore(context: JsonObject, input: JsonObject): Json {
+  const store = new BundleStore(context["now"] as number);
+  const steps: Json[] = [];
+  for (const step of input["steps"] as JsonObject[]) {
+    const entry: JsonObject = {};
+    if ("put_bundle" in step) {
+      const put = step["put_bundle"] as JsonObject;
+      store.putBundle(put["subject"] as string, put["name"] as string);
+    } else if ("put_hint" in step) {
+      const put = step["put_hint"] as JsonObject;
+      entry["stored"] = store.putHint(put["subject"] as string, put["credentials"] as string, put["expires_at"] as number);
+    } else {
+      store.advance(step["advance"] as number);
+    }
+    steps.push({ held: store.held(), ...entry });
+  }
+  return { verdict: "accept", steps };
 }

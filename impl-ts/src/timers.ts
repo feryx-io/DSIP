@@ -31,6 +31,14 @@ export class Timers {
     return this.timers.length < before;
   }
 
+  /**
+   * Forget every timer without firing any; the clock is not changed.
+   * Spec: §12.9 (2.0, spec-gap 235) — sessions and attempts, and so their timers, end with the process.
+   */
+  clear(): void {
+    this.timers = [];
+  }
+
   /** True while the timer is running. */
   running(name: string, session: string): boolean {
     return this.timers.some((t) => t.name === name && t.session === session);
