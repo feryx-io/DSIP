@@ -999,13 +999,13 @@ class Mailbox:
             # §19.4 (spec-gap 240): the inbox bounds what is held and never answers. At its rate or its hold bound
             # the oldest counted item held gives way to the new one.
             log = window("inbox:" + e["recipient"])
-            held = [it for it in self.items if it.get("counted")]
+            held = [it for it in self.items if it.get("counted") == e["recipient"]]  # the inbox is the recipient's
             if held and (len(log) >= self.intro_limit or len(held) >= self.inbox_cap):
                 self.items.remove(held[0])
             elif len(held) >= self.inbox_cap:
                 return accepted  # a bound of 0 holds nothing
             log.append(self.now)
-        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"counted": True} if counted else {}))
+        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"counted": e["recipient"]} if counted else {}))
         return [{"accepted": {"to": e["from"], "in_reply_to": e["id"], "cursor": c}}] + pushes
 
     def _advance(self, n: int) -> list:
