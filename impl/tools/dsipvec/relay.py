@@ -75,8 +75,8 @@ class Relay:
         and order, and the known recipients stay. A live binding ended at the restart."""
         self.attempts.clear()
         self.invites.clear()
-        for device, identity in self.devices.items():
-            if device in self.bindings.get(identity, set()):
+        for identity, devices in self.bindings.items():
+            for device in sorted(devices):
                 self.unbind(device, identity)
 
     def relay_event(self, ev: dict) -> None:
