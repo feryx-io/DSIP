@@ -184,6 +184,8 @@ function messaging(v: Vector): Json | undefined {
       return rules.epochSender(i as never);
     case "lapsed-leaf":
       return rules.lapsedLeaf(i as never);
+    case "leaf-delegation":
+      return rules.leafDelegation(i as never);
     case "leave-proposals":
       return rules.leaveProposals(i as never);
     case "standalone-proposal":
