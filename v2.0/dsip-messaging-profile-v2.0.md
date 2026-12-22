@@ -714,7 +714,7 @@ An owner device configures its own mailbox:
   identity (§19.4: the answer to an introduction is the introduced identity's); it then consumes the entry. From
   anyone else it is an unsolicited grant and the entry stays for the real answer. A device lists an introduction
   here; `introductions_sent`, which cannot say whose answer is expected, is kept for devices that do not yet, and
-  an id listed in both is held to its `to`.
+  an id listed in both is held to its `to`, and its answer consumes both entries.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).

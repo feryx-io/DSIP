@@ -7214,4 +7214,5 @@ that do not yet send the new member.
 Vectors (hand-authored): `state/first-contact-initiator-answer-from-another-identity`, `-from-another-device`;
 `messaging/mailbox-config-introductions-*` (3), `messaging/mailbox-solicited-grant-from-the-identity-introduced-to`,
 `messaging/mailbox-grant-from-another-identity-is-unsolicited`,
-`messaging/mailbox-introductions-survive-restart-and-win-over-the-bare-list`.
+`messaging/mailbox-introductions-survive-restart-and-win-over-the-bare-list`,
+`messaging/mailbox-introduction-listed-both-ways-one-answer`.

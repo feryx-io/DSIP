@@ -2970,6 +2970,16 @@ def first_contact_vectors():
                          ({"restart": {}}, [], ms([c(1), c(2)])),
                          (grant_ev("g1", session=SENT), limited("g1"), ms([c(1), c(2)])),
                      ]))
+    carol_grant = lambda label: {"first_contact": {**grant_ev(label, session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}}
+    out.append(trace("mailbox-introduction-listed-both-ways-one-answer",
+                     "An id listed both ways is one introduction: Carol's answer consumes both entries, so a later grant naming "
+                     "it is unsolicited, counted from the first (two stored, the third limited).", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(to=CAROL, introductions_sent=[SENT]), [macc(BPH, "cfg-in")], ms()),
+                         (carol_grant("g1"), [acc_c(CPH, "g1", 1)], ms([c(1)])),
+                         (grant_ev("g2", session=SENT), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g3", session=SENT), [acc_c(APH, "g3", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g4", session=SENT), limited("g4"), ms([c(1), c(2), c(3)])),
+                     ]))
     out.append(trace("mailbox-introduction-inbox-bound-silent",
                      "Past the bounded inbox an introduction is accepted and not held, silently (§19.4 RECOMMENDED 16).",
                      ["§19.4"], T, mbx_ctx(intro_limit=10, inbox_cap=2), [
