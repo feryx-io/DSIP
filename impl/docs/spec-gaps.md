@@ -7137,3 +7137,31 @@ browser suite, as 116 is).
 Impl (dsip-rs): a `did:web` member's document is the one held within the operator's document TTL; an `ephemeral`
 fan-out keeps the connection's resolution (both now said in rule 5).
 
+
+## 231. §7.4 — a device delegation may last any time
+
+**Found** 2026-12-20, reviewing §7.4. **Decided (2026-12-22, user): (a), 30 days.**
+
+§7.4 verifies a delegation by its signature, its times against the clock and its capability; nothing bounded
+`expires_at − issued_at`, where a key agreement delegation (§7.3) is held to a year and a wake registration (W§7) to
+30 days. M§6.2 reasoned from the 7 days of §7.4's example. For a `did:dsip` subject, which has no document, the
+delegation's own expiry is the only end every verifier is certain to see.
+
+Choices considered:
+
+- **(a)** a cap, checked wherever a delegation is verified: 2,592,000 s (30 days, the mailbox's retention and
+  W-Registration), else `delegation-invalid`;
+- **(b)** 7 days, which cuts off after a week every device that cannot sign as its identity;
+- **(c)** a year, as §7.3; **(d)** no cap, a SHOULD.
+
+**Chosen: (a).** §7.4 "Lifetime", D-Delegation. The rule reads no clock and is judged with the `mls_key` rule, before
+the capability. A delegation whose times are not integers, or that ends before it starts, stays `delegation-expired`.
+
+Deployment (not the spec's): implementations issue within the bound and renew at half life first; verifiers enforce
+after. In dsip-rs the services take the bound from a setting during that time, with an end date.
+
+Vectors (hand-authored): `envelope/delegation-lifetime-*` (10), `dht/bundle-delegation-lasts-too-long`,
+`messaging/mls-credential-delegation-lasts-too-long`. The suite's fixture delegations, which lasted 31 days, now last
+30; every vector signed under one was regenerated.
+
+Not vectored: renewal (who renews and when is the issuer's).

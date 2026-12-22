@@ -70,7 +70,8 @@ def check_bundle(bundle: Any, subject: str, ctx: E.Context) -> tuple[Verdict, di
         dv, ver = E.verify_raw(deleg, with_keys, core_shape=False)
         p = ver.payload if dv.ok else {}
         if not (dv.ok and p.get("type") == "DeviceDelegation" and p.get("subject") == subject
-                and isinstance(p.get("device"), str) and ver.signer_did == subject and E.mls_key_rule_holds(p)):
+                and isinstance(p.get("device"), str) and ver.signer_did == subject and E.mls_key_rule_holds(p)
+                and E.lifetime_rule_holds(p)):
             return Verdict.reject("delegation-invalid"), None
     if "key_agreement" in b:
         ka = b["key_agreement"]

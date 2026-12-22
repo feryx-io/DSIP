@@ -820,7 +820,7 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     the device first found the subject's document without that key. A leaf to which several of these apply is
     proposed for removal as soon as one of them says so.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
-  expires. Delegation lifetimes (§7.4 example: 7 days) therefore also bound leaf-key age, which
+  expires. Delegation lifetimes (§7.4: 30 days at most) therefore also bound leaf-key age, which
   helps post-compromise security.
 - The **identity** a leaf belongs to is the delegation's `subject`. All identity-level rules in this
   profile (membership, receipts, deduplication) use that value.

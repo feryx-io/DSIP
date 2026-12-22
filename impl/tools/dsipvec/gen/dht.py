@@ -257,6 +257,11 @@ def bundle_vectors() -> list[dict]:
     bad("bundle-delegation-breaks-mls-key-rule", "The delegation grants dsip.messaging and names no `mls_key`: it is no "
         "DeviceDelegation (§7.4), and the bundle is refused though the hint is signed by the subject itself and needs "
         "no delegation.", b, "delegation-invalid")
+    long = F.make_delegation(F.KEYS["alice"], ALICE, APH, issued_at=F.NOW - 86400, expires_at=F.NOW - 86400 + 2_592_001)
+    b = bundle("alice", keys=F.key_records("alice", "alice-phone"), delegation=long)
+    bad("bundle-delegation-lasts-too-long", "The delegation lasts a second more than 2,592,000 s: it is no "
+        "DeviceDelegation (§7.4, spec-gap 231), and the bundle is refused though the hint is signed by the subject "
+        "itself and needs no delegation.", b, "delegation-invalid")
     own = E.sign(ka(ALICE, K1), F.KEYS["alice"], F.kid("alice"), {"dsip_keys": F.key_records("alice")})
     b = bundle("alice", keys=[], key_agreement=own)
     bad("bundle-key-agreement-own-keys-serve-it-alone", "The bundle holds no key record; its key agreement delegation "

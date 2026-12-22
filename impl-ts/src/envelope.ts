@@ -30,6 +30,8 @@ export const MAX_PRESENCE_VALIDITY_S = 3600;
 export const MAX_HEADER_KEY_RECORDS = 4;
 /** Spec: §7.4 (2.0, spec-gap 203) — `mls_key`: the unpadded base64url of 1,312 bytes, exactly 1,750 characters. */
 const MLS_KEY = /^[A-Za-z0-9_-]{1749}[AQgw]$/;
+/** Spec: §7.4 (2.0, spec-gap 231) — D-Delegation, the longest a device delegation lasts, seconds (30 days). */
+export const MAX_DELEGATION_LIFETIME_S = 2592000;
 /** Spec: §7.4 — the capability that makes `mls_key` required, and without which it is forbidden. */
 const MESSAGING_CAPABILITY = "dsip.messaging";
 /** The capability stage 7 asks of a delegation. Spec: §7.4 */
@@ -324,11 +326,26 @@ export function mlsKeyRuleHolds(delegation: JsonObject): boolean {
 }
 
 /**
+ * Whether a delegation keeps the lifetime rule: `expires_at` is not greater than `issued_at` +
+ * D-Delegation. It reads no clock.
+ *
+ * Spec: §7.4 (2.0, spec-gap 231) — one that lasts longer is no delegation (`delegation-invalid`)
+ * wherever a delegation is verified. Vectors README, `delegation-invalid`: the rule is broken only
+ * when both times are integers; times that are not, or an `expires_at` not after `issued_at`, are left
+ * to `delegation-expired`.
+ */
+export function delegationLifetimeHolds(delegation: JsonObject): boolean {
+  const { issued_at, expires_at } = delegation;
+  if (!isInteger(issued_at) || !isInteger(expires_at)) return true;
+  return expires_at <= issued_at + MAX_DELEGATION_LIFETIME_S;
+}
+
+/**
  * Check one delegation for `device` and `identity`: `unrelated` when it does not name the pair or
  * cannot be read, else its first failure in the order of {@link DELEGATION_CHECK_ORDER}, else `bound`.
  *
- * Spec: §7.4 (signed directly by the subject, the `mls_key` rule, capability, validity at `at`,
- * revocation); §7.2 — the subject's key record is one of `sources` (the verifier's store and what the
+ * Spec: §7.4 (signed directly by the subject, the `mls_key` rule, the lifetime rule (2.0, spec-gap
+ * 231), capability, validity at `at`, revocation); §7.2 — the subject's key record is one of `sources` (the verifier's store and what the
  * carrying envelope presented) or in the delegation's own `dsip_keys`, which serve the delegation alone:
  * never the carrying envelope, nor the revocations (vectors README, "Key records and the credentials
  * an envelope carries").
@@ -357,6 +374,8 @@ function checkDelegation(
   if (claimed["type"] !== "DeviceDelegation" || didOf(opened.kid) !== identity) return reject("delegation-invalid");
   const { capabilities, issued_at, expires_at } = claimed;
   if (!mlsKeyRuleHolds(claimed)) return reject("delegation-invalid"); // §7.4: before the capability check
+  // §7.4 (2.0, spec-gap 231): after the `mls_key` rule, before the capability check, whatever the clock says
+  if (!delegationLifetimeHolds(claimed)) return reject("delegation-invalid");
   // vectors README, "Stage 7 in detail": a malformed member fails the check that reads it — a `capabilities`
   // that is not a list holds no capability, an absent or non-integer time is no time the delegation is valid at.
   if (!Array.isArray(capabilities) || !capabilities.includes(capability)) return reject("delegation-capability");
