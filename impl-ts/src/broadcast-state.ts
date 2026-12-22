@@ -40,6 +40,8 @@ interface PresenceRecord {
 
 /** Spec: P§8 — T-Presence-Grace default, seconds. */
 export const PRESENCE_GRACE_DEFAULT_S = 60;
+/** Spec: §13.3 — the RECOMMENDED `offline_retention_s`, used when the trace context gives none, seconds. */
+const OFFLINE_RETENTION_DEFAULT_S = 86_400;
 /** Spec: P§8 — record lifetime bounds (`expires_at − issued_at`), seconds. */
 export const PRESENCE_LIFETIME_MIN_S = 60;
 /** Spec: P§8 — record lifetime upper bound, seconds. */
@@ -80,6 +82,8 @@ export interface BroadcastContext {
   identities?: Record<string, string>;
   /** T-Presence-Grace, seconds (default 60). Spec: P§8 */
   presence_grace?: number;
+  /** How long a target is known after its last binding ended, seconds (default 86,400). Spec: §9.3, §13.3 */
+  offline_retention_s?: number;
 }
 
 /** The key a record is held under, and its key in the `presence` snapshot: `device` or `device/audience`. */
@@ -106,8 +110,12 @@ export class Authority {
   private readonly publications = new Map<string, Publication>();
   private subscriptions: Subscription[] = [];
   private readonly bound = new Map<string, string>(); // device → identity
-  /** Identities this authority has seen bind. Spec: §9.3 — targets never seen get the uniform reject. */
-  private readonly seen = new Set<string>();
+  /**
+   * Identity → when a binding of one of its devices last ended; dropped once the retention window has passed.
+   * Spec: §9.3, §13.3 (2.0, spec-gap 249) — a target is seen while bound, and for `offline_retention_s` after its
+   * last binding ended.
+   */
+  private readonly lastEnded = new Map<string, number>();
   private readonly records = new Map<string, Map<string, PresenceRecord>>(); // subject → recordKey → record
   /** device → when its unbind grace runs out. Spec: P§3, P§6 — the grace is per device. */
   private readonly graceUntil = new Map<string, number>();
@@ -305,6 +313,9 @@ export class Authority {
     // P§3: the grace is the device's, from its first unbind; it outlives a record that expires meanwhile, so a record
     // accepted within it is still dropped when it runs out.
     for (const [device, until] of this.graceUntil) if (until <= this.now) this.graceUntil.delete(device);
+    // §9.3, §13.3 (spec-gap 249): at exactly `offline_retention_s` after its last binding ended a target is still known.
+    const retention = this.ctx.offline_retention_s ?? OFFLINE_RETENTION_DEFAULT_S;
+    for (const [identity, ended] of this.lastEnded) if (this.now - ended > retention) this.lastEnded.delete(identity);
     this.notifyChanged();
   }
 
@@ -313,15 +324,19 @@ export class Authority {
    * Spec: P§3, P§6 — an unbound device keeps its records for T-Presence-Grace (0 drops them at the unbind),
    * counted from the first unbind; a bind within the grace keeps them as if the device had never left. The grace
    * is per device and covers all of its records. Subscribers hear only a changed body.
+   * Spec: §9.3, §13.3 (2.0, spec-gap 249) — the end of a binding starts its identity's retention window; an unbind
+   * of a device that is not bound ends nothing.
+   * Spec: §13.2 — a new binding of a device replaces its prior one, which ends then when it was for another identity.
    */
   private bindingChange(e: JsonObject): void {
     const identity = e["identity"] as string;
     const device = e["device"] as string;
     const held = this.records.get(identity);
     const holds = held !== undefined && [...held.values()].some((r) => r.device === device);
+    const before = this.bound.get(device);
+    if (before !== undefined && (e["relay"] === "unbind" || before !== identity)) this.lastEnded.set(before, this.now);
     if (e["relay"] === "bind") {
       this.bound.set(device, identity);
-      this.seen.add(identity);
       this.graceUntil.delete(device);
     } else {
       this.bound.delete(device);
@@ -346,10 +361,8 @@ export class Authority {
    * something later, it holds across a restart, for as long as it would have held it": grant revocations until
    * `valid_until` (P§7) and the last accepted time of each presence record's device (P§8); "bindings and
    * subscriptions end with the process (… a subscriber renews, §9.3)".
-   * Impl: the identities seen binding (§9.3, the uniform reject for a target never seen) are kept across a restart.
-   * The texts leave it open: the vectors README says "Whether a target known only through a binding … is still
-   * known after a restart is not pinned here: no trace asks it", and §12.9 lists that memory neither among what is
-   * kept nor among what ends with the process.
+   * Spec: §9.3, §13.3 (2.0, spec-gap 249) — a target seen through a binding stays seen: a binding live at the restart
+   * ended then, and the time an earlier one ended is kept, so each window runs on.
    */
   private restart(): void {
     // Subscriptions first: with none left, the unbinds below have nobody to notify.
@@ -494,6 +507,11 @@ export class Authority {
     return undefined;
   }
 
+  /** Whether a device is bound for the target, or its last binding ended within retention. Spec: §9.3, §13.3 (spec-gap 249) */
+  private seenBound(target: string): boolean {
+    return [...this.bound.values()].includes(target) || this.lastEnded.has(target);
+  }
+
   /**
    * Admission. Spec: §9.3 — a target never seen and an unauthorized subscriber get the identical reject. For
    * `presence`, P§6 — the first that applies: (1) the subject's own devices (every audience), (2) a presented
@@ -501,7 +519,7 @@ export class Authority {
    * audience); with no policy, only (1)–(3) admit. A `subscribe` naming only `publication` keeps the publication
    * rules: a policy (public or allow) or a capability, under a policy.
    * Spec: §9.3 (spec-gap 149 (a)) — a target is "seen" when a policy or an issued capability names it, a device of it
-   * has bound here, or it is an identity of `context.identities` (the identities the authority knows its devices by);
+   * is bound here or was within the retention window (spec-gap 249), or it is an identity of `context.identities` (the identities the authority knows its devices by);
    * a publication target must also be published.
    * Spec: §9.3 (2.0, spec-gap 238) — a class this authority does not serve (it serves `presence` and
    * `publication`), an unregistered one included, admits nothing: a `subscribe` is admitted only when it names at
@@ -512,7 +530,7 @@ export class Authority {
     Pick<Subscription, "own" | "grant" | "audience"> | undefined {
     const policy = this.policy.get(target);
     const capability = this.capabilities.get(m["capability"] as string) === target;
-    const known = policy !== undefined || this.seen.has(target) || Object.values(this.ctx.identities ?? {}).includes(target)
+    const known = policy !== undefined || this.seenBound(target) || Object.values(this.ctx.identities ?? {}).includes(target)
       || [...this.capabilities.values()].includes(target);
     const byPolicy = policy !== undefined && (policy.mode === "public" || policy.allow.includes(subscriber));
     // §9.3 (spec-gap 238): an unserved class contributes nothing; with no served class named, nothing admits
