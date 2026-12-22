@@ -7492,3 +7492,22 @@ This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-
 Vectors (hand-authored): those four, `messaging/mailbox-introduction-with-a-token-is-outside-the-bounds`,
 `mailbox-introduction-inbox-limit-passes-with-its-window`, `mailbox-unsolicited-grant-is-held-in-the-same-bound`,
 `mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`.
+
+## 245. Hints §4, §7 — what a node does when its store is full
+
+**Found** 2026-12-20, reviewing the hints profile. **Decided (2026-12-22, user): (a).**
+
+The profile bounds a hint (8,192 bytes) and a bundle (32,768) and says a node "SHOULD count rejections per remote
+peer for rate limiting". It did not say that a node's store is bounded or what happens at the bound, and records
+that verify are not rejections, so nothing asked a node to pace them. §8.5 and Hints §7 already state the limit this
+sits under ("Sybil and eclipse are not addressed"); what was open is the behaviour at the bound.
+
+Choices considered:
+
+- **(a)** state the bound and shed, not refuse: drop the record whose key is farthest from the node's id; limit
+  accepted records per peer and per HTTP client;
+- **(b)** shed by expiry: favours whoever republishes fastest;
+- **(c)** leave it to implementations, with a sentence that a full node refuses.
+
+**Chosen: (a), as SHOULDs.** Hints §4 "A full store", a sentence in §7. A node with no overlay id sheds by expiry
+(the one case of (b)). Nodes only. No vectors: nothing here is a verdict, and the vectors README says so.

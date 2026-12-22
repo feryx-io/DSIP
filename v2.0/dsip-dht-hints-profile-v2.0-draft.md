@@ -169,6 +169,15 @@ that names it (§3), and any number of distinct valid bundles can be made for a 
 A publisher puts the bundle immediately before the hint that names it, and again with each renewal; a waker posts
 the bundle a scheduled hint names where a node lacks it (W§4.5).
 
+**A full store (2.0, spec-gap 245).** A node's store is bounded, in bytes, at a size the node chooses. At the bound
+a node SHOULD shed and not refuse: it makes room for a record that verifies by dropping the hint, with the bundle
+it names, whose key is farthest from the node's own id (the one a node of the overlay is least responsible for,
+and that nodes nearer its key still hold), and drops the newcomer only when the newcomer's key is the farthest. A
+node that only serves the HTTP interface (§10) and has no id sheds the hint nearest its `expires_at`. A node SHOULD
+also limit the records it accepts from one remote peer and from one HTTP client in a period, not only the ones it
+rejects. None of this is a verdict on a record: a shed record was valid, and its publisher's renewal (§3) restores
+it.
+
 ## 5. Reading
 
 A reader MUST collect **all** records returned for a key, apply §4 to each (obtaining each bundle as a node
@@ -188,7 +197,8 @@ closest to the key.
 
 Sybil and eclipse are not addressed: a hostile majority near a key can withhold records or
 serve stale-but-valid ones; it cannot forge them. Bootstrap entry points are a censorship point
-for newcomers. See `docs/dht-findings.md`.
+for newcomers. Identities cost nothing and each may hold a hint and its bundle for an hour, so a party with many can
+fill nodes; §4's shedding keeps a full node serving the keys nearest it and claims nothing more. See `docs/dht-findings.md`.
 
 ## 8. Registry entries requested
 

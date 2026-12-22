@@ -1068,6 +1068,8 @@ ignored. When the hint binds, the revocations presented are those of **every** b
 passes this check for the hint's `subject`, each verified with the key records the node holds and those of the
 bundle that carries it, whichever bundle the hint names.
 
+What a node does when its store is full (Hints Profile §4, spec-gap 245) is not a verdict and has no vector.
+
 **Which bundles a node keeps** (Hints Profile §4, spec-gap 244), `input.check: "bundle-store"`: a trace, with no
 envelope. `context.now` is the clock at the start. `input.steps` are, each one of: `{"put_bundle": {subject, name}}` (a
 bundle that passed its check; `name` stands for its name and is any string), `{"put_hint": {subject, credentials,
