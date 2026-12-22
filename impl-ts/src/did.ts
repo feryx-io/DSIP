@@ -4,7 +4,7 @@
  * Spec: §8.1 (the DID document is the top of the authority order), §7.2 (`did:dsip` key records,
  * AKP JWKs in documents; `did:key` is not a 2.0 method), §10.2 (`kid`).
  */
-import { COMPOSITE_ALG, COMPOSITE_PUBLIC_BYTES, isDidDsip, recordSigningKey, type KeyRecords } from "./pq.js";
+import { COMPOSITE_ALG, COMPOSITE_PUBLIC_BYTES, isDidDsip, isDidDsipSpelling, recordSigningKey, type KeyRecords } from "./pq.js";
 
 /** Any decoded JSON value. */
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -23,6 +23,18 @@ export function didOf(didUrl: string): string {
 /** True when `kid` is a DID URL with a non-empty fragment. Spec: §10.2 */
 export function isDidUrlWithFragment(kid: string): boolean {
   return /^did:[a-z0-9]+:[^#\s]+#[^#\s]+$/.test(kid);
+}
+
+/**
+ * True when `kid` is one stage 3 lets through: a DID URL with a fragment whose DID, when it begins `did:dsip:`,
+ * is in the one spelling a `did:dsip` has. Any other is `kid-invalid`.
+ *
+ * Spec: §10.2, §7.2 (2.0, spec-gap 246) — a receiver refuses any other spelling wherever a DID is carried.
+ */
+export function isWellFormedKid(kid: string): boolean {
+  if (!isDidUrlWithFragment(kid)) return false;
+  const did = didOf(kid);
+  return !isDidDsip(did) || isDidDsipSpelling(did);
 }
 
 /** What a verifier resolves a `kid` with: the documents it holds and the key records held or presented. */
@@ -48,13 +60,12 @@ export function akpPublicKey(jwk: Json | undefined, alg: string, length: number)
 /**
  * The 1,984-byte composite key `kid` names, or `null` when it cannot be resolved.
  *
- * Spec: §7.2, §8.1 — a `did:dsip` resolves by presentation (the resolver compares it after lowercasing): its only signing method is `#sig`, read
- * from a key record that hashes to the DID. A `did:key` is not a 2.0 method. Any other DID resolves
+ * Spec: §7.2, §8.1 — a `did:dsip` resolves by presentation: its only signing method is `#sig`, read
+ * from a key record that hashes to the DID, the base32 computed from the record compared with the DID as a string
+ * (§7.2 (2.0, spec-gap 246): nothing is folded, so a DID in another spelling or with extensions has no record). A `did:key` is not a 2.0 method. Any other DID resolves
  * through its document: a `JsonWebKey` method whose `publicKeyJwk` is `{kty: AKP, alg:
  * ML-DSA-65-Ed25519, pub}`; a method of another type or `alg` is not one DSIP reads, so a rotated-out
  * or foreign fragment names nothing (§7.5).
- * Impl: lowercasing is the resolver's alone: everywhere else two DIDs are the same when their strings are, so a
- * `from` in upper case under a `kid` in lower case is another signer (§7.2 says only what a resolver does).
  * Impl: a method whose `pub` is not the unpadded base64url of exactly 1,984 bytes holds no
  * `ML-DSA-65-Ed25519` key and is unresolvable too (§10.2: a key of another length is rejected before
  * anything is verified).

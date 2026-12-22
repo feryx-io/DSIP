@@ -7,7 +7,7 @@
  * exceptions, P§3), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
-import { didOf, isDidUrlWithFragment, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
+import { didOf, isWellFormedKid, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode, hasFloat, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
 import { COMPOSITE_ALG, compositeVerify, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
@@ -110,7 +110,8 @@ function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
  * Stages 2–3: `envelope-shape`, then `header-invalid` → `alg-unsupported` → `kid-invalid`.
  *
  * Spec: §10.2 (one `alg`; every other is rejected), §7.2 (`dsip_keys`: an array of at most 4 strings,
- * judged with the header's shape and so before `alg`).
+ * judged with the header's shape and so before `alg`), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
+ * `did:dsip` in another spelling than the one is `kid-invalid`).
  */
 export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
   const env = asEnvelope(value, compact);
@@ -135,7 +136,8 @@ export function parseEnvelope(value: Json | undefined, compact = false): Parsed 
   }
   if (header["alg"] !== COMPOSITE_ALG) return reject("alg-unsupported"); // §10.2: EdDSA, ES256 and ML-DSA-65 included
   const kid = header["kid"];
-  if (!isDidUrlWithFragment(kid)) return reject("kid-invalid");
+  // §7.2 (2.0, spec-gap 246): a `did:dsip` in another spelling than the one is refused here, before resolution
+  if (!isWellFormedKid(kid)) return reject("kid-invalid");
   return { env, header, kid, bytes, signature };
 }
 
