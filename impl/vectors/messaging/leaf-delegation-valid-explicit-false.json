@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/leaf-delegation-valid-explicit-false",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The same with both said.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "current",
+    "expired": false,
+    "revoked": false
+  },
+  "expect": {
+    "delegation": "valid"
+  }
+}

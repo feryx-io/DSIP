@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/leaf-delegation-order-retired-before-live",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A retired key is lapsed whatever else is said.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "retired",
+    "expired": false,
+    "revoked": false
+  },
+  "expect": {
+    "delegation": "lapsed"
+  }
+}

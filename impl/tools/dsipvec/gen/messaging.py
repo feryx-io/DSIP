@@ -4580,6 +4580,44 @@ def commit_leaves_vectors():
     ll("expired-seven-days-removed", "At 604,800 s it is.", "expired", True, expired_for_s=604800)
     ll("live-kept", "A live leaf is nobody's to remove.", "live", False)
     ll("expired-no-age-kept", "An expiry of unknown age is not yet seven days.", "expired", False)
+    # spec-gap 228: a delegation under a key its subject retired
+    ll("rotated-compromised-removed", "The subject retired the key as compromised: whoever holds it can have made the "
+       "delegation, so the leaf is proposed for removal at once.", "rotated", True, reason="compromised", rotated_for_s=0)
+    ll("rotated-lost-removed", "A lost key likewise.", "rotated", True, reason="lost")
+    ll("rotated-scheduled-recently-kept", "A scheduled rotation is not an alarm: the device has seven days to send its "
+       "re-issued delegation, as after an expiry.", "rotated", False, reason="scheduled", rotated_for_s=86400)
+    ll("rotated-scheduled-just-under-seven-days-kept", "604,799 s.", "rotated", False, reason="scheduled", rotated_for_s=604799)
+    ll("rotated-scheduled-seven-days-removed", "At 604,800 s it is.", "rotated", True, reason="scheduled", rotated_for_s=604800)
+    ll("rotated-policy-seven-days-removed", "`policy` is counted the same way.", "rotated", True, reason="policy", rotated_for_s=604800)
+    ll("rotated-no-reason-recently-kept", "A device that knows of the rotation but not its reason counts from it.", "rotated",
+       False, rotated_for_s=3600)
+    ll("rotated-unregistered-reason-counted", "A reason this device does not know is not `compromised` or `lost`.", "rotated",
+       False, reason="x-migration", rotated_for_s=604799)
+    ll("rotated-no-age-kept", "With no age given, nothing has been counted.", "rotated", False, reason="scheduled")
+
+    def ld(vid, desc, expect, **kw):
+        out.append(mv(f"leaf-delegation-{vid}", desc, ["M§6.2"], {"check": "leaf-delegation", **kw}, {"delegation": expect}))
+    ld("valid", "Bound to the leaf, signed under the subject's current key, live.", "valid", binds=True, signed_by="current")
+    ld("valid-explicit-false", "The same with both said.", "valid", binds=True, signed_by="current", expired=False, revoked=False)
+    ld("expired-lapsed", "Run out: still the subject's.", "lapsed", binds=True, signed_by="current", expired=True)
+    ld("revoked-lapsed", "Its device revoked: still the subject's.", "lapsed", binds=True, signed_by="current", revoked=True)
+    ld("retired-key-lapsed", "Signed under a key the subject has since retired, which this device verified as the subject's "
+       "when it was current: lapsed, as a member that processed the same commit before the rotation found it.", "lapsed",
+       binds=True, signed_by="retired")
+    ld("retired-key-expired-lapsed", "And expired as well.", "lapsed", binds=True, signed_by="retired", expired=True)
+    ld("unknown-key-invalid", "Under no key this device holds for the subject: it cannot be told from a delegation the "
+       "subject never signed.", "invalid", binds=True, signed_by="unknown")
+    ld("unknown-key-expired-invalid", "Expiry does not make it the subject's.", "invalid", binds=True, signed_by="unknown", expired=True)
+    ld("not-bound-invalid", "Signed by the subject for another device or key, or without `dsip.messaging`.", "invalid",
+       binds=False, signed_by="current")
+    ld("order-binds-before-key", "Binding is judged first.", "invalid", binds=False, signed_by="retired")
+    ld("binds-absent-invalid", "Nothing said of the binding is no binding.", "invalid", signed_by="current")
+    ld("signed-by-absent-invalid", "Nothing said of the key is no key.", "invalid", binds=True)
+    ld("signed-by-other-value-invalid", "Any other value is no key.", "invalid", binds=True, signed_by="previous")
+    ld("expired-not-a-boolean-is-false", "Only `true` is true.", "valid", binds=True, signed_by="current", expired=1, revoked="yes")
+    ld("binds-not-a-boolean-invalid", "Likewise for the binding.", "invalid", binds="true", signed_by="current")
+    ld("order-retired-before-live", "A retired key is lapsed whatever else is said.", "lapsed", binds=True, signed_by="retired",
+       expired=False, revoked=False)
     return out
 
 

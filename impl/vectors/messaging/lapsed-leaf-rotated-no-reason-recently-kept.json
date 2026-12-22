@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-no-reason-recently-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A device that knows of the rotation but not its reason counts from it.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "rotated_for_s": 3600
+  },
+  "expect": {
+    "propose": false
+  }
+}

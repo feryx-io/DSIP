@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/leaf-delegation-unknown-key-expired-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Expiry does not make it the subject's.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "unknown",
+    "expired": true
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

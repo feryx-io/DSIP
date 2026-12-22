@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-no-age-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "With no age given, nothing has been counted.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "scheduled"
+  },
+  "expect": {
+    "propose": false
+  }
+}

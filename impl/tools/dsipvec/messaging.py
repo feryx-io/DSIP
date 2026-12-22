@@ -518,7 +518,28 @@ def lapsed_leaf(inp: dict) -> dict:
         return {"propose": True}
     if inp["state"] == "expired":
         return {"propose": inp.get("expired_for_s", 0) >= LAPSED_LEAF_REMOVAL_S}
+    if inp["state"] == "rotated":  # spec-gap 228: under a key its subject retired
+        if inp.get("reason") in ("compromised", "lost"):
+            return {"propose": True}
+        return {"propose": inp.get("rotated_for_s", 0) >= LAPSED_LEAF_REMOVAL_S}
     return {"propose": False}
+
+
+def leaf_delegation(inp: dict) -> dict:
+    """M§6.2 (spec-gap 228): how a leaf's delegation stands, as `commit-leaves` and `external-join-from` take it.
+
+    `signed_by` says which of the subject's keys the signature verifies under: the one its document names now
+    (`current`), one this device verified as the subject's earlier and kept (`retired`), or neither.
+    """
+    if inp.get("binds") is not True:
+        return {"delegation": "invalid"}
+    if inp.get("signed_by") not in ("current", "retired"):
+        return {"delegation": "invalid"}
+    if inp["signed_by"] == "retired":
+        return {"delegation": "lapsed"}
+    if inp.get("expired") is True or inp.get("revoked") is True:
+        return {"delegation": "lapsed"}
+    return {"delegation": "valid"}
 
 
 def check_external_join(inp: dict) -> dict:
@@ -2733,6 +2754,8 @@ def run(v: dict) -> dict:
         return check_commit_leaves(inp)
     if check == "lapsed-leaf":
         return lapsed_leaf(inp)
+    if check == "leaf-delegation":
+        return leaf_delegation(inp)
     if check == "successor-check":
         return check_successor(inp)
     if check == "successor-select":

@@ -398,15 +398,40 @@ const LAPSED_LEAF_REMOVAL_S = 604_800;
 
 /**
  * Whether a member's device proposes (and commits, M§7.3) the removal of a leaf: at once when its device has
- * been revoked (§7.5), and when its delegation expired 7 days ago or more.
+ * been revoked (§7.5); when its delegation expired 7 days ago or more; and, for a delegation under a key its
+ * subject retired (`rotated`), at once when the rotation's reason is `compromised` or `lost`, otherwise as an
+ * expired one, counted from the rotation.
  *
- * Spec: M§6.2 (2.0, spec-gap 222); vectors README, `lapsed-leaf` — one answer for the MUST (revoked) and the
- * SHOULD (expired); an absent `expired_for_s` is false.
+ * Spec: M§6.2 (2.0, spec-gaps 222, 228); vectors README, `lapsed-leaf` — one answer for the MUST (revoked) and
+ * the SHOULD (expired); an absent `expired_for_s` or `rotated_for_s` is false; any other `reason`, or none, is
+ * counted from the rotation.
  */
-export function lapsedLeaf(i: { state: string; expired_for_s?: number }): JsonObject {
+export function lapsedLeaf(i: { state: string; expired_for_s?: number; reason?: string; rotated_for_s?: number }): JsonObject {
   if (i.state === "revoked") return { propose: true };
   if (i.state === "expired") return { propose: typeof i.expired_for_s === "number" && i.expired_for_s >= LAPSED_LEAF_REMOVAL_S };
+  if (i.state === "rotated") {
+    // M§6.2: whoever holds a compromised or lost key can have made the delegation
+    if (i.reason === "compromised" || i.reason === "lost") return { propose: true };
+    return { propose: typeof i.rotated_for_s === "number" && i.rotated_for_s >= LAPSED_LEAF_REMOVAL_S };
+  }
   return { propose: false };
+}
+
+/**
+ * How a leaf's delegation stands to this device: `valid`, `lapsed` or `invalid`, the value `commit-leaves` and
+ * `external-join-from` take. The first that applies: it does not bind the leaf → `invalid`; it verifies under
+ * neither the subject's current key nor one this device verified earlier and kept → `invalid`; under a retired
+ * key → `lapsed`, whatever else; expired or revoked → `lapsed`; else `valid`.
+ *
+ * Spec: M§6.2 "How a delegation stands" (2.0, spec-gap 228); vectors README, `leaf-delegation` — `binds` not
+ * true (absent included) is `invalid`; `binds`, `expired` and `revoked` are true only as the JSON value `true`.
+ */
+export function leafDelegation(i: { binds?: unknown; signed_by?: unknown; expired?: unknown; revoked?: unknown }): JsonObject {
+  if (i.binds !== true) return { delegation: "invalid" };
+  if (i.signed_by !== "current" && i.signed_by !== "retired") return { delegation: "invalid" };
+  if (i.signed_by === "retired") return { delegation: "lapsed" };
+  if (i.expired === true || i.revoked === true) return { delegation: "lapsed" };
+  return { delegation: "valid" };
 }
 
 /** Spec: M§5.7 (spec-gap 53) — a registration belongs to the identity: `left` only when no leaf of it remains. */

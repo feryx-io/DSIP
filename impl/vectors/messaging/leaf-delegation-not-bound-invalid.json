@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-not-bound-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Signed by the subject for another device or key, or without `dsip.messaging`.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": false,
+    "signed_by": "current"
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-unregistered-reason-counted",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A reason this device does not know is not `compromised` or `lost`.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "x-migration",
+    "rotated_for_s": 604799
+  },
+  "expect": {
+    "propose": false
+  }
+}

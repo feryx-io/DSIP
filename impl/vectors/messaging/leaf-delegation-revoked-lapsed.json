@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/leaf-delegation-revoked-lapsed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Its device revoked: still the subject's.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "current",
+    "revoked": true
+  },
+  "expect": {
+    "delegation": "lapsed"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-policy-seven-days-removed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "`policy` is counted the same way.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "policy",
+    "rotated_for_s": 604800
+  },
+  "expect": {
+    "propose": true
+  }
+}
