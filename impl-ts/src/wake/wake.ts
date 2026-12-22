@@ -99,6 +99,9 @@ export function register(input: JsonObject, ctx: JsonObject): Json {
   };
   if (Array.isArray(p["kinds"])) out["kinds"] = [...new Set(p["kinds"] as string[])].sort(byCodePoint);
   if (typeof p["seal_key"] === "string") out["seal_key"] = p["seal_key"];
+  // Spec: W§4.2 (2.0, spec-gap 242) — `callers` is kept as sent, a token the waker does not know included;
+  // it is read (as `granted`) only when deciding whom to wake (W§5.1).
+  if (typeof p["callers"] === "string") out["callers"] = p["callers"];
   return { verdict: "accept", registration: out };
 }
 
