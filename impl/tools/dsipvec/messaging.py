@@ -941,7 +941,7 @@ class Mailbox:
         return c, [{"push": {"to": dv, "cursor": c}} for dv in sorted(self.bound) if dv != extra.get("depositor")]
 
     # --- events
-    OWNER_OPS = ("sync", "config", "archive", "kp_upload")
+    OWNER_OPS = ("sync", "config", "archive", "kp_upload", "forward", "forward_failed")
 
     def step(self, ev: dict) -> list:
         (name, e), = ev.items()

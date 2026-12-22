@@ -7,7 +7,8 @@
  * (`mailbox.hub-unreachable`, spec-gap 72), M§11.2 (ephemeral is pushed, never stored), M§12.2
  * (archive: first wins), M§14.1 / §19.4 (introductions and grants held for the owner — spec-gap 54),
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
- * spec-gap 99; introductions and grants are never counted or refused for quota).
+ * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
+ * lasts as long as the delegation it bound with — 2.0, spec-gap 234).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
  */
@@ -74,6 +75,11 @@ export interface MailboxContext {
   handover_wait?: number;
   /** Spec: M§4.3 `quota_bytes`, M§14.3 (spec-gap 99) — absent means no quota is enforced. */
   quota_bytes?: number;
+  /**
+   * Owner device → the `expires_at` of the delegation it bound with; a device not listed has no end in the trace.
+   * Spec: M§4.3 (2.0, spec-gap 234)
+   */
+  delegation_until?: Record<string, number>;
 }
 
 /** One owner's mailbox. */
@@ -97,9 +103,15 @@ export class Mailbox implements Machine {
    */
   private readonly introductions = new Map<string, string>();
   private readonly introTimes: { sender: string; recipient: string; at: number }[] = [];
+  /**
+   * Owner device → the `expires_at` of the delegation it bound with. Durable: it survives a `restart`.
+   * Spec: M§4.3 (2.0, spec-gap 234); §7.4 — the verifier keeps, with the link, the `expires_at` it verified.
+   */
+  private readonly delegationUntil = new Map<string, number>();
   private emit: Json[] = [];
 
   constructor(private readonly ctx: MailboxContext) {
+    for (const [device, until] of Object.entries(ctx.delegation_until ?? {})) this.delegationUntil.set(device, until);
     this.now = ctx.now;
     this.mode = ctx.mode;
     this.devices = [...ctx.devices];
@@ -121,13 +133,19 @@ export class Mailbox implements Machine {
       case "hub_deposit": this.hubDeposit(body); break;
       case "welcome": this.welcome(body); break;
       case "first_contact": this.firstContact(body); break;
-      case "sync": this.sync(body); break;
-      case "config": this.config(body); break;
-      case "archive": this.archiveDeposit(body); break;
-      case "kp_upload": this.kpUpload(body); break;
+      case "delegation":
+        // M§4.3 (spec-gap 234): the device bound again with a delegation that verified; nothing is emitted and only
+        // the end is set — a live binding still comes from a `sync` with `live: true`
+        this.delegationUntil.set(body["device"] as string, body["until"] as number);
+        break;
+      case "sync": if (!this.delegationEnded(body)) this.sync(body); break;
+      case "config": if (!this.delegationEnded(body)) this.config(body); break;
+      case "archive": if (!this.delegationEnded(body)) this.archiveDeposit(body); break;
+      case "kp_upload": if (!this.delegationEnded(body)) this.kpUpload(body); break;
       case "kp_fetch": this.kpFetch(body); break;
-      case "forward": this.forward(body); break;
+      case "forward": if (!this.delegationEnded(body)) this.forward(body); break;
       case "forward_failed":
+        if (this.delegationEnded(body)) break;
         // M§9.4 (spec-gap 72): the device keeps the deposit pending
         this.error(body["device"] as string, body["id"] as string, "mailbox.hub-unreachable");
         break;
@@ -148,6 +166,24 @@ export class Mailbox implements Machine {
 
   private accepted(to: string, inReplyTo: string, extra: JsonObject = {}): void {
     this.emit.push({ accepted: { to, in_reply_to: inReplyTo, ...extra } });
+  }
+
+  /**
+   * Refuse an owner operation of a device whose delegation has ended: `policy.blocked`, before anything else about
+   * the operation is looked at, and nothing else about the device changes (registration, KeyPackages, acks).
+   * Returns whether it was refused.
+   *
+   * Spec: M§4.3 (2.0, spec-gap 234) — "at that delegation's `expires_at` the mailbox ... refuses its owner
+   * operations (`policy.blocked`) until it binds again with one that verifies"; §7.4 — the link ends at that instant.
+   * Spec: M§4.3 (2.0, spec-gap 234) — every step an owner device makes: `sync`, `config`, `archive`, `kp_upload`,
+   * `forward` and `forward_failed` (vectors README, `mailbox-trace`).
+   */
+  private delegationEnded(op: JsonObject): boolean {
+    const device = op["device"] as string;
+    const until = this.delegationUntil.get(device);
+    if (until === undefined || this.now < until) return false;
+    this.error(device, op["id"] as string, "policy.blocked");
+    return true;
   }
 
   /** Cursors are `c:` + 16 lowercase hex digits (Impl, vectors README). */
@@ -179,6 +215,13 @@ export class Mailbox implements Machine {
 
   private advance(seconds: number): void {
     this.now += seconds;
+    // M§4.3 (spec-gap 234): at a delegation's expires_at the device's live binding is closed, devices in DID order,
+    // first in the step's emit; a device with no live binding is closed nowhere
+    for (const device of [...this.delegationUntil.keys()].sort()) {
+      if (this.delegationUntil.get(device)! <= this.now && this.live.delete(device)) {
+        this.emit.push({ close: { device, reason: "delegation-expired" } });
+      }
+    }
     // held introductions and grants are kept only until their envelope expires: kept while now < expires_at,
     // dropped at it (§12.9, spec-gap 141)
     this.items = this.items.filter((i) => i.until === undefined || this.now < i.until);
