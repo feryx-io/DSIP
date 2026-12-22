@@ -1,5 +1,6 @@
 /**
- * Wake Profile (draft, `wake/0.1`): the push gateway's checks on an enrolment and on a wake, a
+ * Wake Profile (draft, `wake/0.1`): the push gateway's checks on an enrolment, on a wake and on a
+ * `wake-revoke` (W§5.3, 2.0, spec-gap 243), a
  * waker's checks on a registration and on a hint schedule, the sealed hint a woken device opens, the
  * wakes a relay or mailbox sends, whose call a `callers: granted` device is woken for, and the
  * scheduled hints a waker publishes.
@@ -83,11 +84,8 @@ export function register(input: JsonObject, ctx: JsonObject): Json {
   const r = verifyRegistration(p["registration"], ctx);
   if (!r) return refuse("wake.registration-invalid");
   if (r["waker"] !== ctx["waker"]) return refuse("wake.waker-mismatch");
-  const issued = num(r, "issued_at");
+  if (!registrationTimesHold(r, now)) return refuse("wake.registration-invalid");
   const expires = num(r, "expires_at");
-  if (!(issued < expires && expires <= issued + W_REGISTRATION_S) || expires <= now || issued > now + FUTURE_S) {
-    return refuse("wake.registration-invalid");
-  }
   const gateways = ctx["gateways"] as string[] | undefined;
   if (gateways && !gateways.includes(str(r, "gateway"))) return refuse("wake.gateway-unknown");
   const out: JsonObject = {
@@ -105,7 +103,37 @@ export function register(input: JsonObject, ctx: JsonObject): Json {
   return { verdict: "accept", registration: out };
 }
 
-/** The gateway's checks on a verified `wake`, and the push it forwards. Spec: W§5.3 */
+/**
+ * The times a registration must have, the same at a waker and at the gateway: it lives at most
+ * W-Registration, has not ended, and was not signed more than 300 s ahead.
+ *
+ * Spec: W§4.2 step 3; W§5.3 step 1 (2.0, spec-gap 243: the gateway holds the bound too)
+ */
+function registrationTimesHold(r: JsonObject, now: number): boolean {
+  const issued = num(r, "issued_at");
+  const expires = num(r, "expires_at");
+  return issued < expires && expires <= issued + W_REGISTRATION_S && expires > now && issued <= now + FUTURE_S;
+}
+
+/**
+ * Whether the device has revoked `waker` under `handle` at this gateway: a held revocation of the
+ * handle that is still kept (`until` after now) and names this waker or none (every waker).
+ *
+ * Spec: W§5.3 step 2 and "`wake-revoke`" (2.0, spec-gap 243)
+ */
+function revokedAtGateway(revoked: Json | undefined, handle: string, waker: string, now: number): boolean {
+  if (!Array.isArray(revoked)) return false;
+  return (revoked as JsonObject[]).some(
+    (e) => e["handle"] === handle && num(e, "until") > now && (e["waker"] === undefined || e["waker"] === null || e["waker"] === waker),
+  );
+}
+
+/**
+ * The gateway's checks on a verified `wake`, and the push it forwards.
+ *
+ * Spec: W§5.3; W§5.3 (2.0, spec-gap 243) for the registration's times and `wake.registration-ended`
+ * under a revoked handle.
+ */
 export function gatewayWake(input: JsonObject, ctx: JsonObject): Json {
   const p = input["wake"] as JsonObject;
   const now = num(ctx, "now");
@@ -114,9 +142,11 @@ export function gatewayWake(input: JsonObject, ctx: JsonObject): Json {
   const handles = ctx["handles"] as Record<string, JsonObject>;
   const r = verifyRegistration(p["registration"], ctx);
   const h = r && Object.prototype.hasOwnProperty.call(handles, str(r, "handle")) ? handles[str(r, "handle")]! : null;
-  if (!r || !h || r["key"] !== h["key"] || r["waker"] !== signer || r["gateway"] !== ctx["gateway"] || num(r, "expires_at") <= now) {
+  if (!r || !h || r["key"] !== h["key"] || r["waker"] !== signer || r["gateway"] !== ctx["gateway"] || !registrationTimesHold(r, now)) {
     return refuse("wake.not-authorized");
   }
+  // Spec: W§5.3 step 2 (2.0, spec-gap 243) — after not-authorized, before expired.
+  if (revokedAtGateway(ctx["revoked"], str(r, "handle"), signer, now)) return refuse("wake.registration-ended");
   if (num(p, "deliver_by") <= now) return refuse("wake.expired");
   const data: JsonObject = { kind: p["kind"]!, waker: signer };
   if ("session" in p) data["session"] = p["session"]!;
@@ -133,6 +163,28 @@ export function gatewayWake(input: JsonObject, ctx: JsonObject): Json {
   };
   if (h["provider"] === "apns") forward["environment"] = (h["environment"] as string | undefined) ?? "production";
   return { verdict: "accept", forward };
+}
+
+/**
+ * The gateway's checks on a verified `wake-revoke`, and the revocation it then holds: the handle,
+ * the waker it names (`null` for every waker) and the time it is kept until, W-Registration after
+ * it was received, when no registration signed before it can still be live.
+ *
+ * Spec: W§5.3 "`wake-revoke`" (2.0, spec-gap 243)
+ */
+export function gatewayRevoke(input: JsonObject, ctx: JsonObject): Json {
+  const p = input["revoke"] as JsonObject;
+  if (!wakeSchemas.valid("wake-revoke", p)) return reject("schema-invalid");
+  const handles = ctx["handles"] as Record<string, JsonObject>;
+  const handle = str(p, "handle");
+  // Spec: W§5.3 (2.0, spec-gap 243) — the handle is one the gateway issued, and `from` is its wake key.
+  if (!Object.prototype.hasOwnProperty.call(handles, handle) || handles[handle]!["key"] !== p["from"]) {
+    return refuse("wake.not-authorized");
+  }
+  return {
+    verdict: "accept",
+    revocation: { handle, waker: p["waker"] ?? null, until: num(ctx, "now") + W_REGISTRATION_S },
+  };
 }
 
 /** A woken device opens a call wake's sealed hint. Spec: W§6 */
@@ -462,6 +514,8 @@ export function runWake(ctx: JsonObject, input: JsonObject, coreSchemas: SchemaS
       return register(input, ctx);
     case "gateway":
       return gatewayWake(input, ctx);
+    case "gateway-revoke":
+      return gatewayRevoke(input, ctx);
     case "open-hint":
       return openHint(input);
     case "schedule":
