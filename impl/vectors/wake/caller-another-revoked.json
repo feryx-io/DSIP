@@ -1,0 +1,37 @@
+{
+  "vector": "wake/caller-another-revoked",
+  "format": 1,
+  "kind": "wake",
+  "description": "A revocation of another grant changes nothing.",
+  "spec_ref": [
+    "W§5.1",
+    "§19.4"
+  ],
+  "context": {
+    "now": 1760000000,
+    "revoked": [
+      "01K742SG00TJ3X733JJ4414D80"
+    ]
+  },
+  "input": {
+    "check": "caller-admitted",
+    "invite": {
+      "from_identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "to_identity": "did:web:example.com:users:bob"
+    },
+    "grant": {
+      "id": "01K742SG00AB4QKDVD2390262T",
+      "verified": true,
+      "identity": "did:web:example.com:users:bob",
+      "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "scope": [
+        "dsip.invite"
+      ],
+      "valid_until": 1760086400
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "admitted": true
+  }
+}

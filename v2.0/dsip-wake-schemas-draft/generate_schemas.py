@@ -107,12 +107,14 @@ SCHEMAS = {
         "seal_key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1621}[AQgw]$",
                      "description": "An X-Wing encapsulation key: the unpadded base64url of exactly 1,216 bytes (2.0, spec-gap 199)."},
         "kinds": {"type": "array", "items": {"$ref": "#/$defs/token"}},
+        "callers": {"$ref": "#/$defs/token",
+                    "description": "Whom the device is woken for (registry dsip-wake-callers: any, granted; W§4.2, spec-gap 242)."},
         "remove": {"const": True},
     }, [], "A device registers with, or removes itself from, a waker (W§4.2).", {
         "oneOf": [
             {"required": ["registration"], "not": {"required": ["remove"]}},
             {"required": ["remove"], "not": {"anyOf": [{"required": ["registration"]}, {"required": ["seal_key"]},
-                                                       {"required": ["kinds"]}]}},
+                                                       {"required": ["kinds"]}, {"required": ["callers"]}]}},
         ],
     }),
     "hint-schedule": envelope_payload("hint-schedule", {

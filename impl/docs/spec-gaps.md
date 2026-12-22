@@ -7352,3 +7352,30 @@ component's trace holds nothing durable, so it has no such event.
 
 Vectors (hand-authored): `state/first-contact-restart-keeps-the-contact-store`,
 `state/first-contact-restart-initiator`, `state/presence-authority-restart`.
+
+## 242. W§4.2, W§5.1, §19.4 — whom a waker wakes a device for
+
+**Found** 2026-12-20, reviewing W§5.1 with §19.4. **Decided (2026-12-22, user): (a).**
+
+W§5.1: a relay sends a `call` wake "when it holds an `invite` for the device", "One per held invite per device", and a
+mailbox a `message` wake "when it stores an item for the device's identity". Whether the caller may call is decided
+later, by the woken device (§19.4). §19.4's premise is that a request for first contact never rings; a wake comes
+before anything is judged. Spec-gap 172 chose "once per held invite" and did not ask whose.
+
+Choices considered:
+
+- **(a)** the caller presents its grant and the device says whom it is woken for: `invite` MAY carry the signed grant
+  in `claims`; `wake-register` gains `callers` (`any`, `granted`; absent is `any`). With `granted` a relay wakes only
+  for an invite whose presented grant admits, and a mailbox not for an introduction or an unsolicited grant;
+- **(b)** the relay records grants as it routes them and wakes by its record: lost on a restart or a move;
+- **(c)** the device hands the relay the identities to wake for: the relay holds the contact list;
+- **(d)** nothing at the relay; the device does not ring until the invite is admitted: not possible where a push
+  must show a call.
+
+**Chosen: (a).** W§4.2 `callers`, W§5.1 "Whose call"; §19.4; `invite` and `wake-register` schemas. The relay verifies
+the grant with what it holds and asks nobody; a grant it cannot verify does not admit. An unknown `callers` token is
+read as `granted`. The mailbox half applies to a `granted` registration only, so nothing changes for a device that
+does not ask. Callers a device admits without a grant are not woken for under `granted`.
+
+Vectors (hand-authored): `wake/trace-callers-*` (5), `wake/caller-*` (11), `wake/schema-register-callers-*` (3),
+`payload/invite-claims-presented-grant`, `payload/invite-claims-five`.

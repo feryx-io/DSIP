@@ -2515,14 +2515,15 @@ registration with `expires_at` ≤ `at` ends with cause `expired` (in DID order)
 
 | event | effect |
 |---|---|
-| `register: {device, identity, expires_at, kinds?}` | stores the device's registration, replacing any; emits nothing |
+| `register: {device, identity, expires_at, kinds?, callers?}` | stores the device's registration, replacing any; emits nothing. A device is *granted-only* when its registration has `callers` and it is not `any` (W§4.2, spec-gap 242: an unknown token is read as `granted`) |
 | `remove`, `revoke`, `forget`: a device | ends its registration with cause `removed`, `revoked`, `forgotten` (nothing if it has none) |
 | `answer: {device, reason}` | a reason in category `wake` (any `wake.*`, known or not) ends the registration with cause `gateway`; any other reason changes nothing |
 | `bind: device` | the device is bound; every held invite stops being held for it, and it no longer counts as woken for any; its message count is cleared |
 | `unbind: device` | the device is no longer bound |
-| `hold: {session, devices, expires_at}` (relay) | nothing if `expires_at` ≤ `at`. Otherwise the invite is held (the first `hold` of a session sets its `expires_at`), and for each listed device in DID order that is not bound: it is held for, and if it is not yet woken for this session, is live at `at` and wants `call`, it is woken: `wake {device, kind: "call", session, deliver_by: expires_at}` |
+| `hold: {session, devices, expires_at}` (relay) | nothing if `expires_at` ≤ `at`. Otherwise the invite is held (the first `hold` of a session sets its `expires_at`), and for each listed device in DID order that is not bound: it is held for, and if it is not yet woken for this session, is live at `at`, wants `call`, and is not granted-only or the invite is *admitted*, it is woken: `wake {device, kind: "call", session, deliver_by: expires_at}` |
+| `hold: {…, admitted?}` | (spec-gap 242) `admitted: true` says the invite presents a grant that admits its caller (W§5.1 "Whose call"; the test is the `caller-admitted` check below). The first `hold` of a session fixes it, like its `expires_at`; absent, it is `false` |
 | `drop: session` (relay) | if held, it stops being held at `at` |
-| `store: {identity, class}` (mailbox) | nothing for class `ephemeral`. Otherwise, for each registered device of `identity` in DID order that is not bound, is live at `at`, wants `message`, and has no message wake within the last 60 s (`at` − its last < 60) since its last `bind`: `wake {device, kind: "message", deliver_by: at + 60}` |
+| `store: {identity, class}` (mailbox) | nothing for class `ephemeral`. Otherwise, for each registered device of `identity` in DID order that is not bound, is live at `at`, wants `message`, is not passed over (spec-gap 242: a granted-only device is passed over for class `introduction`, and for class `grant` unless the event has `solicited: true`; passing over does not touch the 60 s count), and has no message wake within the last 60 s (`at` − its last < 60) since its last `bind`: `wake {device, kind: "message", deliver_by: at + 60}` |
 | `tick: true` | nothing beyond the expiries above |
 
 When an invite stops being held at time `W`, each device still held for it and woken for it, in DID order, that is
@@ -2530,6 +2531,13 @@ live at `W` and wants `call-ended` gets `wake {device, kind: "call-ended", sessi
 is forgotten. An ending registration emits `ended {device, cause}`. Emissions are in the order above: invite expiries,
 registration expiries, then the event's own. `registrations` is the list of devices with a registration after the
 step, sorted by code point.
+
+**Whose call** (W§5.1, spec-gap 242), `check: "caller-admitted"`: `input.invite` is `{from_identity, to_identity}` and
+`input.grant` what the invite presents, as the relay verified it: `null` (nothing presented), or `{id, verified,
+identity, to, scope, valid_until}` with `verified` false when it did not verify as a `grant` signed by a device the
+relay knows to act for `identity`. `context.now`, `context.revoked?` (grant ids). Expect `accept` with `admitted`:
+true exactly when the grant is there and verified, its `identity` is the invited identity, its `to` the caller's,
+`scope` contains `dsip.invite`, `valid_until` > `now`, and its `id` is not in `revoked`.
 
 ## Spec-gap list (Impl decisions these vectors encode)
 

@@ -1,0 +1,25 @@
+{
+  "vector": "wake/caller-no-grant",
+  "format": 1,
+  "kind": "wake",
+  "description": "An invite that presents nothing.",
+  "spec_ref": [
+    "W§5.1",
+    "§19.4"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "caller-admitted",
+    "invite": {
+      "from_identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "to_identity": "did:web:example.com:users:bob"
+    },
+    "grant": null
+  },
+  "expect": {
+    "verdict": "accept",
+    "admitted": false
+  }
+}

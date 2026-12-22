@@ -1,0 +1,122 @@
+{
+  "vector": "wake/trace-callers-any-or-absent-wakes-for-every-invite",
+  "format": 1,
+  "kind": "wake",
+  "description": "`callers: any`, like no `callers`, wakes for every held invite; of two legs of one invite that is not admitted, the `granted` one sleeps.",
+  "spec_ref": [
+    "W§4.3",
+    "W§5.1"
+  ],
+  "context": {
+    "component": "relay"
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "at": 1760000000,
+          "register": {
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "identity": "did:web:example.com:users:bob",
+            "expires_at": 1760086400,
+            "callers": "any"
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000000,
+          "register": {
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "identity": "did:web:example.com:users:bob",
+            "expires_at": 1760086400,
+            "callers": "granted"
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000001,
+          "hold": {
+            "session": "01K742SG00S2ZXSFY4M6G14MEM",
+            "devices": [
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+            ],
+            "expires_at": 1760000031,
+            "admitted": false
+          }
+        }
+      },
+      {
+        "event": {
+          "at": 1760000002,
+          "hold": {
+            "session": "01K742SG00EV7WPDDPP5C2K0P4",
+            "devices": [
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+            ],
+            "expires_at": 1760000032,
+            "admitted": true
+          }
+        }
+      }
+    ]
+  },
+  "expect": [
+    {
+      "emit": [],
+      "registrations": [
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+      ]
+    },
+    {
+      "emit": [],
+      "registrations": [
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+        "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+      ]
+    },
+    {
+      "emit": [
+        {
+          "wake": {
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "kind": "call",
+            "session": "01K742SG00S2ZXSFY4M6G14MEM",
+            "deliver_by": 1760000031
+          }
+        }
+      ],
+      "registrations": [
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+        "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+      ]
+    },
+    {
+      "emit": [
+        {
+          "wake": {
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "kind": "call",
+            "session": "01K742SG00EV7WPDDPP5C2K0P4",
+            "deliver_by": 1760000032
+          }
+        },
+        {
+          "wake": {
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "kind": "call",
+            "session": "01K742SG00EV7WPDDPP5C2K0P4",
+            "deliver_by": 1760000032
+          }
+        }
+      ],
+      "registrations": [
+        "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+        "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+      ]
+    }
+  ]
+}
