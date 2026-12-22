@@ -8,7 +8,7 @@
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
 import { didOf, isWellFormedKid, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
-import { b64urlDecode, hasFloat, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
+import { b64urlDecode, hasNonWireNumber, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
 import { COMPOSITE_ALG, compositeVerify, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { checkPayload, type SemanticContext } from "./semantic.js";
@@ -114,7 +114,8 @@ function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
  * Spec: §10.2 (one `alg`; every other is rejected), §7.2 (`dsip_keys`: an array of at most 4 strings,
  * judged with the header's shape and so before `alg`), §7.4 (2.0, spec-gap 232) (`revocations`: an array of
  * at most 4 JSON objects, likewise; `{}` passes here and is ignored later; the rule is of every header parsed), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
- * `did:dsip` in another spelling than the one is `kid-invalid`).
+ * `did:dsip` in another spelling than the one is `kid-invalid`), §10.3 (2.0, spec-gap 247) (a header holding a
+ * number that is not an integer of the wire format is `header-invalid`; of every header parsed).
  */
 export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
   const env = asEnvelope(value, compact);
@@ -124,11 +125,14 @@ export function parseEnvelope(value: Json | undefined, compact = false): Parsed 
   const [headerBytes, bytes, signature] = parts as [Buffer, Buffer, Buffer];
 
   let header: Json;
+  const headerText = utf8Decode(headerBytes) ?? "!";
   try {
-    header = JSON.parse(utf8Decode(headerBytes) ?? "!");
+    header = JSON.parse(headerText);
   } catch {
     return reject("header-invalid");
   }
+  // §10.3 (2.0, spec-gap 247): a protected header is held to the payload's rule for numbers, as written
+  if (hasNonWireNumber(headerText)) return reject("header-invalid");
   if (!header || typeof header !== "object" || Array.isArray(header)) return reject("header-invalid");
   if (typeof header["alg"] !== "string" || typeof header["kid"] !== "string") return reject("header-invalid");
   if ("dsip_keys" in header) {
@@ -196,7 +200,13 @@ export function openCredential(value: Json | undefined, sources: KeySources): { 
  */
 export type Decoded = { ok: true; value: JsonObject } | { ok: false; error: Reject };
 
-/** Stage 6, first three steps: UTF-8, a JSON object, no floats. Spec: §10.3 */
+/**
+ * Stage 6, first three steps: UTF-8, a JSON object, no number but an integer of the wire format. The one parse of
+ * a payload, a sealed plaintext, a delegation or revocation payload and a credential bundle.
+ *
+ * Spec: §10.3; §10.3 (2.0, spec-gap 247) — `payload-float` for a fraction, an exponent, `-0`, or an integer outside
+ * −(2^53−1) … 2^53−1, judged as written.
+ */
 export function decodePayload(bytes: Uint8Array): Decoded {
   const fail = (code: string): Decoded => ({ ok: false, error: reject(code) });
   const text = utf8Decode(bytes);
@@ -210,7 +220,7 @@ export function decodePayload(bytes: Uint8Array): Decoded {
   if (!value || typeof value !== "object" || Array.isArray(value)) return fail("payload-not-json");
   // §10.3: a lone surrogate, escaped or not, in any string or member name is not a payload
   if (hasLoneSurrogate(value)) return fail("payload-not-json");
-  if (hasFloat(text)) return fail("payload-float");
+  if (hasNonWireNumber(text)) return fail("payload-float");
   return { ok: true, value };
 }
 
