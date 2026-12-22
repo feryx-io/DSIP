@@ -131,6 +131,7 @@ export class Authority {
       });
     } else if (e["local"] === "issue_capability") this.capabilities.set(e["token"] as string, e["target"] as string);
     else if (e["relay"] === "bind" || e["relay"] === "unbind") this.bindingChange(e);
+    else if (e["restart"] === true) this.restart();
     else throw new Error(`unknown authority event ${JSON.stringify(e)}`);
     return this.emit;
   }
@@ -333,6 +334,26 @@ export class Authority {
       }
     }
     this.notifyChanged();
+  }
+
+  /**
+   * The authority stops and starts again: every subscription is gone with no `notify`, and every binding; for a
+   * device's presence records the restart is its unbind at that instant, so they are held through the grace
+   * (P§3: counted from the first unbind, 0 drops them now). Policies, capabilities, publications, grant revocations
+   * and each device's last accepted record time are kept; the clock is not changed; nothing is emitted (vectors
+   * README, "Restart").
+   * Spec: §12.9 (2.0, spec-gap 235) — "What this specification tells a component to hold in order to refuse
+   * something later, it holds across a restart, for as long as it would have held it": grant revocations until
+   * `valid_until` (P§7) and the last accepted time of each presence record's device (P§8); "bindings and
+   * subscriptions end with the process (… a subscriber renews, §9.3)".
+   * Impl: the identities seen binding (§9.3, the uniform reject for a target never seen) are kept: neither text
+   * lists that memory among what is kept or what is lost, and an authority that still holds an identity's records
+   * through the grace has not forgotten the identity.
+   */
+  private restart(): void {
+    // Subscriptions first: with none left, the unbinds below have nobody to notify.
+    this.subscriptions = [];
+    for (const [device, identity] of [...this.bound]) this.bindingChange({ relay: "unbind", device, identity });
   }
 
   /**

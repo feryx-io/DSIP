@@ -102,6 +102,13 @@ function clamp(v: number, [lo, hi]: [number, number]): number {
 export class Endpoint {
   private readonly sessions = new Map<string, Session>();
   private readonly timers: Timers;
+  /**
+   * The ids of the sessions a restart ended: a snapshot naming one is `null` (vectors README, "Restart").
+   * Spec: §12.9 (2.0, spec-gap 235)
+   * Impl: every session any restart of the trace ended, not only the latest one's, snapshots as `null`; the README
+   * says "a session it held" without saying how many restarts back.
+   */
+  private readonly lost = new Set<string>();
   private emit: Json[] = [];
   private readonly requests = new Map<string, { device: string; identity: string }>(); // by introduction id
   /** Introductions sent and not yet answered: id → the DID each was sent to (§19.4). */
@@ -177,10 +184,27 @@ export class Endpoint {
         });
     } else if ("recv" in event) {
       this.recv(event["recv"] as JsonObject);
+    } else if (event["restart"] === true) {
+      this.restart();
     } else {
       this.local(event);
     }
     return this.emit;
+  }
+
+  /**
+   * The endpoint stops and starts again: every session and every timer is gone, nothing is emitted (no `timer stop`,
+   * no message to a peer), the clock is not changed, and everything else is kept — the policy, grants issued, held
+   * and revoked, requests, the ids of introductions seen and sent, contact tokens, the links of
+   * `context.identities` with their ends, and presence keys (vectors README, "Restart").
+   * Spec: §12.9 (2.0, spec-gap 235) — "What this specification tells a component to hold in order to refuse
+   * something later, it holds across a restart, for as long as it would have held it"; "sessions, attempts,
+   * bindings and subscriptions end with the process".
+   */
+  private restart(): void {
+    for (const id of this.sessions.keys()) this.lost.add(id);
+    this.sessions.clear();
+    this.timers.clear();
   }
 
   /** The snapshot members a step's `expect` names. */
@@ -192,6 +216,8 @@ export class Endpoint {
         const s = this.sessions.get(id);
         if (s) {
           sessions[id] = { role: s.role, state: s.state, renegotiating: s.outstanding?.direction === "outbound", outstanding_update: s.outstanding };
+        } else if (this.lost.has(id)) {
+          sessions[id] = null; // §12.9 (2.0, spec-gap 235): a session a restart ended
         }
       }
       out["sessions"] = sessions;
