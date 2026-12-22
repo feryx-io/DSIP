@@ -64,9 +64,20 @@ class Relay:
             self.relay_event(event)
         elif "recv" in event:
             self.recv(event["recv"])
+        elif "restart" in event:
+            self.restart()
         else:
             raise ValueError(f"unknown relay event {event}")
         return self.out
+
+    def restart(self) -> None:
+        """§12.9, §13.3 (spec-gap 235): attempts and bindings end with the process; the held envelopes, their instants
+        and order, and the known recipients stay. A live binding ended at the restart."""
+        self.attempts.clear()
+        self.invites.clear()
+        for device, identity in self.devices.items():
+            if device in self.bindings.get(identity, set()):
+                self.unbind(device, identity)
 
     def relay_event(self, ev: dict) -> None:
         if ev["relay"] == "invite":
@@ -172,6 +183,10 @@ class Relay:
                 self.bindings.pop(who, None)
 
     def enqueue(self, m: dict) -> None:
+        if self.retention == 0:  # §13.3 (spec-gap 235): a relay that holds nothing says so, except of an introduction
+            if m["type"] != "introduction":
+                self.emit({"send": {"type": "error", "to": m["from"], "reason": "transport.routing-refused", "in_reply_to": m["id"]}})
+            return
         self.arrivals += 1
         self.inbox.setdefault(m["to"], []).append(dict(m, _arrival=self.arrivals, _deadline=min(m.get("expires_at", self.now + self.retention), self.now + self.retention)))
         self.emit({"queue": {"to": m["to"], "type": m["type"]}})
