@@ -2442,7 +2442,7 @@ message payload has already passed the envelope pipeline; these vectors start af
 | `enrol` | `enrol` (a `wake-enrol` payload); `context.apps` (the `{provider, app}` pairs the gateway pushes for) | `accept {enrolment}`, or in order `schema-invalid` → `unsupported-app` |
 | `register` | `register` (a `wake-register` payload), `device` (its verified signer); `context.waker`, `context.now`, `context.gateways?` | `accept {registration}` or `accept {removed: true}`, or in order `schema-invalid` → `registration-invalid` → `waker-mismatch` → `registration-invalid` → `gateway-unknown` |
 | `gateway` | `wake` (a `wake` payload), `signer` (its verified `from`); `context.gateway`, `context.now`, `context.handles` | `accept {forward}`, or in order `schema-invalid` → `not-authorized` → `registration-ended` → `expired` |
-| `gateway-revoke` | `revoke` (a `wake-revoke` payload, its `from` verified); `context.gateway`, `context.now`, `context.handles` | `accept {revocation: {handle, waker, until}}`, or in order `schema-invalid` → `not-authorized` (W§5.3, spec-gap 243) |
+| `gateway-revoke` | `revoke` (a `wake-revoke` payload, its `from` verified and its `to` this gateway, by the envelope pipeline); `context.now`, `context.handles` | `accept {revocation: {handle, waker, until}}`, or in order `schema-invalid` → `not-authorized` (W§5.3, spec-gap 243) |
 | `open-hint` | `sealed`, `session`, `secret_hex` | `accept {hint}`, or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` |
 | `schedule` | `schedule` (a `hint-schedule` payload), `device` (its verified signer); `context.identity`, `context.now`, `context.held?`, `context.bundles` (the bundles the waker holds for the device) and what a `dht` vector's context has | `accept {schedule}` (`schedule.credentials` is the name of the bundle the message carried, when it carried one), or in order `schema-invalid` → `schedule-invalid` → `schedule-too-long` |
 | `schedule-trace` | `steps`, each `{event}` | per step `{emit, held}` |
@@ -2472,7 +2472,7 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
   `now`, and (spec-gap 243) `issued_at` < `expires_at` ≤ `issued_at` + 2,592,000 and `issued_at` ≤ `now` + 300. Then
   `registration-ended` (`wake.registration-ended`) when `context.revoked` (optional; a list of `{handle, waker?, until}`,
   what `gateway-revoke` results hold) has an entry with the registration's `handle`, with `until` > `now`, and with no
-  `waker` (or `waker: null`) or `waker` equal to `input.signer`. Then `expired` when `deliver_by` ≤ `now`. `forward` is `{provider,
+  `waker` (or `waker: null`) or `waker` equal to `input.signer`; when the registration was signed plays no part. Then `expired` when `deliver_by` ≤ `now`. `forward` is `{provider,
   app, token, class, deliver_by, data}` from the handle's entry and the wake, plus `environment` (the entry's, default
   `production`) when the provider is `apns`. `class` is `call` for kind `call` or `call-ended` and `message` for any
   other kind. `data` is `{"dsip-wake": {kind, waker, session?, sealed?}}`: the wake's `kind` as sent, `waker` the
