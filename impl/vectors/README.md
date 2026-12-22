@@ -684,7 +684,7 @@ A statement has no `integrity_mode` of its own (§22.3, spec-gap 77): the one in
 
 `authority` (a target's relay/domain endpoint, §9.3/§22): events `{"recv": publish|unpublish|subscribe|provenance|presence|grant-revocation}`,
 `{"local":"policy","target":T,"mode":"public"|"allow","allow":[…],"audience"?}`, `{"local":"issue_capability","token":S,"target":T}`,
-`{"relay":"bind"|"unbind","device","identity"}` (presence source; a device has one binding, as at a relay, spec-gap 250: a `bind` for another identity first does what the `unbind` of the earlier one does, its notifies first, and does not cancel the grace of the records held for that identity), `advance`. Emissions: `send notify {to, subscription, seq, state, reason?, body}`,
+`{"relay":"bind"|"unbind","device","identity"}` (presence source; a device has one binding, as at a relay, spec-gap 250: a `bind` for another identity first does what the `unbind` of the earlier one does, its notifies first, and does not cancel the grace of the records held for that identity: a grace is per device and identity. An `unbind` naming another identity than the one the device is bound for does nothing; one of a device with no binding starts the grace of the records it holds for that identity, and no retention window), `advance`. Emissions: `send notify {to, subscription, seq, state, reason?, body}`,
 `send reject {to, session, reason}`, `send error {to, in_reply_to, reason, retry_after?}`, `{"publication": {"stream", "state"}}`, `{"provenance": {"stream","processor"}}`,
 `{"subscription": {"id","state": "replaced"|"terminated"}}`, `drop` reasons. Snapshots `publications`, `subscriptions` and
 `presence`. A subscription is the subscribing device's (§9.3, spec-gap 177): a `subscribe` replaces, and one with

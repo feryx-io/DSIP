@@ -82,7 +82,8 @@ class Authority:
             identity, device = event["identity"], event["device"]
             if event["relay"] == "bind":
                 # §13.2 (spec-gap 250): a device is bound for one identity; its newer connection ends an older one's binding
-                for other in sorted(i for i, devices in self.bound.items() if device in devices and i != identity):
+                other = next((i for i, devices in self.bound.items() if device in devices and i != identity), None)
+                if other is not None:
                     self.end_binding(other, device)
                 self.bound.setdefault(identity, set()).add(device)
                 self.grace_until.pop((identity, device), None)  # P§3: back within the grace, the record stays
@@ -209,6 +210,8 @@ class Authority:
 
     def end_binding(self, identity: str, device: str) -> None:
         """§13.2, P§3: the device is no longer bound for the identity, whose subscribers hear of it if their body changed."""
+        if any(device in devices for i, devices in self.bound.items() if i != identity):
+            return  # an older connection, replaced since, closes: its binding ended then (spec-gap 250)
         if self.bound.get(identity) == {device}:
             self.unbound_at[identity] = self.now
         self.bound.get(identity, set()).discard(device)

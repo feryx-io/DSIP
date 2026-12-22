@@ -804,6 +804,18 @@ def admission_vectors() -> list[dict]:
         adv(29),
         adv(1, [notify(rb_b, 3, body("offline"))]),
     ]))
+    out.append(trace("presence-unbind-of-a-replaced-binding-does-nothing",
+                     "Bob's phone is bound for Mallory and publishes for Bob, whose device it still is. An unbind naming Bob "
+                     "is an older connection closing: his binding ended when the newer one began, so no grace starts and the "
+                     "record stays for its own lifetime (§13.2, P§3, spec-gap 250).", ["§13.2", "P§3"], [
+        bind(),
+        link("bind", BPH, MAL),
+        step({"recv": rb_r}, []),
+        step({"recv": rb_b}, [notify(rb_b, 1, body("offline", rb_r))]),
+        link("unbind", BPH, BOB),
+        adv(299),
+        adv(1, [notify(rb_b, 2, body("offline"))]),
+    ]))
     rb_b2 = subscribe("rb-b2", grants=[grant("rb-g")])
     out.append(trace("presence-newer-binding-notifies-the-identity-it-left",
                      "With no record held, the assertion changes for both: Bob's subscriber hears offline, then Mallory's "

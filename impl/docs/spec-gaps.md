@@ -7681,4 +7681,6 @@ being dead and not yet noticed. Two accounts on one phone have a device key each
 a standby and is not a relay in this rule (158).
 
 Vectors (hand-authored): `state/relay-newer-binding-replaces-another-identitys`,
-`state/presence-newer-binding-replaces-another-identitys`, `state/presence-newer-binding-notifies-the-identity-it-left`.
+`state/presence-newer-binding-replaces-another-identitys`, `state/presence-newer-binding-notifies-the-identity-it-left`,
+`state/presence-unbind-of-a-replaced-binding-does-nothing`, `state/relay-leg-that-rebinds-stays-a-leg` (the last two from
+impl-ts's probes).

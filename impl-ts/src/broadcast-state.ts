@@ -334,7 +334,7 @@ export class Authority {
    * is per device and covers all of its records. Subscribers hear only a changed body.
    * Spec: §13.2 (2.0, spec-gap 250) — a device has one binding: a bind for another identity first ends the earlier
    * one as its unbind would, its notifies first; an unbind of the earlier one after that does nothing.
-   * Impl: an unbind of a device with no binding at all ends none, but starts the grace of the records it published
+   * Impl (spec-gap 250): an unbind of a device with no binding at all ends none, but starts the grace of the records it published
    * for that identity (P§3 speaks of "a device that unbinds"; the vectors README, of "a device holding a record").
    */
   private bindingChange(e: JsonObject): void {

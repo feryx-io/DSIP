@@ -1722,6 +1722,16 @@ def vectors() -> list[dict]:
     ], component="relay"))
     out[-1]["context"]["offline_retention_s"] = 3600
 
+    out.append(trace("relay-leg-that-rebinds-stays-a-leg",
+                     "A ringing device binds for another identity while Bob's attempt is live: it stays a leg of the attempt "
+                     "it was forked to, and its answer is forwarded (§13.2, §12.7, spec-gap 250).", ["§13.2", "§12.7"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"recv": INV("sess")}, [{"deliver": {"leg": BPH, "type": "invite"}}], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
+        sf({"relay": "bind", "device": BPH, "identity": CARI}, [], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
+        sf({"recv": msg("answer", "a", BPH, sid, NOW, answered_by="user")}, [{"forward": {"type": "answer", "from": BPH}}], {},
+           **{sid: {"legs": {BPH: "answered"}, "outcome": "answered"}}),
+    ], component="relay"))
+
     # §13.3 (v0.16, spec-gap 131): what a relay forgets. (a) An attempt is held until more than 1800 s (the T-Queue cap, §12.9)
     # pass with no message for it; after that its session is routed by `to`, as after a restart (§13.3, spec-gap 82).
     # (b) An identity or device is known while bound and for offline_retention_s after its last binding ended; past that,
