@@ -7632,5 +7632,6 @@ admit its grantee to an audience no record names any more. The scope goes on und
 dsip-rs (since v2026.12.14) re-grants with the old tag; `main` alone is right there.
 
 Vectors (hand-authored): `key-agreement/recipient-expired-*` (5), `recipient-document-before-expired`,
-`after-revocation-*` (5), `state/presence-keys-new-secret-*` (5). Reversed by hand: `recipient-expired-newer-falls-back`
+`after-revocation-*` (5), `state/presence-keys-new-secret-*` (8). Three of those come from impl-ts's probes: a tag the
+device cannot derive again, an audience named in plain, and a grant that names a sealed audience and carried no keys. Reversed by hand: `recipient-expired-newer-falls-back`
 (replaced by `recipient-expired-newest-stays-current`); `recipient-ignores-unverified` no longer uses an expired one.

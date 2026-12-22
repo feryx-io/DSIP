@@ -103,6 +103,7 @@ class Endpoint:
         self.epochs: dict[str, int] = ({"main": 0} | {sc: 0 for sc in self.sealed}) if self.keys_on else {}
         self.last_rotated: dict[str, int] = {}
         self.due: dict[str, int] = {}               # scope → when it rotates
+        self.retired: set[str] = set()              # audience tags of a replaced secret (P§12.5, spec-gap 236)
         self.held_keys: dict[str, dict[str, set[int]]] = {}  # grantor identity → scope → epochs (P§12.4)
 
     def contacts_snapshot(self) -> dict:
@@ -244,7 +245,7 @@ class Endpoint:
             return []
         if "main" not in self.sealed and audience not in self.sealed:
             return []
-        return ["main"] + ([audience] if audience is not None else [])
+        return ["main"] + ([audience] if audience is not None and audience not in self.retired else [])
 
     def issue_grant(self, gid: str, grantee: str, scope: list, valid_until: int, introduction: str,
                     presence_audience: str | None = None, chain: list | None = None) -> None:
@@ -283,18 +284,21 @@ class Endpoint:
 
     def new_secret(self, tags: dict) -> None:
         """P§12.5 "A new key agreement key" (spec-gaps 215, 236): every scope rotates now, whatever T-Presence-Rotate
-        says, an audience's scope under its new tag (`tags`: old → new); a scope with no label here is dropped."""
+        says, an audience's scope under its new tag (`tags`: old → new); a tag with no label here is dropped, and what
+        is no tag (`main`, an audience named in plain) keeps its name."""
         if not self.keys_on:
             return
-        name = {"main": "main", **tags}
+        kept = {*self.epochs, *self.sealed} | {g["audience"] for g in self.grants_issued.values() if g["audience"]}
+        is_tag = lambda sc: re.fullmatch(r"k-[a-z2-7]{16}", sc) is not None
+        self.retired |= {sc for sc in kept if is_tag(sc)} | set(tags)
+        name = {sc: sc for sc in kept if not is_tag(sc)} | {"main": "main"} | tags
         self.epochs = {name[sc]: e + 1 for sc, e in self.epochs.items() if sc in name}
         self.sealed = {name[sc] for sc in self.sealed if sc in name}
         self.due = {}
         self.last_rotated = {sc: self.now for sc in self.epochs}
         for g in self.grants_issued.values():
-            if g["keys"]:
-                g["keys"] = [name[sc] for sc in g["keys"] if sc in name]
-                g["audience"] = name.get(g["audience"], g["audience"])
+            g["keys"] = [name[sc] for sc in g["keys"] if sc in name]
+            g["audience"] = name.get(g["audience"], g["audience"])
         for sc in sorted(self.epochs, key=lambda sc: (sc != "main", sc)):
             self.emit({"keys": "rotated", "scope": sc, "epoch": self.epochs[sc]})
         self.regrant_carrying(set(self.epochs))
@@ -640,7 +644,7 @@ class Endpoint:
         if not self.keys_on or m.get("subject") != self.identity or kid is None:
             return
         sc, _, e = kid.rpartition(".")
-        if not re.fullmatch(r"[0-9]+", e) or int(e) <= self.epochs.get(sc, -1):
+        if sc in self.retired or not re.fullmatch(r"[0-9]+", e) or int(e) <= self.epochs.get(sc, -1):
             return
         self.epochs[sc] = int(e)
         self.emit({"keys": "seen", "scope": sc, "epoch": int(e)})

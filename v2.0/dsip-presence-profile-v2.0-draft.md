@@ -358,12 +358,16 @@ A client MAY say that it holds presence it cannot read.
 - **A new key agreement key** (spec-gaps 215, 236). When the `s` a device holds is another than the one its epochs were
   reached with (§7.3), every key and every tag of P§12.1 changes with it, and the device rotates every scope at once, whatever
   T-Presence-Rotate says: until it does, no grantee can read what it seals. Each scope's epoch rises by one. A sealed
-  audience's scope goes on under the tag its label has under the new `s`, at the epoch so reached; a scope whose
-  label the device does not hold is dropped. A rotation that was waiting is done by this one. The device re-grants as
-  below, naming the new tag as `presence_audience`, and publishes its records again under the new tags and keys. A
+  audience's scope goes on under the tag its label has under the new `s`, at the epoch so reached; `main`, and an
+  audience the subject names in plain, keep their names. A tag whose label the device does not hold is dropped, and the
+  grant that follows one naming it carries no key for it. A rotation that was waiting is done by this one. The device re-grants as
+  below, naming the new tag as `presence_audience`, and publishes its records again under the new tags and keys. A live
+  grant that admits presence to a sealed audience is followed for the new tag even if it carried no keys (P§12.3). A
   followed grant is not revoked for it, though its audience's tag no longer names any new record: the grantee
   subscribes again presenting the new grant when `presence_audience` differs. Each device of the subject does this
-  when it is given the new key, a sibling's epochs already risen or not; until then what it seals is under the old `s`.
+  when it is given the new key, a sibling's epochs already risen or not. Until the last of them has it, what that one
+  seals is under the old `s`, and one `kid` can name two keys, of which a grantee may lack one; the rotation the last
+  device makes ends that. A device ignores the epoch of a record under a tag its new key replaced or dropped.
 - **Re-granting.** When a scope's epoch rises, by its own rotation or a sibling's record, the device issues, for each
   live grant it issued that carries that scope's key, a grant that follows it (§19.4, spec-gap 150) with the same
   `scope`, `valid_until` and `presence_audience` (for a new key agreement key, the audience's new tag) and the new keys. A rotation changes nothing the grantee may do, so the

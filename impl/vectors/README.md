@@ -527,9 +527,12 @@ endpoint keeps no key state, no grant carries `presence_keys`, nothing rotates, 
   heads the new grant's **chain**, before the old grant's own chain. A re-grant is not an ending: nothing is due and
   nothing is revoked.
 - **A new key agreement key (P§12.5, spec-gaps 215, 236).** At `new_key_agreement_key` every scope rotates at once,
-  whatever its last rotation: each tag that is a key of `tags` is replaced by its value, everywhere the endpoint keeps
-  it (its epochs, the sealed scopes, the audience and scopes of the grants issued); a tag that is not is dropped from
-  the epochs. Every epoch left rises by one, `now` is its last rotation and nothing is due any more. The emissions are those of
+  whatever its last rotation. A scope that is not a tag (`k-` and 16 characters, P§12.1), so `main` or an audience named
+  in plain, keeps its name and is never in `tags`. Each tag that is a key of `tags` is replaced by its value, everywhere the endpoint keeps
+  it: its epochs, the sealed scopes, the audience of every grant issued, whether or not it carried keys, and the scopes of
+  those that did. A tag that is not is dropped from the epochs and the sealed scopes; a grant that names it keeps it as its
+  `presence_audience`, and no grant issued from then on carries a key for it. A `recv` `presence` under a tag so
+  replaced or dropped is ignored with no emission. Every epoch left rises by one, `now` is its last rotation and nothing is due any more. The emissions are those of
   **Rotating**, under the new tags: `rotated` per scope, then the re-grants of the live grants that carried keys, whose
   `presence_audience` and key ids name the new tag.
 - **A sibling's epoch.** `{"recv": {"type": "presence", "from": DEVICE, "subject": S, "kid": K}}` is a verified record

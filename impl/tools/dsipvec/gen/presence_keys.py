@@ -347,6 +347,39 @@ def vectors() -> list[dict]:
         st({"advance": 100}, [rotated("main", 1)], keys({"main": 1, FAMILY: 0}), [G1]),
         st(swap, sorted_rotated({"main": 2, FAM2: 1}), keys({"main": 2, FAM2: 1}), [G1]),
     ], {"sealed": ["main", FAMILY], "grant_ids": []}))
+    W3 = uid("pk-w3", NOW + 20)
+    out.append(ktrace("presence-keys-new-secret-renames-a-grant-without-keys",
+                      "P§12.5 (spec-gap 236): a grant of calls only that names a sealed audience carried no keys and is not "
+                      "followed, but the audience it names is known by its new tag from then on: its renewal carries that.", [
+        *granting("pk-i1", APH, ALICE, G1, INV, audience=FAMILY),
+        st(swap, sorted_rotated({"main": 1, FAM2: 1}), keys({"main": 1, FAM2: 1}), [G1]),
+        st({"local": "renew_grant", "grant": G1, "id": W3, "valid_until": YEAR + 10},
+           [grant_sent(ALICE, G1, W3, INV, YEAR + 10, audience=FAM2)], keys({"main": 1, FAM2: 1}, chains={W3: [G1]}), [W3]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": []}))
+    out.append(ktrace("presence-keys-new-secret-plain-audience",
+                      "P§12.5 (spec-gap 236): an audience the subject names in plain has no tag, so a new key agreement key does "
+                      "not rename it: its scope keeps its name and its epoch rises with the rest.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, audience="work", kids=["main.0", "work.0"]),
+        st({"local": "new_key_agreement_key", "tags": {}},
+           [rotated("main", 1), rotated("work", 1), grant_sent(ALICE, G1, R1, SUB, audience="work", kids=["main.1", "work.1"])],
+           keys({"main": 1, "work": 1}, chains={R1: [G1]}), [R1]),
+    ], {"sealed": ["main"], "grant_ids": [R1]}))
+    out.append(ktrace("presence-keys-new-secret-label-not-held",
+                      "P§12.5 (spec-gap 236): a live grant names a sealed audience whose label this device does not hold. The "
+                      "tag is dropped: the grant that follows names it still and carries the `main` key alone, now and at the "
+                      "next rotation. A record under a tag the new key replaced or dropped is ignored, whatever its epoch.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, audience=OTHER, kids=["main.0", f"{OTHER}.0"]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        st(swap, [*sorted_rotated({"main": 1, FAM2: 1}), grant_sent(ALICE, G1, R1, SUB, audience=OTHER, kids=["main.1"]),
+                  grant_sent(CAROL, G2, R2, SUB, kids=["main.1"])],
+           keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]}), [R1, R2]),
+        st({"recv": record(BLA, BOB, f"{OTHER}.7")}, [], keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]})),
+        st({"recv": record(BLA, BOB, f"{FAMILY}.7")}, [], keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]})),
+        st({"advance": 60}, []),
+        st({"local": "revoke", "grant": R2},
+           [{"revoke": [R2, G2]}, rotated("main", 2), grant_sent(ALICE, R1, R3, SUB, audience=OTHER, kids=["main.2"])],
+           keys({"main": 2, FAM2: 1}, chains={R3: [R1, G1]}), [R3]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2, R3]}))
     out.append(ktrace("presence-keys-new-secret-off",
                       "A device that keeps no presence keys has nothing to rotate when the key agreement key changes "
                       "(spec-gap 236): no grant is followed.", [
