@@ -9,7 +9,8 @@
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
  * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
  * lasts as long as the delegation it bound with — 2.0, spec-gap 234), M§5.7 (2.0, spec-gap 241) / M§14.1 (a grant
- * that follows a grant the owner listed in `grants_held` is solicited and takes its place).
+ * that follows a grant the owner listed in `grants_held` is solicited and takes its place), §19.4 (2.0, spec-gap 240)
+ * / M§14.1 (the inbox's limit is never answered: at it, and at the hold bound, the oldest counted item held gives way).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
  */
@@ -37,6 +38,12 @@ interface Item {
   digest?: string;
   /** Bytes counted against `quota_bytes` (Spec: M§4.3, M§14.3 — spec-gap 99); 0 when the deposit carried none. */
   size: number;
+  /**
+   * The inbox (recipient identity) a counted first-contact item is held for; absent on everything else, a solicited
+   * grant and an introduction with a valid contact token included.
+   * Spec: §19.4 (2.0, spec-gap 240) — only a counted item is in the hold bound and gives way.
+   */
+  inbox?: string;
 }
 
 interface Registration {
@@ -109,7 +116,16 @@ export class Mailbox implements Machine {
    * same id replaces the earlier. No bound is modelled (the trace holds every entry).
    */
   private readonly grantsHeld = new Map<string, string>();
-  private readonly introTimes: { sender: string; recipient: string; at: number }[] = [];
+  /**
+   * Counted deposits, per sender identity: every one that was not answered `policy.rate-limited`, stored or not.
+   * Spec: §19.4 (2.0, spec-gap 240) — "A sender over its own limit is answered `policy.rate-limited`".
+   */
+  private readonly senderTimes: { sender: string; at: number }[] = [];
+  /**
+   * Counted deposits stored, per recipient inbox; a stored one stays in the count after it gave way or expired.
+   * Spec: §19.4 (2.0, spec-gap 240) — the inbox's limit bounds what is held for the recipient and is never answered.
+   */
+  private readonly inboxTimes: { recipient: string; at: number }[] = [];
   /**
    * Owner device → the `expires_at` of the delegation it bound with. Durable: it survives a `restart`.
    * Spec: M§4.3 (2.0, spec-gap 234); §7.4 — the verifier keeps, with the link, the `expires_at` it verified.
@@ -396,33 +412,57 @@ export class Mailbox implements Machine {
     return true;
   }
 
-  /** Spec: M§14.1 (spec-gap 54) — §19.4's relay rules, applied by the mailbox. */
+  /**
+   * A deposited introduction or grant, in the order the vectors README gives for `first_contact`.
+   * Spec: M§14.1 (spec-gap 54) — §19.4's relay rules, applied by the mailbox.
+   * Spec: §19.4 (2.0, spec-gap 240) — a sender over its own limit is answered; the inbox's limit never is, and never
+   * refuses: at it, and at the hold bound, the oldest counted item held for the inbox gives way to the new one.
+   * Spec: §19.4 (2.0, spec-gap 240) — an introduction bearing a valid contact token is counted toward neither rate
+   * limit nor the hold bound, is not passed over for them, and does not give way.
+   * Spec: M§14.1 (spec-gap 81; 2.0, spec-gap 240) — an unsolicited grant takes the introduction budget, is held in
+   * the same bound and gives way like an introduction; a solicited grant is in neither count and does not give way.
+   */
   private firstContact(f: JsonObject): void {
     const [id, from, sender] = [f["id"] as string, f["from"] as string, f["sender_identity"] as string];
+    const recipient = f["recipient"] as string;
     const window = this.ctx.intro_window ?? 3600;
-    const recent = this.introTimes.filter((t) => this.now - t.at < window);
     const limit = this.ctx.intro_limit ?? Infinity;
+    const cap = this.ctx.inbox_cap ?? Infinity;
+    // a deposit made at t is in the window while t > now − window
+    const inWindow = (t: { at: number }): boolean => t.at > this.now - window;
     // M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for —
     // not metered, and the entry is consumed: one introduction, one answer
     // M§14.1 (2.0, spec-gap 241): so is a grant that follows a grant the owner holds, from the identity that issued it;
     // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one
     const session = f["kind"] === "grant" && typeof f["session"] === "string" ? f["session"] : null;
     const solicited = session !== null && (this.follows(id, session, sender) || this.answers(session, sender));
-    if (!solicited) {
-      // rate limits are mandatory, per sender identity and per recipient inbox; an unsolicited grant
-      // is an unmetered write into someone's mailbox otherwise, so it takes the introduction budget
-      const bySender = recent.filter((t) => t.sender === sender);
-      const byInbox = recent.filter((t) => t.recipient === f["recipient"]);
-      const over = bySender.length >= limit ? bySender : byInbox.length >= limit ? byInbox : null;
-      if (over) return this.error(from, id, "policy.rate-limited", { retry_after: over[0]!.at + window - this.now });
-      this.introTimes.push({ sender, recipient: f["recipient"] as string, at: this.now });
+    // §19.4 (2.0, spec-gap 240): an introduction with a token the mailbox found valid is outside both limits and the bound
+    const counted = !solicited && !(f["kind"] === "introduction" && f["token"] === true);
+    if (counted) {
+      // §19.4: the sender's own limit is the one that is answered, with the seconds until its oldest counted
+      // deposit leaves the window; nothing else happens
+      const bySender = this.senderTimes.filter((t) => t.sender === sender && inWindow(t));
+      if (bySender.length >= limit) return this.error(from, id, "policy.rate-limited", { retry_after: bySender[0]!.at + window - this.now });
+      this.senderTimes.push({ sender, at: this.now });
     }
-    // anti-enumeration: an unserved recipient, or a full inbox, is accepted exactly like a held one, then dropped
-    const held = this.items.filter((i) => i.class === "introduction").length;
-    if (!this.ctx.serves.includes(f["recipient"] as string) || (f["kind"] === "introduction" && held >= (this.ctx.inbox_cap ?? Infinity))) {
-      return this.accepted(from, id);
+    // anti-enumeration: an unserved recipient is accepted exactly like a held one, and nothing is held
+    if (!this.ctx.serves.includes(recipient)) return this.accepted(from, id);
+    if (counted) {
+      const held = this.items.filter((i) => i.inbox === recipient);
+      const recent = this.inboxTimes.filter((t) => t.recipient === recipient && inWindow(t)).length;
+      if (held.length > 0 && (recent >= limit || held.length >= cap)) {
+        // §19.4 (2.0, spec-gap 240): at the inbox's limit and at the hold bound the oldest held (the lowest cursor)
+        // gives way, silently
+        const oldest = held.reduce((x, y) => (y.cursor < x.cursor ? y : x));
+        this.items = this.items.filter((i) => i !== oldest);
+      } else if (held.length >= cap) {
+        // §19.4 (2.0, spec-gap 240): nothing held to give way and no room in the bound (a bound of 0) — "accepted
+        // and not held"
+        return this.accepted(from, id);
+      }
+      this.inboxTimes.push({ recipient, at: this.now });
     }
-    const cursor = this.store({ class: f["kind"] as string, until: f["expires_at"] as number });
+    const cursor = this.store({ class: f["kind"] as string, until: f["expires_at"] as number, ...(counted ? { inbox: recipient } : {}) });
     this.accepted(from, id, { cursor });
     this.push(cursor);
   }
