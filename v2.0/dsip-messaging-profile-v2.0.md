@@ -871,7 +871,14 @@ The hub MUST:
    *e + 1*. Refuse any later commit for *e* (which now arrives at epoch *e + 1*) with
    `mailbox.commit-conflict`, a commit that fails validation or M§7.3 with `policy.blocked`, and any
    handshake message for another epoch with `mailbox.stale-epoch`. A standalone proposal for the
-   current epoch is sequenced and fanned out without advancing the epoch. *(2.0, spec-gap 221)* **A hub's view
+   current epoch is sequenced and fanned out without advancing the epoch. *(2.0, spec-gap 224)* **The one
+   standalone proposal is a leave**: a Remove of a leaf of the proposer's own identity (M§7.3). A hub MUST refuse
+   any other standalone proposal (`policy.blocked`), and a member's device MUST drop one it is handed and keep
+   nothing from it (`check: "standalone-proposal"`). Every other change — an Add, a removal of someone else, an
+   Update, a change of the group's extensions — is made by a commit that carries its own proposals, so the member
+   who makes a change is the one who commits it and is shown as its author (M§7.3), and a commit never gathers up
+   what others left pending. A committer includes by reference only the leave proposals M§7.3 has it commit.
+   *(2.0, spec-gap 221)* **A hub's view
    changes only by a commit it orders**: a commit it refuses, for any reason, leaves its epoch, its tree and its
    pending proposals as they were, and the next commit for that epoch is judged against them.
 3. **Bound staleness.** Accept application messages for epoch *e* or *e − 1*; refuse older ones with
@@ -2343,6 +2350,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
+| 224 | M§6.5, M§7.3 | the one standalone proposal is a leave (a Remove of a leaf of the proposer's own identity); every other change is a commit carrying its own proposals; pinned as `standalone-proposal` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |

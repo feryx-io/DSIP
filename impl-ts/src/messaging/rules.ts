@@ -8,7 +8,8 @@
  * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§6.4 (an item is held to its class, spec-gap 223),
  * M§6.5 rule 3 (whose a message of the epoch before is, spec-gap 223), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
- * M§7.1 (what makes a group the personal group, spec-gap 225).
+ * M§7.1 (what makes a group the personal group, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave,
+ * spec-gap 224).
  */
 import type { JsonObject } from "../did.js";
 import { b64urlDecode, ulidSeconds, utf8Decode } from "../encoding.js";
@@ -396,6 +397,22 @@ export function leaveProposals(i: { me: string; proposer: Leaf; removes: Leaf[];
   if (removed.size !== leaves.size) return { action: "wait" };
   if (who === i.me) return { action: "left" };
   return { action: "commit" };
+}
+
+/**
+ * Whether a standalone proposal (one that reaches the group outside a commit) is the one a group takes: a leave, a
+ * Remove of a leaf of the proposer's own identity. A hub refuses any other `policy.blocked` and sequences nothing; a
+ * member's device drops one it is handed and keeps no proposal from it.
+ *
+ * Spec: M§6.5 rule 2 (2.0, spec-gap 224: "The one standalone proposal is a leave: a Remove of a leaf of the
+ * proposer's own identity"), M§7.3 (leaving). The vectors README's `standalone-proposal` row: `accept` when `type`
+ * is `remove` and `target.identity` is `proposer.identity`; otherwise `proposal-not-a-leave` — whatever the type's
+ * name, known or not, and a `remove` that names no target included. The target's device is not compared with the
+ * proposer's: a leave is of the whole identity, so a sibling leaf is one too.
+ */
+export function standaloneProposal(i: { proposer: Leaf; type: string; target?: Leaf }): Verdict {
+  if (i.type === "remove" && i.target !== undefined && i.target.identity === i.proposer.identity) return { verdict: "accept" };
+  return reject("proposal-not-a-leave");
 }
 
 /** The roster rules a member checks on every commit before merging it; the hub checks them too.
