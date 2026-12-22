@@ -251,7 +251,7 @@ interface Revocation {
  *
  * Spec: §7.4 (2.0, spec-gap 232) — an entry of a protected header's `revocations` is verified with the key
  * records the receiver holds and the envelope presents; DHT Hints Profile §4 step 2 — one a credential
- * bundle carries, with the records the node holds and those of every held bundle of the subject.
+ * bundle carries, with the records the hint itself is verified with (the node's and the named bundle's).
  */
 export interface PresentedRevocation {
   /** The record, an envelope object. */
