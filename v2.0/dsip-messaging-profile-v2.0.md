@@ -939,7 +939,9 @@ The hub MUST:
    member once bound; a hub whose own mailbox the resolution names delivers in-process. *(2.0, spec-gap 230)* A hub
    MAY reuse a resolution for a short time (60 s at most is RECOMMENDED) for items with a `seq`, which the gap rule
    recovers when one goes to a mailbox the member has left. A `welcome` and a `group-info` have no `seq` and nothing
-   recovers them: each is delivered on a resolution made for that attempt.
+   recovers them: each is delivered on a resolution made for that attempt (hints are looked up again; a document is
+   as fresh as §8.1's caching allows). An `ephemeral` item, lost by design when it does not arrive, may go on a
+   reused one.
 6. **Keep only what ordering needs.** The hub retains the epoch, the public tree, the latest
    GroupInfo, and its retry queue. It is not a history store. A group's creator publishes the first
    GroupInfo before its first commit: that is what bootstraps the hub's public view, and every

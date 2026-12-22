@@ -7090,6 +7090,15 @@ Vectors (hand-authored): `messaging/leaf-delegation-*` (16), `messaging/lapsed-l
 
 Not vectored: that a device keeps the keys it verified (a SHOULD about storage).
 
+Impl (dsip-rs), each an `Impl:` line there: "binds" also asks what §7.4 asks of any delegation (its type, a `kid` of
+the subject); a delegation with no readable lifetime counts as expired; a retired key matches by `kid` and
+signature; a leaf is `rotated` only on the evidence of a kept key, so one that verifies under no key held is never
+proposed for removal on that ground; with no `key-rotation` record held the rotation counts from the device's first
+step after it saw the document change; a `key-rotation` record is read as a credential, outside the §12.9 window,
+and one with `recovery: true` is not taken (its reason is then unknown: seven days). Open: nothing delivers
+`key-rotation` records to a messaging device yet, so in practice every rotation counts seven days from first sight;
+and whoever holds a retired key can sign a record with any `reason`, which only ever hastens a removal.
+
 ## 229. M§7.5 — when a successor group is created, and members that had not yet granted
 
 **Found** 2026-12-21, implementing 226 in dsip-rs. **Decided (2026-12-21, user): create without waiting for all; add
@@ -7122,5 +7131,9 @@ the old mailbox takes it.
 resolution made for that attempt. Text only. What a hub delivered to a mailbox the member left *before* it moved is
 still lost with that mailbox (M§4.1), as before.
 
-Not vectored: resolution is not in the trace model (it is pinned in dsip-rs's browser suite, as 116 is).
+Not vectored: resolution is not in the trace model (it is pinned in dsip-rs's `dsip-mailbox` discovery test and its
+browser suite, as 116 is).
+
+Impl (dsip-rs): a `did:web` member's document is the one held within the operator's document TTL; an `ephemeral`
+fan-out keeps the connection's resolution (both now said in rule 5).
 
