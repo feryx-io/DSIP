@@ -11,7 +11,7 @@ import { didOf, type Json, type JsonObject, type KeySources } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
 import {
   bindAndWindow, decodeCore, decodePayload, encodedSize, isReject, keySources, mlsKeyRuleHolds, delegationLifetimeHolds, openCredential, parseEnvelope, verifySignature,
-  type Envelope, type ReceiverContext,
+  type Envelope, type PresentedRevocation, type ReceiverContext,
 } from "./envelope.js";
 import { verifyKeyAgreement } from "./key-agreement.js";
 import { didOfRecord, isKeyRecord, KeyRecords } from "./pq.js";
@@ -44,6 +44,8 @@ export interface Bundle {
   records: KeyRecords;
   /** Its `delegation`, when it has one. */
   delegation?: Json;
+  /** Its `revocations`, none of them verified: one that does not verify is ignored when a hint binds. Spec: DHT Hints Profile §2.1 (2.0, spec-gap 232) */
+  revocations: Json[];
 }
 
 /** The payload an envelope claims, read before anything is verified; `null` when it cannot be read. */
@@ -66,6 +68,8 @@ function claimedPayload(envelope: Json | undefined): JsonObject | null {
  * and revocation are judged when a hint binds through it (vectors README, "Checking a bundle").
  * §7.2 — the bundle's `keys` serve its `delegation` and `key_agreement`; the `dsip_keys` either carries
  * in its own header serve it alone.
+ * §7.4 (2.0, spec-gap 232), DHT Hints Profile §2.1 — `revocations` is held to the schema alone (at most 2
+ * envelope objects): an entry that does not verify as a revocation by the subject refuses nothing.
  */
 export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverContext, schemas: SchemaSet): Bundle | Reject {
   if (bytes.length > MAX_BUNDLE_BYTES) return reject("credentials-invalid");
@@ -96,7 +100,8 @@ export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverCon
     const verified = verifyKeyAgreement(bundle["key_agreement"], ctx, schemas, { subject, records: sources.records, atOwnIssuedAt: true });
     if ("verdict" in verified) return reject("key-agreement-invalid");
   }
-  return { records: sources.records, ...(delegation !== undefined ? { delegation } : {}) };
+  const revocations = Array.isArray(bundle["revocations"]) ? bundle["revocations"] : [];
+  return { records: sources.records, revocations, ...(delegation !== undefined ? { delegation } : {}) };
 }
 
 /** The held bundle named `name`, as bytes; `undefined` when none is. */
@@ -111,19 +116,44 @@ function heldBundle(name: Json | undefined, bundles: Json[] | undefined): Buffer
 }
 
 /**
+ * The revocations presented when a hint of `subject` binds: those of every held bundle that passes its
+ * check for that subject, the one the hint names or not.
+ *
+ * Spec: DHT Hints Profile §4 step 2, §7.4 (2.0, spec-gap 232) — a held bundle of another subject, or one
+ * that fails its check, is not read; each record is verified with the key records the node holds and
+ * those of the bundle that carries it (vectors README, "Checking a bundle").
+ */
+function bundleRevocations(subject: Json | undefined, ctx: HintContext, schemas: SchemaSet): PresentedRevocation[] {
+  if (typeof subject !== "string") return [];
+  const held = keySources(ctx);
+  const out: PresentedRevocation[] = [];
+  for (const b of ctx.bundles ?? []) {
+    if (typeof b !== "string") continue;
+    const bundle = checkBundle(Buffer.from(b, "utf8"), subject, ctx, schemas);
+    if (isReject(bundle)) continue;
+    const sources: KeySources = { documents: held.documents, records: bundle.records };
+    for (const record of bundle.revocations) out.push({ record, sources });
+  }
+  return out;
+}
+
+/**
  * Verify a hint and decide whether it replaces `existing`, a record accepted earlier for the subject.
  *
- * Spec: DHT Hints Profile §4 — the header carries no `delegations` and no `dsip_keys`; the envelope is
+ * Spec: DHT Hints Profile §4 — the header carries no `delegations`, no `dsip_keys` and no `revocations`
+ * (§7.4, 2.0, spec-gap 232: they ride in the bundle); the envelope is
  * at most 8,192 bytes; the bundle it names is held and checks out for the hint's subject; the envelope
  * verifies with the bundle's key records and delegation as the ones presented, the delegation live at
- * the hint's own time; `from == subject == verified identity`. §8.3 — higher `seq` wins; a record past
+ * the hint's own time; `from == subject == verified identity`. §4 step 2, §7.4 (2.0, spec-gap 232) — the
+ * revocations of every held bundle that passes its check for the hint's subject count, whichever bundle
+ * the hint names, each verified with the key records the node holds and those of its own bundle. §8.3 — higher `seq` wins; a record past
  * expiration is invalid and carries no authority; two live records with the same `seq` and different
  * content are a warning and the existing one is kept.
  */
 export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet, existing?: Json): Verdict {
   const parsed = parseEnvelope(envelope);
   if (isReject(parsed)) return parsed;
-  if ("delegations" in parsed.header || "dsip_keys" in parsed.header) return reject("hint-header");
+  if (["delegations", "dsip_keys", "revocations"].some((member) => member in parsed.header)) return reject("hint-header");
   // the payload is parsed before the signature here: it names what the signature is checked with
   const core = decodeCore(parsed.bytes);
   if (isReject(core)) return core;
@@ -142,7 +172,8 @@ export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet,
   }
   const opened = verifySignature(parsed, sources);
   if (isReject(opened)) return opened;
-  const bound = bindAndWindow(opened, core, ctx, opened.sources, { delegations: presented, delegationNow: core.issued });
+  const revocations = bundleRevocations(hint["subject"], ctx, schemas);
+  const bound = bindAndWindow(opened, core, ctx, opened.sources, { delegations: presented, delegationNow: core.issued, revocations });
   if (isReject(bound)) return bound;
   if (core.type !== "reachability-hint" || typeof hint["subject"] !== "string" || hint["subject"] !== bound.identity) {
     return reject("hint-subject-mismatch");

@@ -3,7 +3,7 @@
  *
  * Spec: §10.2 (the `ML-DSA-65-Ed25519` signature over the transmitted bytes), §7.2 (`did:dsip` key
  * records, held or presented in `dsip_keys`), §10.3 (payload rules), §7.4 (delegation, its `mls_key`
- * rule and revocation), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
+ * rule and revocation; 2.0, spec-gap 232: revocations presented in the header's `revocations`), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
  * exceptions, P§3), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
@@ -28,6 +28,8 @@ export const MAX_HINT_VALIDITY_S = 3600;
 export const MAX_PRESENCE_VALIDITY_S = 3600;
 /** Spec: §7.2 — a `dsip_keys` of more than 4 entries is a failure of the header's shape. */
 export const MAX_HEADER_KEY_RECORDS = 4;
+/** Spec: §7.4 (2.0, spec-gap 232) — a protected header's `revocations` of more than 4 entries is a failure of the header. */
+export const MAX_HEADER_REVOCATIONS = 4;
 /** Spec: §7.4 (2.0, spec-gap 203) — `mls_key`: the unpadded base64url of 1,312 bytes, exactly 1,750 characters. */
 const MLS_KEY = /^[A-Za-z0-9_-]{1749}[AQgw]$/;
 /** Spec: §7.4 (2.0, spec-gap 231) — D-Delegation, the longest a device delegation lasts, seconds (30 days). */
@@ -110,7 +112,8 @@ function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
  * Stages 2–3: `envelope-shape`, then `header-invalid` → `alg-unsupported` → `kid-invalid`.
  *
  * Spec: §10.2 (one `alg`; every other is rejected), §7.2 (`dsip_keys`: an array of at most 4 strings,
- * judged with the header's shape and so before `alg`), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
+ * judged with the header's shape and so before `alg`), §7.4 (2.0, spec-gap 232) (`revocations`: an array of
+ * at most 4 objects, likewise; whether an entry is a revocation is not judged here), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
  * `did:dsip` in another spelling than the one is `kid-invalid`).
  */
 export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
@@ -131,6 +134,14 @@ export function parseEnvelope(value: Json | undefined, compact = false): Parsed 
   if ("dsip_keys" in header) {
     const keys = header["dsip_keys"];
     if (!Array.isArray(keys) || keys.length > MAX_HEADER_KEY_RECORDS || keys.some((k) => typeof k !== "string")) {
+      return reject("header-invalid");
+    }
+  }
+  if ("revocations" in header) {
+    // §7.4 (2.0, spec-gap 232): more than 4, a value that is not an array, or an entry that is not an object
+    const revocations = header["revocations"];
+    const isObject = (r: Json): boolean => r !== null && typeof r === "object" && !Array.isArray(r);
+    if (!Array.isArray(revocations) || revocations.length > MAX_HEADER_REVOCATIONS || !revocations.every(isObject)) {
       return reject("header-invalid");
     }
   }
@@ -236,21 +247,38 @@ interface Revocation {
 }
 
 /**
+ * A `delegation-revocation` presented with what is being verified, and what it is verified with.
+ *
+ * Spec: §7.4 (2.0, spec-gap 232) — an entry of a protected header's `revocations` is verified with the key
+ * records the receiver holds and the envelope presents; DHT Hints Profile §4 step 2 — one a credential
+ * bundle carries, with the records the node holds and those of the bundle that carries it.
+ */
+export interface PresentedRevocation {
+  /** The record, an envelope object. */
+  record: Json;
+  /** The key sources it is verified with. */
+  sources: KeySources;
+}
+
+/**
  * The revocations that count: signed directly by their subject, `from` = `subject`.
  *
  * Spec: §7.4 (v0.8) — verified by signature and subject, not by a delivery window; found in the
  * verifier's store and in the subject's document (`dsipDelegationRevocations`), in object or compact
  * form in either place. Invalid ones are ignored, one whose signature cannot be checked included.
+ * §7.4 (2.0, spec-gap 232) — and those `presented` alongside (a protected header's `revocations`, a
+ * credential bundle's): one that does not verify as a revocation by its subject is ignored, not a failure.
  * §7.2 (vectors README, "Key records and the credentials an envelope carries") — `sources` is what the
  * envelope being verified is verified with, its own `dsip_keys` and its carrier's included; a
  * revocation's own `dsip_keys` serve that revocation alone.
  */
-function revocationsFor(subject: string, ctx: ReceiverContext, sources: KeySources): Revocation[] {
+function revocationsFor(subject: string, ctx: ReceiverContext, sources: KeySources, presented: PresentedRevocation[] = []): Revocation[] {
   const published = sources.documents[subject]?.["dsipDelegationRevocations"];
   const out: Revocation[] = [];
   // §7.4: a validly signed revocation only removes authority, so neither its source nor its form matters.
-  for (const candidate of [...(ctx.revocations ?? []), ...(Array.isArray(published) ? published : [])]) {
-    const opened = open(candidate, sources, true);
+  const found: PresentedRevocation[] = [...(ctx.revocations ?? []), ...(Array.isArray(published) ? published : [])].map((record) => ({ record, sources }));
+  for (const { record, sources: using } of [...found, ...presented]) {
+    const opened = open(record, using, true);
     if (isReject(opened)) continue;
     const decoded = decodePayload(opened.bytes);
     if (!decoded.ok) continue;
@@ -270,6 +298,8 @@ export interface Presented {
   delegations?: Json[];
   /** The time a delegation's validity is judged at; the receiver's clock when absent. Spec: DHT Hints Profile §4 */
   delegationNow?: number;
+  /** Revocations presented besides the header's own `revocations` (credential bundles'). Spec: §7.4 (2.0, spec-gap 232), DHT Hints Profile §4 */
+  revocations?: PresentedRevocation[];
 }
 
 /**
@@ -286,6 +316,9 @@ export interface Presented {
  * none does, the verdict is the candidates' result latest in the order `delegation-invalid` →
  * `delegation-capability` → `delegation-expired` → `delegation-revoked`, so the order of the candidates
  * never matters (vectors README, "Stage 7 in detail").
+ * §7.4 (2.0, spec-gap 232) — the entries of the header's `revocations` count for this envelope's own
+ * verification, each verified with the key records the receiver holds and the envelope presents
+ * (`sources`), beside those the receiver holds and those `presented` brings.
  */
 function bind(
   device: string,
@@ -298,9 +331,12 @@ function bind(
 ): Reject | null {
   const inHeader = Array.isArray(header["delegations"]) ? header["delegations"] : [];
   const candidates = [...inHeader, ...(presented.delegations ?? []), ...(ctx.delegations ?? [])];
+  // `parseEnvelope` has held the header's `revocations` to an array of objects
+  const carried = Array.isArray(header["revocations"]) ? header["revocations"] : [];
+  const revocations: PresentedRevocation[] = [...carried.map((record) => ({ record, sources })), ...(presented.revocations ?? [])];
   let failure: Reject | null = null;
   for (const d of candidates) {
-    const verdict = checkDelegation(d, device, identity, sources, ctx, capability, presented.delegationNow ?? ctx.now);
+    const verdict = checkDelegation(d, device, identity, sources, ctx, capability, presented.delegationNow ?? ctx.now, revocations);
     if (verdict === "bound") return null;
     if (verdict === "unrelated") continue;
     if (!failure || DELEGATION_CHECK_ORDER.indexOf(verdict.code) > DELEGATION_CHECK_ORDER.indexOf(failure.code)) failure = verdict;
@@ -350,7 +386,8 @@ export function delegationLifetimeHolds(delegation: JsonObject): boolean {
  * 231), capability, validity at `at`, revocation); §7.2 — the subject's key record is one of `sources` (the verifier's store and what the
  * carrying envelope presented) or in the delegation's own `dsip_keys`, which serve the delegation alone:
  * never the carrying envelope, nor the revocations (vectors README, "Key records and the credentials
- * an envelope carries").
+ * an envelope carries"). §7.4 (2.0, spec-gap 232) — `revocations` are those presented with the envelope
+ * the delegation is checked for.
  */
 function checkDelegation(
   candidate: Json,
@@ -360,6 +397,7 @@ function checkDelegation(
   ctx: ReceiverContext,
   capability: string,
   at: number,
+  revocations: PresentedRevocation[] = [],
   compact = false,
 ): "bound" | "unrelated" | Reject {
   const env = asEnvelope(candidate, compact);
@@ -384,7 +422,7 @@ function checkDelegation(
   if (!isInteger(issued_at) || !isInteger(expires_at) || !(issued_at <= at && at < expires_at)) {
     return reject("delegation-expired");
   }
-  const revoked = revocationsFor(identity, ctx, sources).some((r) => r.device === device && issued_at <= r.revoked_at);
+  const revoked = revocationsFor(identity, ctx, sources, revocations).some((r) => r.device === device && issued_at <= r.revoked_at);
   return revoked ? reject("delegation-revoked") : "bound";
 }
 
@@ -407,7 +445,7 @@ export function delegationSubject(
   const decoded = bytes ? decodePayload(bytes) : null;
   const claimed = decoded?.ok ? decoded.value : null;
   if (!claimed || typeof claimed["subject"] !== "string") return reject("delegation-invalid");
-  const verdict = checkDelegation(candidate, device, claimed["subject"], keySources(ctx), ctx, capability, ctx.now, true);
+  const verdict = checkDelegation(candidate, device, claimed["subject"], keySources(ctx), ctx, capability, ctx.now, [], true);
   if (verdict === "bound") {
     return { subject: claimed["subject"], ...(typeof claimed["mls_key"] === "string" ? { mls_key: claimed["mls_key"] } : {}) };
   }
