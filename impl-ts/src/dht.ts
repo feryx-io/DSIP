@@ -44,6 +44,8 @@ export interface Bundle {
   records: KeyRecords;
   /** Its `delegation`, when it has one. */
   delegation?: Json;
+  /** Its `keys` as carried, unpadded base64url. */
+  keys: Json[];
   /** Its `revocations`, none of them verified: one that does not verify is ignored when a hint binds. Spec: DHT Hints Profile §2.1 (2.0, spec-gap 232) */
   revocations: Json[];
 }
@@ -101,7 +103,7 @@ export function checkBundle(bytes: Uint8Array, subject: string, ctx: ReceiverCon
     if ("verdict" in verified) return reject("key-agreement-invalid");
   }
   const revocations = Array.isArray(bundle["revocations"]) ? bundle["revocations"] : [];
-  return { records: sources.records, revocations, ...(delegation !== undefined ? { delegation } : {}) };
+  return { records: sources.records, keys: bundle["keys"] as Json[], revocations, ...(delegation !== undefined ? { delegation } : {}) };
 }
 
 /** The held bundle named `name`, as bytes; `undefined` when none is. */
@@ -120,21 +122,25 @@ function heldBundle(name: Json | undefined, bundles: Json[] | undefined): Buffer
  * check for that subject, the one the hint names or not.
  *
  * Spec: DHT Hints Profile §4 step 2, §7.4 (2.0, spec-gap 232) — a held bundle of another subject, or one
- * that fails its check, is not read; each record is verified with the key records the node holds and
- * those of the bundle that carries it (vectors README, "Checking a bundle").
+ * that fails its check, is not read; they count also when the hint names no bundle. They are verified
+ * with every key record at hand, the node's own and the `keys` of every such bundle, so a revocation in a
+ * bundle that carries no record of the subject is verified with the record another bundle gives (vectors
+ * README, "Checking a bundle"). §7.2 — a record counts for the DID it hashes to, wherever it came from.
  */
 function bundleRevocations(subject: Json | undefined, ctx: HintContext, schemas: SchemaSet): PresentedRevocation[] {
   if (typeof subject !== "string") return [];
   const held = keySources(ctx);
-  const out: PresentedRevocation[] = [];
+  let records = held.records;
+  const carried: Json[] = [];
   for (const b of ctx.bundles ?? []) {
     if (typeof b !== "string") continue;
     const bundle = checkBundle(Buffer.from(b, "utf8"), subject, ctx, schemas);
     if (isReject(bundle)) continue;
-    const sources: KeySources = { documents: held.documents, records: bundle.records };
-    for (const record of bundle.revocations) out.push({ record, sources });
+    records = records.with(bundle.keys);
+    carried.push(...bundle.revocations);
   }
-  return out;
+  const sources: KeySources = { documents: held.documents, records };
+  return carried.map((record) => ({ record, sources }));
 }
 
 /**
@@ -146,7 +152,7 @@ function bundleRevocations(subject: Json | undefined, ctx: HintContext, schemas:
  * verifies with the bundle's key records and delegation as the ones presented, the delegation live at
  * the hint's own time; `from == subject == verified identity`. §4 step 2, §7.4 (2.0, spec-gap 232) — the
  * revocations of every held bundle that passes its check for the hint's subject count, whichever bundle
- * the hint names, each verified with the key records the node holds and those of its own bundle. §8.3 — higher `seq` wins; a record past
+ * the hint names, verified with the key records the node holds and those of every such bundle. §8.3 — higher `seq` wins; a record past
  * expiration is invalid and carries no authority; two live records with the same `seq` and different
  * content are a warning and the existing one is kept.
  */

@@ -113,7 +113,7 @@ function asEnvelope(value: Json | undefined, compact = false): Envelope | null {
  *
  * Spec: §10.2 (one `alg`; every other is rejected), §7.2 (`dsip_keys`: an array of at most 4 strings,
  * judged with the header's shape and so before `alg`), §7.4 (2.0, spec-gap 232) (`revocations`: an array of
- * at most 4 objects, likewise; whether an entry is a revocation is not judged here), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
+ * at most 4 JSON objects, likewise; `{}` passes here and is ignored later; the rule is of every header parsed), §7.2 (2.0, spec-gap 246) (a `kid` whose DID is a
  * `did:dsip` in another spelling than the one is `kid-invalid`).
  */
 export function parseEnvelope(value: Json | undefined, compact = false): Parsed | Reject {
@@ -251,7 +251,7 @@ interface Revocation {
  *
  * Spec: §7.4 (2.0, spec-gap 232) — an entry of a protected header's `revocations` is verified with the key
  * records the receiver holds and the envelope presents; DHT Hints Profile §4 step 2 — one a credential
- * bundle carries, with the records the node holds and those of the bundle that carries it.
+ * bundle carries, with the records the node holds and those of every held bundle of the subject.
  */
 export interface PresentedRevocation {
   /** The record, an envelope object. */
