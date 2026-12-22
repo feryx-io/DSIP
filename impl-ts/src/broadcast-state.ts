@@ -106,6 +106,8 @@ export class Authority {
   private readonly publications = new Map<string, Publication>();
   private subscriptions: Subscription[] = [];
   private readonly bound = new Map<string, string>(); // device → identity
+  /** Identities this authority has seen bind. Spec: §9.3 — targets never seen get the uniform reject. */
+  private readonly seen = new Set<string>();
   private readonly records = new Map<string, Map<string, PresenceRecord>>(); // subject → recordKey → record
   /** device → when its unbind grace runs out. Spec: P§3, P§6 — the grace is per device. */
   private readonly graceUntil = new Map<string, number>();
@@ -319,6 +321,7 @@ export class Authority {
     const holds = held !== undefined && [...held.values()].some((r) => r.device === device);
     if (e["relay"] === "bind") {
       this.bound.set(device, identity);
+      this.seen.add(identity);
       this.graceUntil.delete(device);
     } else {
       this.bound.delete(device);
@@ -343,8 +346,10 @@ export class Authority {
    * something later, it holds across a restart, for as long as it would have held it": grant revocations until
    * `valid_until` (P§7) and the last accepted time of each presence record's device (P§8); "bindings and
    * subscriptions end with the process (… a subscriber renews, §9.3)".
-   * Spec: §9.3, vectors README "Restart" — "After it no device is bound, so a target that was known only through a
-   * bound device (§9.3) is known no longer."
+   * Impl: the identities seen binding (§9.3, the uniform reject for a target never seen) are kept across a restart.
+   * The texts leave it open: the vectors README says "Whether a target known only through a binding … is still
+   * known after a restart is not pinned here: no trace asks it", and §12.9 lists that memory neither among what is
+   * kept nor among what ends with the process.
    */
   private restart(): void {
     // Subscriptions first: with none left, the unbinds below have nobody to notify.
@@ -495,10 +500,9 @@ export class Authority {
    * grant (its `presence_audience`), (3) a capability issued for the target, (4) the authority's policy (its
    * audience); with no policy, only (1)–(3) admit. A `subscribe` naming only `publication` keeps the publication
    * rules: a policy (public or allow) or a capability, under a policy.
-   * Spec: §9.3 (spec-gap 149 (a)) — a presence target is known when it is an identity of `context.identities` (the
-   * identities the authority knows its devices by), has a bound device, or a policy or an issued capability names it
-   * (vectors README, "Classes"); a binding that ended, by an unbind or a restart (§12.9, 2.0, spec-gap 235), is no
-   * knowledge of it. A publication target must also be published.
+   * Spec: §9.3 (spec-gap 149 (a)) — a target is "seen" when a policy or an issued capability names it, a device of it
+   * has bound here, or it is an identity of `context.identities` (the identities the authority knows its devices by);
+   * a publication target must also be published.
    * Spec: §9.3 (2.0, spec-gap 238) — a class this authority does not serve (it serves `presence` and
    * `publication`), an unregistered one included, admits nothing: a `subscribe` is admitted only when it names at
    * least one served class and every served class it names admits it, each by its own rule and its own
@@ -508,7 +512,7 @@ export class Authority {
     Pick<Subscription, "own" | "grant" | "audience"> | undefined {
     const policy = this.policy.get(target);
     const capability = this.capabilities.get(m["capability"] as string) === target;
-    const known = policy !== undefined || [...this.bound.values()].includes(target) || Object.values(this.ctx.identities ?? {}).includes(target)
+    const known = policy !== undefined || this.seen.has(target) || Object.values(this.ctx.identities ?? {}).includes(target)
       || [...this.capabilities.values()].includes(target);
     const byPolicy = policy !== undefined && (policy.mode === "public" || policy.allow.includes(subscriber));
     // §9.3 (spec-gap 238): an unserved class contributes nothing; with no served class named, nothing admits
