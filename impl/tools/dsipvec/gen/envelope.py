@@ -102,6 +102,29 @@ def vectors() -> list[dict]:
     out.append(env_vector("payload-float-nested", "A float deep inside the media offer is still a wire-format violation.",
                           ["§10.3"], _raw_signed(json.dumps(inv).replace('"channels": [1, 2]', '"channels": [1.5, 2]'), "alice-phone"),
                           reject("payload-float")))
+    # §10.3 (spec-gap 247): a number is an integer from −(2^53−1) to 2^53−1 written with digits only
+    def num(vid, desc, text, expect=reject("payload-float")):
+        raw = json.dumps(inv)
+        assert raw.count('"channels": [1, 2]') == 1
+        out.append(env_vector(f"payload-integer-{vid}", desc, ["§10.3"],
+                              _raw_signed(raw.replace('"channels": [1, 2]', f'"channels": [{text}, 2]'), "alice-phone"), expect))
+    num("above-range", "2^53 is one past the largest integer of the wire format.", "9007199254740992")
+    num("below-range", "−2^53 is one past the smallest.", "-9007199254740992")
+    num("two-to-the-64", "2^64, which no 64-bit integer holds.", "18446744073709551616")
+    num("exponent", "1e3 is the integer 1000 written with an exponent: not the wire format's integer.", "1e3")
+    num("negative-zero", "-0 is not written as the wire format writes zero.", "-0")
+    edge = json.dumps(inv)
+    assert edge.count(f'"issued_at": {NOW}') == 1
+    out.append(env_vector("payload-integer-largest", "issued_at is 2^53−1, the largest integer of the wire format: the "
+                          "payload parses, and the envelope is refused for its times (`expires_at` is before it: stage 8), not for its number.", ["§10.3", "§12.9"],
+                          _raw_signed(edge.replace(f'"issued_at": {NOW}', '"issued_at": 9007199254740991'), "alice-phone"),
+                          reject("expiry-order")))
+    ap = F.KEYS["alice-phone"]
+    for vid, desc, x, exp in (
+            ("above-range", "A protected header member above the range: the header is held to the payload's rule.", 2 ** 53,
+             reject("header-invalid")),
+            ("float", "A float in the protected header.", 1.5, reject("header-invalid"))):
+        out.append(env_vector(f"header-number-{vid}", desc, ["§10.3", "§10.2"], E.sign(inv, ap, ap.kid, {"x-count": x}), exp))
     out.append(env_vector("payload-not-utf8", "Payload bytes are not valid UTF-8.", ["§10.3"],
                           E.sign_bytes(b'{"type":"invite","x":"\xff\xfe"}', F.KEYS["alice-phone"], F.kid("alice-phone")),
                           reject("payload-not-utf8")))
@@ -412,6 +435,10 @@ def delegation_edge_vectors(inv: dict) -> list[dict]:
     held("delegation-with-float-names-nothing", "The delegation's payload holds a float beside `subject` and `device`: "
          "§10.3 refuses the payload, so it names no pair and links nothing. It is not `delegation-invalid`.",
          [custom(lambda p: {**p, "weight": 1.5})], reject("signer-mismatch"))
+
+    held("delegation-with-integer-out-of-range-names-nothing", "The delegation's `issued_at` is 2^63−2: §10.3 refuses the "
+         "payload (spec-gap 247), so it names no pair and links nothing, as with a float.",
+         [custom(lambda p: {**p, "issued_at": 2 ** 63 - 2})], reject("signer-mismatch"))
 
     # --- the order of the checks on one delegation: invalid, capability, expired, revoked
     nocap_expired = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",), issued_at=NOW - 200000,

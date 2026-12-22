@@ -7511,3 +7511,33 @@ Choices considered:
 
 **Chosen: (a), as SHOULDs.** Hints §4 "A full store", a sentence in §7. A node with no overlay id sheds by expiry
 (the one case of (b)). Nodes only. No vectors: nothing here is a verdict, and the vectors README says so.
+
+## 247. §10.3, schemas — the range of an integer in a payload
+
+**Found** 2026-12-20, reviewing §10.3 with the schemas. **Decided (2026-12-22, user): (a).**
+
+§10.3: "Avoid floating point values", "Use integer timestamps". The schemas' `timestamp` is `{"type": "integer",
+"minimum": 0}`. Nothing bounded an integer. Three other kinds in the suite already state I-JSON's range (`did-webvh`,
+the transparency and number kinds), after spec-gap 101; the envelope pipeline stated none, and no envelope vector
+carried an integer above 2^53. Also unsaid: whether `1.0`, `1e3` or `-0` is "non-integer" for `payload-float`.
+
+Observed before the change (actual against actual, with the vectors below): the Python harness and impl-ts both
+refused `1e3` and accepted 2^53, −2^53, 2^64 and `-0` in a payload, and accepted any number in a protected header.
+dsip-rs was not observed; it is measured when its change lands.
+
+Choices considered:
+
+- **(a)** the I-JSON range, at the parse: every number in a payload, a protected header, a sealed plaintext and a
+  bundle is an integer from −(2^53−1) to 2^53−1 written with digits only; anything else is `payload-float`;
+- **(b)** bound timestamps only, in the schema;
+- **(c)** as written.
+
+**Chosen: (a), keeping the code `payload-float`** (`header-invalid` for a header, `credentials-invalid` for a bundle;
+a delegation or revocation holding such a number names nothing, by the one parse of spec-gap 207). `-0` is refused:
+it is not how the format writes zero, and parsers disagree on what it is. §10.3; vectors README (`payload-float`,
+`header-invalid`). Receivers in any order; no honest sender is affected.
+
+Vectors (hand-authored): `envelope/payload-integer-above-range`, `-below-range`, `-two-to-the-64`, `-exponent`,
+`-negative-zero`, `-largest` (2^53−1 parses; `expiry-order`), `envelope/header-number-above-range`, `-float`,
+`envelope/delegation-with-integer-out-of-range-names-nothing`, `dht/bundle-integer-out-of-range`,
+`messaging/mls-conversation-bytes-integer-out-of-range`, `-negative-zero`.

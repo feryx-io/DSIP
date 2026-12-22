@@ -41,9 +41,22 @@ def has_lone_surrogate(v) -> bool:
     return False
 
 
+MAX_INTEGER = 2 ** 53 - 1  # §10.3 (spec-gap 247): the I-JSON range
+
+
+def parse_int(text: str):
+    """§10.3 (spec-gap 247): `-0` is not an integer of the wire format; it is kept as a float so that it is refused."""
+    return -0.0 if text == "-0" else int(text)
+
+
 def _has_float(v) -> bool:
+    """§10.3 (spec-gap 247): whether any number is not an integer from −(2^53−1) to 2^53−1 written with digits only."""
+    if isinstance(v, bool):
+        return False
     if isinstance(v, float):
         return True
+    if isinstance(v, int):
+        return abs(v) > MAX_INTEGER
     if isinstance(v, dict):
         return any(_has_float(x) for x in v.values())
     return isinstance(v, list) and any(_has_float(x) for x in v)
@@ -56,7 +69,7 @@ def parse_payload(raw: bytes, core_shape: bool = True) -> tuple[Verdict, dict | 
     except UnicodeDecodeError:
         return Verdict.reject("payload-not-utf8"), None
     try:
-        payload = json.loads(text, parse_constant=_no_constant)
+        payload = json.loads(text, parse_constant=_no_constant, parse_int=parse_int)
     except (ValueError, RecursionError):
         return Verdict.reject("payload-not-json"), None
     # §10.3 (spec-gap 188): a lone surrogate, escaped or not, in any string or member name is not a payload

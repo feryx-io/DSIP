@@ -2189,6 +2189,10 @@ def mls_layer_vectors():
     conv("lone-surrogate", "Extension data whose string holds a lone surrogate escape is not §10.3 JSON (spec-gap 188).",
          json.dumps(ext, separators=(",", ":")).encode()[:-1] + b',"x_note":"\\ud83d"}', reject("payload-not-json"))
     conv("float", "A float anywhere violates §10.3.", json.dumps({**ext, "version": 1.5}).encode(), reject("payload-float"))
+    conv("integer-out-of-range", "An integer above 2^53−1 violates §10.3 like a float (spec-gap 247).",
+         json.dumps({**ext, "version": 2 ** 53}).encode(), reject("payload-float"))
+    conv("negative-zero", "-0 likewise.", json.dumps({**ext, "version": 0}).replace('"version": 0', '"version": -0').encode(),
+         reject("payload-float"))
     conv("missing-hub", "The hub is required.", json.dumps({"conversation": CONV, "kind": "group"}).encode(), reject("schema-invalid"))
 
     # --- AES-GCM formats: stored = nonce(12) ‖ ciphertext ‖ tag(16). Expected values come from pyca/cryptography;
