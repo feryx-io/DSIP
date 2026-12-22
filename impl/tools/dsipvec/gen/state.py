@@ -1252,6 +1252,25 @@ def vectors() -> list[dict]:
         fcstep({"local": "place_call", "session": sid, "to": BOB},
                [S(type="invite", to=BOB, session=sid, grant=G1), TS("T-Establish", 15)], {sid: sess("initiator", "INVITING")}),
     ], policy={}))
+    out.append(fctrace("first-contact-initiator-answer-from-another-identity",
+                       "Sender side: a grant that names the introduction we sent to Bob, signed by a device of Carol's, is no "
+                       "answer to it: it is dropped as one that names nothing, the request stays pending, and Bob's own "
+                       "grant is then held (§19.4, spec-gap 239).", ALICE_SELF, [
+        fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup."},
+               [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.")], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("grant", "grant-c", CAR, I1, NOW + 3, scope=["dsip.invite"], valid_until=year)},
+               [{"drop": "unknown-introduction"}], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("grant", "grant-1", BPH, I1, NOW + 5, scope=["dsip.invite"], valid_until=year)},
+               [UI("granted", by=BOB)], {}, contacts(grants_held=[G1])),
+    ], policy={}))
+    out.append(fctrace("first-contact-initiator-answer-from-another-device",
+                       "Sender side: the introduction went to Bob's identity; a grant from any device that acts for Bob "
+                       "answers it, here his laptop (§19.4, spec-gap 239).", ALICE_SELF, [
+        fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup."},
+               [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.")], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("grant", "grant-1", BLA, I1, NOW + 5, scope=["dsip.invite"], valid_until=year)},
+               [UI("granted", by=BOB)], {}, contacts(grants_held=[G1])),
+    ], policy={}))
     out.append(fctrace("first-contact-initiator-regranted",
                        "Sender side: a grant that follows the grant we hold replaces it (spec-gap 150); one naming a grant we do "
                        "not hold, or a grant held from another identity, is dropped as unknown-introduction; the next invite "

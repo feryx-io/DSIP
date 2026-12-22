@@ -218,6 +218,13 @@ def message_vectors():
       ["M§5.7", "M§14.1"], msg("mailbox-config", "cfg-is", BPH, MBX_B, subject=BOB, introductions_sent=[uid("intro-out")]), accept())
     m("mailbox-config-introductions-sent-not-ulid-refused", "introductions_sent holds introduction ids: ULIDs.",
       ["M§5.7"], msg("mailbox-config", "cfg-is2", BPH, MBX_B, subject=BOB, introductions_sent=["01HZINTROABC"]), reject("schema-invalid"))
+    m("mailbox-config-introductions-valid", "An owner device lists an introduction it sent with the identity it was sent to.",
+      ["M§5.7", "M§14.1"], msg("mailbox-config", "cfg-in", BPH, MBX_B, subject=BOB,
+                              introductions=[{"id": uid("intro-out"), "to": ALICE}]), accept())
+    m("mailbox-config-introductions-without-to-refused", "An entry says whose answer is expected.", ["M§5.7"],
+      msg("mailbox-config", "cfg-in2", BPH, MBX_B, subject=BOB, introductions=[{"id": uid("intro-out")}]), reject("schema-invalid"))
+    m("mailbox-config-introductions-bare-id-refused", "A bare id belongs in introductions_sent.", ["M§5.7"],
+      msg("mailbox-config", "cfg-in3", BPH, MBX_B, subject=BOB, introductions=[uid("intro-out")]), reject("schema-invalid"))
     m("mailbox-config-unknown-mode-refused", "An unregistered mailbox mode is refused.", ["M§4.4", "M§16"],
       msg("mailbox-config", "cfg2", BPH, MBX_B, subject=BOB, mode="archive-forever"),
       reject("mailbox-mode-unsupported", "mailbox.unsupported-mode"))
@@ -2928,6 +2935,40 @@ def first_contact_vectors():
                          (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
                          ({"restart": {}}, [], ms([c(1), c(2)])),
                          (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                     ]))
+    def to_cfg(label="cfg-in", to=ALICE, **more):
+        return {"config": {"id": uid(label), "device": BPH, "introductions": [{"id": SENT, "to": to}], **more}}
+    out.append(trace("mailbox-solicited-grant-from-the-identity-introduced-to",
+                     "The owner's device lists the introduction with the identity it was sent to. That identity's grant is the "
+                     "answer asked for: stored though its sender is over its budget (spec-gap 239).", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(), [macc(BPH, "cfg-in")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i3"), limited("i3"), ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                     ]))
+    out.append(trace("mailbox-grant-from-another-identity-is-unsolicited",
+                     "The introduction went to Carol. A grant naming it from Alice is not its answer: it takes the introduction "
+                     "budget like any unsolicited grant, twice stored and then limited, and the entry stays, so Carol's grant, "
+                     "which is the answer, is stored whatever the inbox has taken (spec-gap 239).", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(to=CAROL), [macc(BPH, "cfg-in")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (grant_ev("g2", session=SENT), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g3", session=SENT), limited("g3"), ms([c(1), c(2)])),
+                         ({"first_contact": {**grant_ev("g4", session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}},
+                          [acc_c(CPH, "g4", 3)], ms([c(1), c(2), c(3)])),
+                         ({"first_contact": {**grant_ev("g5", session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}},
+                          limited("g5")[:0] + [{"error": {"to": CPH, "in_reply_to": uid("g5"), "reason": "policy.rate-limited", "retry_after": 3600}}],
+                          ms([c(1), c(2), c(3)])),
+                     ]))
+    out.append(trace("mailbox-introductions-survive-restart-and-win-over-the-bare-list",
+                     "The entries are durable, and an id listed both ways is held to its `to`: after a restart Alice's grant "
+                     "naming an introduction sent to Carol is still unsolicited.", grefs + ["M§5.7", "M§6.6"], T, ctx, [
+                         (to_cfg(to=CAROL, introductions_sent=[SENT]), [macc(BPH, "cfg-in")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         ({"restart": {}}, [], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), limited("g1"), ms([c(1), c(2)])),
                      ]))
     out.append(trace("mailbox-introduction-inbox-bound-silent",
                      "Past the bounded inbox an introduction is accepted and not held, silently (§19.4 RECOMMENDED 16).",

@@ -1,0 +1,123 @@
+{
+  "vector": "state/first-contact-initiator-answer-from-another-identity",
+  "format": 1,
+  "kind": "state",
+  "description": "Sender side: a grant that names the introduction we sent to Bob, signed by a device of Carol's, is no answer to it: it is dropped as one that names nothing, the request stays pending, and Bob's own grant is then held (§19.4, spec-gap 239).",
+  "spec_ref": [
+    "§19.4"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    },
+    "policy": {}
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "introduce",
+          "id": "01K742SG008KG93RNF92TESQ98",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+          "purpose": "Met at the meetup."
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "introduction",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "id": "01K742SG008KG93RNF92TESQ98",
+                "purpose": "Met at the meetup."
+              }
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": [
+              "01K742SG008KG93RNF92TESQ98"
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "grant",
+            "id": "01K742SJXRH54PRCZADD3KDNVP",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "session": "01K742SG008KG93RNF92TESQ98",
+            "scope": [
+              "dsip.invite"
+            ],
+            "valid_until": 1791536000
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "drop": "unknown-introduction"
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [],
+            "requests": [],
+            "pending_sent": [
+              "01K742SG008KG93RNF92TESQ98"
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "grant",
+            "id": "01K742SMW89Y0PJMQ89X1MZA2G",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "session": "01K742SG008KG93RNF92TESQ98",
+            "scope": [
+              "dsip.invite"
+            ],
+            "valid_until": 1791536000
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "ui": "granted",
+              "by": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+            }
+          ],
+          "sessions": {},
+          "contacts": {
+            "allow": [],
+            "grants_issued": [],
+            "grants_held": [
+              "01K742SMW89Y0PJMQ89X1MZA2G"
+            ],
+            "requests": [],
+            "pending_sent": []
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

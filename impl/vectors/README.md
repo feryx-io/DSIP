@@ -601,7 +601,7 @@ Only the sessions / attempts named in `expect` are compared (`{}` names none); `
 | `{"ui": "ended", "reason": …}` | session reached ENDED because of a remote message or timer |
 | `{"ui": "glare_retry"}` | equal-id glare; MAY retry after 1–4 s |
 | `{"ui": "introduction_received", "from": IDENTITY, "token": true?}` | requests surface (§19.4) — never a ring |
-| `{"ui": "granted", "by": IDENTITY}` / `{"ui": "introduction_rejected", "reason": …}` | sender-side outcomes. A received `grant` is held when its `session` names an introduction we sent (which is then no longer pending), or (spec-gap 150) a grant we hold from the same identity (the signer's) whose `valid_until` has not passed, which it then replaces in `grants_held`; otherwise `drop unknown-introduction` |
+| `{"ui": "granted", "by": IDENTITY}` / `{"ui": "introduction_rejected", "reason": …}` | sender-side outcomes. A received `grant` is held when its `session` names an introduction we sent **and its signer's identity is the one that introduction was sent to** (the `to` of the `introduce`, or the identity that device acts for; spec-gap 239), which is then no longer pending, or (spec-gap 150) a grant we hold from the same identity (the signer's) whose `valid_until` has not passed, which it then replaces in `grants_held`; otherwise `drop unknown-introduction` |
 | `{"queue": {"to": IDENTITY, "type": "introduction"}}` | relay queued an introduction for an unbound identity |
 | `{"ui": "error", "reason": …}` | a received `error` is surfaced; no state change |
 | `{"info": {"about": …}}` | an `info` with a recognized `about` is handed to the binding |
@@ -990,7 +990,10 @@ out, whether that deposit is then admitted or refused (spec-gap 88). Only that e
 below `handover_seq` fills to store; when nothing was missing, an old hub's item at or below the highest stored stays a
 redelivery (spec-gap 93). A `first_contact` of kind `grant` may carry `session`, the introduction it answers: when that id is
 one the owner's device listed in a `config` `introductions_sent`, the grant is solicited — not counted, not limited, and
-the entry is consumed (one introduction, one answer; the list survives a restart). Pushes go to the bound devices in device (DID) order, never to the device that made the deposit.
+the entry is consumed (one introduction, one answer; the list survives a restart). A `config` may instead list
+`introductions: [{id, to}]` (spec-gap 239; durable likewise): a grant whose `session` is such an `id` is solicited only
+when its `sender_identity` is that `to`, and consumes the entry; from another identity it is an unsolicited grant
+(counted and limited) and the entry stays. An id listed both ways is held to its `to`. Pushes go to the bound devices in device (DID) order, never to the device that made the deposit.
 
 Trace emission order: `accepted`/`error` first, then fan-out or pushes in identity/device order,
 then welcomes. Cursors are `c:` + 16 lowercase hex digits (Impl). Grants in mailbox traces are

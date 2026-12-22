@@ -2065,7 +2065,7 @@ Constraints that keep the request channel spam-bounded:
 
 Three outcomes, deliberately including silence:
 
-1. **`grant`** — the recipient (or their authority, per policy) issues a signed contact grant:
+1. **`grant`** — the recipient issues a signed contact grant. *(2.0, spec-gap 239)* The answer to an introduction, a `grant` or a `reject`, is the introduced identity's: the sender of an introduction keeps the identity it was sent to (its `to`, or the identity the device in `to` acts for), and a `grant` or `reject` whose `session` names that introduction answers it only when its signer acts for that identity (§7.4; any of its devices, or a service it delegated as one). From anyone else it is handled as one that names nothing, and the request stays pending. A grant in an authority's own name answers nothing: what a grant later admits is admitted by a grant *from the callee*.
 
 ```json
 {
