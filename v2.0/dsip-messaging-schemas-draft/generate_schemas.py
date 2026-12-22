@@ -259,6 +259,11 @@ MESSAGES = {
             "required": ["id", "to"], "additionalProperties": False},
             "description": "Introductions the owner has sent, each with the identity it was sent to (M§5.7, "
                            "spec-gap 239): a grant deposit answering one is solicited only from that identity."},
+        "grants_held": {"type": "array", "maxItems": 256, "items": {
+            "type": "object", "properties": {"id": {"$ref": "#/$defs/ulid"}, "from": {"$ref": "#/$defs/did"}},
+            "required": ["id", "from"], "additionalProperties": False},
+            "description": "Grants the owner holds, each with the identity that issued it (M§5.7, spec-gap 241): a "
+                           "grant deposit from that identity that follows one is solicited."},
         "release": {"type": "boolean",
                     "description": "true ends the identity's enrolment at this mailbox (M§4.1, spec-gap 130); the "
                                    "other fields are not applied. false is the same as absent."},

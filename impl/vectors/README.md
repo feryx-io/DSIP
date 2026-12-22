@@ -1025,7 +1025,7 @@ the entry is consumed (one introduction, one answer; the list survives a restart
 `introductions: [{id, to}]` (spec-gap 239; durable likewise): a grant whose `session` is such an `id` is solicited only
 when its `sender_identity` is that `to`, and consumes the entry; from another identity it is an unsolicited grant
 (counted and limited) and the entry stays. `to` is an identity and the comparison is of the two strings. An id listed
-both ways is held to its `to`, and the answer that consumes it consumes both entries (one introduction, one answer). Pushes go to the bound devices in device (DID) order, never to the device that made the deposit.
+both ways is held to its `to`, and the answer that consumes it consumes both entries (one introduction, one answer). A `config` may list `grants_held: [{id, from}]` (spec-gap 241; durable likewise, added to what is held, a later entry for the same `id` replacing the earlier): a grant deposit whose `session` is such an `id`, when no introduction entry of either kind has that id, is solicited only when its `sender_identity` is that `from` (the two strings); the entry is then removed and `{id: the deposit's own id, from}` added, whether or not the deposit is stored (a recipient not served, below, changes nothing here: the mailbox serves the owner that listed it). From another identity it is counted and limited and the entry stays. The trace holds every entry: no bound is modelled. Pushes go to the bound devices in device (DID) order, never to the device that made the deposit.
 
 Trace emission order: `accepted`/`error` first, then fan-out or pushes in identity/device order,
 then welcomes. Cursors are `c:` + 16 lowercase hex digits (Impl). Grants in mailbox traces are

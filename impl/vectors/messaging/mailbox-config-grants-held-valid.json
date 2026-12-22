@@ -1,0 +1,41 @@
+{
+  "vector": "messaging/mailbox-config-grants-held-valid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An owner device lists a grant it holds with the identity that issued it.",
+  "spec_ref": [
+    "M§5.7",
+    "M§14.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "message",
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "messaging/2.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "mailbox-config",
+      "id": "01K742SG00F8GD89PQ43R642HT",
+      "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "to": "did:web:mbx.bob.example",
+      "subject": "did:web:example.com:users:bob",
+      "grants_held": [
+        {
+          "id": "01K742SG00Z04W40AG6VQ8JDK5",
+          "from": "did:web:alice.example"
+        }
+      ],
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

@@ -7430,3 +7430,28 @@ the kind had none). Ties go to the one put first, never to the one just put. Nod
 the bundle just before the hint.
 
 Vectors (hand-authored): `dht/bundle-store-*` (10).
+
+## 241. M§14.1, M§5.7 — a grant that follows a grant, at the mailbox
+
+**Found** 2026-12-20, reviewing M§14.1 with §19.4. **Decided (2026-12-22, user): (a).**
+
+M§14.1: a `grant` whose `session` names an introduction the owner listed is solicited; "Any other `grant` is an
+unsolicited write into the mailbox and takes the introduction budget, per sender identity and per recipient inbox,
+exactly like an introduction." A renewal (§19.4 "Renewing a grant", spec-gap 213), a re-grant for a rotated key
+(P§12.5), a changed share or card (spec-gaps 150, 192) and a grant given back (spec-gap 216) all name a grant, not
+an introduction. They are the traffic of existing contacts and were counted with first contact.
+
+Choices considered:
+
+- **(a)** the owner lists the grants it holds: `mailbox-config` `grants_held: [{id, from}]`; a grant deposit that
+  follows a listed one, from that identity, is solicited, and its own id takes the entry's place;
+- **(b)** a budget of their own for grants that name no listed introduction, per sender identity;
+- **(c)** as written.
+
+**Chosen: (a).** M§5.7 (`grants_held`), M§14.1; `mailbox-config` schema; vectors README (kind `messaging`, mailbox
+trace). An id is looked for among the introductions first. The mailbox learns nothing it does not see already.
+Order of deployment: mailboxes before clients (the schema must admit the member).
+
+Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
+`messaging/mailbox-grant-following-a-held-grant`, `-from-another-identity`, `mailbox-grant-following-an-unlisted-grant`,
+`mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`.

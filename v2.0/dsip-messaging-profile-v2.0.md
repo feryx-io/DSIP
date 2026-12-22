@@ -717,6 +717,15 @@ An owner device configures its own mailbox:
   anyone else it is an unsolicited grant and the entry stays for the real answer. A device lists an introduction
   here; `introductions_sent`, which cannot say whose answer is expected, is kept for devices that do not yet, and
   an id listed in both is held to its `to`, and its answer consumes both entries.
+- `grants_held` *(2.0, spec-gap 241)* lists grants the owner holds as `{id, from}`, `from` being the identity that
+  issued the grant (at most 256 per message; durable, and added to what the mailbox holds, as above). A `grant`
+  deposit that follows a listed grant (core §19.4: its `session` names that `id`) and whose signer acts for that
+  `from` is what an existing contact sends (a renewal, a changed share or card, a re-grant for a rotated key), not
+  a request: it is solicited (M§14.1), and its own `id` takes the listed entry's place, so the grant that follows
+  it is solicited in turn without the device listing anything. From anyone else it is an unsolicited grant and
+  the entry stays. A device lists a grant when it comes to hold it by any other way than through this mailbox
+  (over a relay, or at another mailbox), and need not unlist one. An id is looked for among the introductions
+  first. A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).
@@ -1973,7 +1982,7 @@ identity it does not serve — or beyond its bounded inbox — exactly as it acc
 drops it, and holds what it keeps only until the envelope's `expires_at`. (spec-gap 81) The rate limits cover whatever
 is deposited this way, with one exception: a `grant` whose `session` names an introduction the owner sent
 (`mailbox-config` `introductions` or `introductions_sent`, M§5.7) is solicited — it is not counted and not limited, and it consumes the
-entry, so one introduction admits one answer; *(2.0, spec-gap 239)* for an entry that names whom the introduction went to, only a grant signed for that identity is. Any other `grant` is an unsolicited write into the mailbox and takes the
+entry, so one introduction admits one answer; *(2.0, spec-gap 239)* for an entry that names whom the introduction went to, only a grant signed for that identity is. *(2.0, spec-gap 241)* A `grant` that follows a grant the owner holds (`grants_held`, M§5.7), signed for the identity that issued that grant, is solicited likewise, and takes its place in the list. Any other `grant` is an unsolicited write into the mailbox and takes the
 introduction budget, per sender identity and per recipient inbox, exactly like an introduction. A device renders a delivered
 introduction as a request, never as a message, and verifies a delivered grant as a credential: its
 signature and the binding of its signer to `from`, not its delivery window, which has passed.

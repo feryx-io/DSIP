@@ -1,0 +1,40 @@
+{
+  "vector": "messaging/mailbox-config-grants-held-without-from-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An entry says whose grant it is.",
+  "spec_ref": [
+    "M§5.7"
+  ],
+  "context": {},
+  "input": {
+    "check": "message",
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "messaging/2.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "mailbox-config",
+      "id": "01K742SG007N00J53DXRXR80CR",
+      "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "to": "did:web:mbx.bob.example",
+      "subject": "did:web:example.com:users:bob",
+      "grants_held": [
+        {
+          "id": "01K742SG00Z04W40AG6VQ8JDK5"
+        }
+      ],
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}
