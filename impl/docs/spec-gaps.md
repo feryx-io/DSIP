@@ -7187,5 +7187,5 @@ Choices considered:
 **Chosen: (a).** §9.3; vectors README "Classes". `events` stays as sent (it is what a renewal matches).
 
 Vectors (hand-authored): `state/subscribe-unserved-class-admits-nothing`, `-beside-presence`,
-`state/subscribe-each-served-class-by-its-own-rule`, `state/broadcast-authority-unserved-class`,
+`state/subscribe-each-served-class-by-its-own-rule`, `state/broadcast-authority-unserved-class`, `state/broadcast-authority-both-classes-one-body`,
 `semantic/subscribe-unregistered-class*` (4).

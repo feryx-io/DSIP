@@ -1,0 +1,207 @@
+{
+  "vector": "state/broadcast-authority-both-classes-one-body",
+  "format": 1,
+  "kind": "state",
+  "description": "A public stream the authority holds a policy for is a target both rules know. A subscribe naming presence and publication is admitted by each, gets one first notify with the publication body, and follows the publication (§9.3, spec-gap 238).",
+  "spec_ref": [
+    "§9.3",
+    "§22.1"
+  ],
+  "context": {
+    "component": "authority",
+    "start": 1760000000,
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "policy",
+          "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+          "mode": "public"
+        },
+        "expect": {
+          "emit": []
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "publish",
+            "id": "01K742SG0074WB0CYKD4EVTQAF",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "publisher": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "stream_id": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+            "state": "live",
+            "variants": [
+              {
+                "id": "main-opus",
+                "media": [
+                  "audio"
+                ],
+                "codec": "codec:audio/opus",
+                "transport": "transport:webrtc",
+                "uri": "wss://live.example/main"
+              },
+              {
+                "id": "main-aac-hls",
+                "media": [
+                  "audio"
+                ],
+                "codec": "codec:audio/aac",
+                "transport": "transport:hls",
+                "uri": "https://live.example/main.m3u8"
+              }
+            ],
+            "expires_at": 1760000300
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "publication": {
+                "stream": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+                "state": "live"
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "subscribe",
+            "id": "01K742SGZ8J9J7XY75S4YY8Y78",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+            "events": [
+              "presence",
+              "publication"
+            ],
+            "expires_in": 600
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+                "subscription": "01K742SGZ8J9J7XY75S4YY8Y78",
+                "seq": 1,
+                "state": "active",
+                "body": {
+                  "event": "publication",
+                  "state": "live",
+                  "publication": "01K742SG0074WB0CYKD4EVTQAF"
+                }
+              }
+            }
+          ],
+          "subscriptions": {
+            "01K742SGZ8J9J7XY75S4YY8Y78": {
+              "subscriber": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+              "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+              "events": [
+                "presence",
+                "publication"
+              ],
+              "seq": 1,
+              "expires_at": 1760000600
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "publish",
+            "id": "01K742WHN09G9RCCJMJTQ1EZJ0",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "publisher": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "stream_id": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+            "state": "ended",
+            "variants": [
+              {
+                "id": "main-opus",
+                "media": [
+                  "audio"
+                ],
+                "codec": "codec:audio/opus",
+                "transport": "transport:webrtc",
+                "uri": "wss://live.example/main"
+              },
+              {
+                "id": "main-aac-hls",
+                "media": [
+                  "audio"
+                ],
+                "codec": "codec:audio/aac",
+                "transport": "transport:hls",
+                "uri": "https://live.example/main.m3u8"
+              }
+            ],
+            "expires_at": 1760000400
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "publication": {
+                "stream": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq:radio:main",
+                "state": "ended"
+              }
+            },
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+                "subscription": "01K742SGZ8J9J7XY75S4YY8Y78",
+                "seq": 2,
+                "state": "active",
+                "body": {
+                  "event": "publication",
+                  "state": "ended",
+                  "publication": "01K742WHN09G9RCCJMJTQ1EZJ0"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "advance": 600
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+                "subscription": "01K742SGZ8J9J7XY75S4YY8Y78",
+                "seq": 3,
+                "state": "terminated",
+                "reason": "session.expired",
+                "body": {
+                  "event": "publication",
+                  "state": "ended",
+                  "publication": "01K742WHN09G9RCCJMJTQ1EZJ0"
+                }
+              }
+            }
+          ],
+          "subscriptions": {}
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

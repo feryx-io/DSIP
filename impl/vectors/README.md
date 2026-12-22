@@ -682,8 +682,10 @@ uniform `reject policy.blocked`. With **no policy** for a target only (1)–(3) 
 nothing. A `subscribe` is admitted when at least one served class is named and every served class named admits it:
 `presence` by the rules above with the presence target-exists check, `publication` by the publication rules with the
 publication one (so one naming both is admitted only for a target that is both). Otherwise the uniform `reject
-policy.blocked`, with no subscription. The lifetime cap is the tightest among the served classes named; the body is
-the publication body when `publication` is named and served, else the presence body; `events` is kept as sent (it is
+policy.blocked`, with no subscription. The lifetime cap is the tightest among the served classes named (the semantic stage refuses over it; the trace does
+not test it again). A subscription has **one body**, for its first `notify` (one, however many classes it names), every later one and
+the terminal one: the publication body when `publication` is named and served, else the presence body. One with the
+publication body is notified when the publication changes and not when presence does; `events` is kept as sent (it is
 what a renewal and a termination match). At the semantic stage a `subscribe` naming a class not in the registry is
 accepted with `warnings: ["event-unknown"]`, once however many it names. The target-exists check
 is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device,

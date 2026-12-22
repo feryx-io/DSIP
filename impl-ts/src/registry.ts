@@ -115,6 +115,17 @@ export function effectiveStatus(value: string): string {
   return ["trying", "ringing", "queued", "forwarded"].includes(value) ? value : "trying";
 }
 
+/** Spec: §9.3 — the initial values of `dsip-subscription-event`. */
+const SUBSCRIPTION_EVENTS: readonly string[] = ["presence", "publication"];
+
+/**
+ * True when `token` is a registered `dsip-subscription-event` value.
+ * Spec: §9.3 (2.0, spec-gap 238) — the registry is open: an unregistered class is not an error.
+ */
+export function isRegisteredSubscriptionEvent(token: unknown): boolean {
+  return typeof token === "string" && SUBSCRIPTION_EVENTS.includes(token);
+}
+
 /** Spec: P§5 — the initial values of `dsip-presence-state`, ranked for P§4 (higher wins). */
 export const PRESENCE_STATE_RANK: Readonly<Record<string, number>> = { dnd: 4, busy: 3, available: 2, away: 1, offline: 0 };
 
