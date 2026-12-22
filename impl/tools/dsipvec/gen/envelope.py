@@ -595,6 +595,7 @@ def key_record_vectors(inv: dict) -> list[dict]:
         ("kid-53-characters", "53 characters.", "did:dsip:" + body + "a"),
         ("kid-digit-outside-the-alphabet", "`0`, `1`, `8` and `9` are not in the alphabet.", "did:dsip:" + "0189" + body[4:]),
         ("kid-padded", "Padding is not part of a DID.", "did:dsip:" + body + "===="),
+        ("kid-empty-extension", "An extension is not empty.", "did:dsip:" + body + ":"),
     ]:
         out.append(env_vector("did-spelling-" + vid, desc + " A did:dsip has one spelling (§7.2, spec-gap 246).", R,
                               signed(inv, "alice-phone", kid=did + "#sig"), reject("kid-invalid")))

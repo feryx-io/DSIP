@@ -7241,6 +7241,6 @@ definition of the core, messaging and wake schema sets (and the wake key's); vec
 comparison of strings, never a decode. `did:web` and `did:webvh` are untouched. Senders already had to write lower
 case.
 
-Vectors (hand-authored): `envelope/did-case-insensitive` (now `kid-invalid`), `envelope/did-spelling-*` (7),
+Vectors (hand-authored): `envelope/did-case-insensitive` (now `kid-invalid`), `envelope/did-spelling-*` (8),
 `payload/invite-to-did-dsip-*` (6), `payload/invite-to-did-web-upper-case`,
 `messaging/mailbox-config-subject-upper-case-refused`, `wake/enrol-from-upper-case`.

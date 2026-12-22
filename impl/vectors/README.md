@@ -112,7 +112,9 @@ All vectors share the fixture set in `fixtures.json` (also generated):
   the DID as a string; nothing is lowercased and nothing decoded. A `kid` whose DID begins `did:dsip:` and is not
   that form is `kid-invalid` (stage 3); the schemas' `did` refuses it in every member (`schema-invalid`). A
   well-spelled upper-case `from` cannot exist, and an ill-spelled one under a lower-case `kid` is still
-  `signer-mismatch`, since stage 5 comes before the schema (spec-gap 207).
+  `signer-mismatch`, since stage 7 comes before the schema (spec-gap 207). "Begins `did:dsip:`" is a test of the
+  string as written; the fragment is not part of the spelling (a well-spelled `did:dsip` with a fragment that names
+  no key stays `kid-unresolvable`).
 - **Placeholder DIDs.** Table-shaped vectors name devices and identities that sign nothing with strings shaped like
   a `did:dsip` (`did:dsip:bobrecaaaa…`, 52 characters of the base32 alphabet). They name no key record and nothing
   resolves them.
