@@ -134,7 +134,8 @@ export class Mailbox implements Machine {
       case "welcome": this.welcome(body); break;
       case "first_contact": this.firstContact(body); break;
       case "delegation":
-        // M§4.3 (spec-gap 234): the device bound again with a delegation that verified; nothing is emitted
+        // M§4.3 (spec-gap 234): the device bound again with a delegation that verified; nothing is emitted and only
+        // the end is set — a live binding still comes from a `sync` with `live: true`
         this.delegationUntil.set(body["device"] as string, body["until"] as number);
         break;
       case "sync": if (!this.delegationEnded(body)) this.sync(body); break;
@@ -142,8 +143,9 @@ export class Mailbox implements Machine {
       case "archive": if (!this.delegationEnded(body)) this.archiveDeposit(body); break;
       case "kp_upload": if (!this.delegationEnded(body)) this.kpUpload(body); break;
       case "kp_fetch": this.kpFetch(body); break;
-      case "forward": this.forward(body); break;
+      case "forward": if (!this.delegationEnded(body)) this.forward(body); break;
       case "forward_failed":
+        if (this.delegationEnded(body)) break;
         // M§9.4 (spec-gap 72): the device keeps the deposit pending
         this.error(body["device"] as string, body["id"] as string, "mailbox.hub-unreachable");
         break;
@@ -173,8 +175,8 @@ export class Mailbox implements Machine {
    *
    * Spec: M§4.3 (2.0, spec-gap 234) — "at that delegation's `expires_at` the mailbox ... refuses its owner
    * operations (`policy.blocked`) until it binds again with one that verifies"; §7.4 — the link ends at that instant.
-   * Impl: the operations refused are the four the vectors README's `mailbox-trace` row names (`sync`, `config`,
-   * `archive`, `kp_upload`); a `forward` (M§5.2) from such a device is left as it was, the row not naming it.
+   * Spec: M§4.3 (2.0, spec-gap 234) — every step an owner device makes: `sync`, `config`, `archive`, `kp_upload`,
+   * `forward` and `forward_failed` (vectors README, `mailbox-trace`).
    */
   private delegationEnded(op: JsonObject): boolean {
     const device = op["device"] as string;

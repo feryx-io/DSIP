@@ -129,8 +129,9 @@ export class Endpoint {
    * delegation it came from (absent: no end in the trace), or `-Infinity` once a held revocation covers it.
    * Spec: §7.4 (2.0, spec-gap 234) — an endpoint's record of whose device a peer is keeps, with the link, the
    * `expires_at` of the delegation it verified.
-   * Impl: a device whose link has ended stays a device (a key of this map, as of `context.identities`): the vectors
-   * README says only that it "acts for no identity", not that it stops being one of the context's devices.
+   * Spec: §7.4 (2.0, spec-gap 234) — a device whose link ended is still a device (an invite's `to` naming it names a
+   * device, not an identity), and one a `delegation` step introduces is a device from then on (vectors README, "How
+   * long a device acts for its identity").
    */
   private readonly links = new Map<string, { identity: string; until?: number }>();
 
