@@ -23,8 +23,10 @@ NS = "https://dsip.org/schema/wake/0.1/"  # placeholder; final $id base pends re
 
 DEFS = {
     "ulid": {"type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
-    "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$"},
-    "wakeKey": {"type": "string", "pattern": "^did:dsip:[A-Za-z2-7]{52}$",
+    "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
+            # §7.2 (spec-gap 246): a did:dsip has one spelling
+            "if": {"pattern": "^did:dsip:"}, "then": {"pattern": "^did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*$"}},
+    "wakeKey": {"type": "string", "pattern": "^did:dsip:[a-z2-7]{52}$",
                 "description": "A did:dsip: the wake key (W§3; 2.0, spec-gap 197). Its key record is checked when it is resolved (§7.2)."},
     "timestamp": {"type": "integer", "minimum": 0},
     "versionToken": {"type": "string", "pattern": "^\\d+\\.\\d+$"},

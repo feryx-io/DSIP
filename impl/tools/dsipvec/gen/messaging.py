@@ -225,6 +225,9 @@ def message_vectors():
       msg("mailbox-config", "cfg-in2", BPH, MBX_B, subject=BOB, introductions=[{"id": uid("intro-out")}]), reject("schema-invalid"))
     m("mailbox-config-introductions-bare-id-refused", "A bare id belongs in introductions_sent.", ["M§5.7"],
       msg("mailbox-config", "cfg-in3", BPH, MBX_B, subject=BOB, introductions=[uid("intro-out")]), reject("schema-invalid"))
+    m("mailbox-config-subject-upper-case-refused", "A did:dsip has one spelling in the messaging schemas too (§7.2, spec-gap 246).",
+      ["§7.2", "M§5.7"], msg("mailbox-config", "cfg-up", BPH, MBX_B, subject="did:dsip:" + F.did("bob")[len("did:dsip:"):].upper()),
+      reject("schema-invalid"))
     m("mailbox-config-unknown-mode-refused", "An unregistered mailbox mode is refused.", ["M§4.4", "M§16"],
       msg("mailbox-config", "cfg2", BPH, MBX_B, subject=BOB, mode="archive-forever"),
       reject("mailbox-mode-unsupported", "mailbox.unsupported-mode"))
@@ -4708,7 +4711,7 @@ def external_join_from_vectors():
        reject("external-join-from-other-hub"), ["M§7.4"], held=held, group_info={**gi, "hub": MBX_B})
     xf("unauthenticated-leaf-refused", "A leaf whose delegation its subject did not sign: the whole join is refused, and the "
        "leaf is not a member nobody is shown.", reject("external-join-from-unauthenticated-leaf"), ["M§6.2"], held=held,
-       group_info={**gi, "leaves": gi["leaves"] + [leaf(CAROL, "did:dsip:unknownleafaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invalid")]})
+       group_info={**gi, "leaves": gi["leaves"] + [leaf(CAROL, "did:dsip:unknownleafaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "invalid")]})
     xf("lapsed-leaf-kept", "A leaf whose delegation has run out was still the subject's: it stays in the roster until a "
        "commit removes it (spec-gap 139) and does not stop the join.", same, ["M§6.2"], held=held,
        group_info={**gi, "leaves": [leaf(ALICE, APH), leaf(BOB, BPH, "lapsed"), leaf(CAROL, CPH)]})

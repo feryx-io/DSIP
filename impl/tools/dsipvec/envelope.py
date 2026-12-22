@@ -91,9 +91,17 @@ def split_kid(kid: str) -> tuple[str, str] | None:
     if not isinstance(kid, str) or "#" not in kid:
         return None
     did, frag = kid.split("#", 1)
-    if not DID_RE.match(did) or frag == "":
+    if not DID_RE.match(did) or frag == "" or not did_spelling_holds(did):
         return None
     return did, frag
+
+
+DID_DSIP_RE = re.compile(r"did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*\Z")
+
+
+def did_spelling_holds(did: str) -> bool:
+    """§7.2 (spec-gap 246): a `did:dsip` has one spelling; other methods are not judged here."""
+    return not did.startswith("did:dsip:") or DID_DSIP_RE.match(did) is not None
 
 
 def jwk_public(jwk: Any, alg: str, length: int) -> bytes | None:

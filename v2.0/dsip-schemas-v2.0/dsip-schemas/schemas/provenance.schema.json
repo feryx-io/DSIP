@@ -75,7 +75,13 @@
     "did": {
       "type": "string",
       "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
-      "description": "Decentralized Identifier (DID Core syntax, method-specific validation out of scope here)."
+      "if": {
+        "pattern": "^did:dsip:"
+      },
+      "then": {
+        "pattern": "^did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*$"
+      },
+      "description": "Decentralized Identifier (DID Core syntax). A did:dsip has one spelling (\u00a77.2, spec-gap 246): 52 characters of a-z and 2-7, with optional colon-separated extensions; other methods are not validated here."
     },
     "timestamp": {
       "type": "integer",

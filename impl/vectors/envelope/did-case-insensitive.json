@@ -2,7 +2,7 @@
   "vector": "envelope/did-case-insensitive",
   "format": 1,
   "kind": "envelope",
-  "description": "A did:dsip is compared after lowercasing: the kid and `from` in upper case resolve to the same record.",
+  "description": "A did:dsip has one spelling (spec-gap 246; the name is from when this was accepted): the kid and `from` in upper case, consistent with each other, are refused at the kid.",
   "spec_ref": [
     "§7.2",
     "§10.2"
@@ -143,9 +143,7 @@
     }
   },
   "expect": {
-    "verdict": "accept",
-    "type": "invite",
-    "signer": "did:dsip:WQSPQV77RDU2ZSY6G2PU43U2TZNX6WCJJC4BTGPTXEIV3QXWYBEQ",
-    "identity": "did:dsip:WQSPQV77RDU2ZSY6G2PU43U2TZNX6WCJJC4BTGPTXEIV3QXWYBEQ"
+    "verdict": "reject",
+    "code": "kid-invalid"
   }
 }

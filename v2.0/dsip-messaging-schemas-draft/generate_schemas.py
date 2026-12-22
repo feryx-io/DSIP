@@ -28,7 +28,9 @@ NS = "https://dsip.org/schema/messaging/2.0/"  # placeholder; final $id base pen
 
 DEFS = {
     "ulid": {"type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
-    "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$"},
+    "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
+            # §7.2 (spec-gap 246): a did:dsip has one spelling
+            "if": {"pattern": "^did:dsip:"}, "then": {"pattern": "^did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*$"}},
     "timestamp": {"type": "integer", "minimum": 0},
     "versionToken": {"type": "string", "pattern": "^\\d+\\.\\d+$"},
     "profileId": {"type": "string", "pattern": "^[a-z][a-z0-9-]*/\\d+\\.\\d+$"},

@@ -183,6 +183,8 @@ def enrol_vectors() -> list[dict]:
        {**apns, "provider": "hms"}, refused("wake.unsupported-app"))
     ev("provider-app-pair", "The provider and app are matched together: an FCM project under APNs is refused.",
        {**apns, "app": "dsip-app-prod"}, refused("wake.unsupported-app"))
+    ev("from-upper-case", "A wake key is a did:dsip, which has one spelling (§7.2, spec-gap 246).",
+       {**apns, "from": "did:dsip:" + apns["from"][len("did:dsip:"):].upper()}, rej("schema-invalid"))
     ev("from-not-did-key", "A wake-enrol from a device DID fails the schema before anything else.",
        {**apns, "from": BOB, "app": "com.other.voip"}, rej("schema-invalid"))
     return out

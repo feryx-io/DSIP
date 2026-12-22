@@ -25,6 +25,20 @@ def vectors() -> list[dict]:
 
     # invite
     out.append(pv("invite-valid", "invite", "Complete invite with media offer, transports, identity, policy.", ["§12.1", "§14.2"], inv))
+    bob = F.did("bob")
+    tail = bob[len("did:dsip:"):]
+    for vid, desc, did, ok in [
+        ("upper-case", "in upper case", "did:dsip:" + tail.upper(), False),
+        ("51-characters", "of 51 characters", bob[:-1], False),
+        ("53-characters", "of 53 characters", bob + "a", False),
+        ("digit-outside-the-alphabet", "with `1`, which the alphabet does not hold", "did:dsip:1" + tail[1:], False),
+        ("empty", "with nothing after the method", "did:dsip:", False),
+        ("extended", "with a colon-separated extension (§22) is well spelled", bob + ":radio:main", True),
+    ]:
+        out.append(pv("invite-to-did-dsip-" + vid, "invite", f"`to` a did:dsip {desc}: a did:dsip has one spelling (spec-gap 246).",
+                      ["§7.2"], {**inv, "to": did}, ok=ok))
+    out.append(pv("invite-to-did-web-upper-case", "invite", "Another method's DIDs are not judged by this rule.", ["§7.2"],
+                  {**inv, "to": "did:web:Example.com:users:Bob"}))
     out.append(pv("invite-offerless", "invite", "Invite without media: schema rejects (media.offer-required at the semantic layer).",
                   ["§14.2"], {k: v for k, v in inv.items() if k != "media"}, ok=False))
     out.append(pv("invite-no-transports", "invite", "Invite without transports.", ["§14.2"],
