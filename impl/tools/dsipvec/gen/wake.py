@@ -622,7 +622,7 @@ def sched_hint(label, at, signer="alice-phone", subject=None, seq=None, ttl=3600
     bundle of its signer; its protected header presents nothing."""
     from .dht import hint, signed
     subject = subject or ALICE
-    p = hint(f"sched-{label}", subject, subject, at if seq is None else seq, at=at, ttl=ttl,
+    p = hint(f"sched-{label}", subject, subject, at=at, seq=seq, ttl=ttl,
              uri="wss://relay.example.com/dsip", credentials=credentials or sched_bundle(signer))
     p.update(over)
     return signed(p, signer)
@@ -684,9 +684,9 @@ def schedule_vectors() -> list[dict]:
     cv("accepted-signed-by-identity", "A hint signed by the identity key itself.",
        sched_msg("ok-self", [sched_hint("self", t + 60, signer="alice")]), ok([entry(t + 60)]),
        bundles=[sched_bundle("alice")])
-    cv("accepted-seq-not-issued-at", "`seq` need not be `issued_at`: it must only rise.",
-       sched_msg("ok-seq", [sched_hint("s1", t + 60, seq=5), sched_hint("s2", t + 61, seq=6)]),
-       ok([entry(t + 60, seq=5), entry(t + 61, seq=6)]))
+    cv("seq-not-issued-at", "A scheduled hint is a hint: its `seq` is its `issued_at`, and one that only rises does not "
+       "verify (Hints §2, spec-gap 233).",
+       sched_msg("ok-seq", [sched_hint("s1", t + 60, seq=5), sched_hint("s2", t + 61, seq=6)]), bad)
     cv("accepted-horizon-bound", "A hint exactly W-Schedule (7 days) ahead.",
        sched_msg("ok-horizon", [sched_hint("h", t + 604_800)]), ok([entry(t + 604_800)]))
     cv("accepted-count-bound", "250 held and 6 more is 256.", sched_msg("ok-count", [sched_hint(f"n{k}", t + 60 + k) for k in range(6)]),

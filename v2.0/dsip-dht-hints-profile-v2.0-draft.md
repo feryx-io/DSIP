@@ -52,9 +52,10 @@ A hint is a DSIP-JOSE envelope (§10.2) whose payload is:
 - `dsip.extensions` (1.x, spec-gap 189): a publisher lists here the extensions its identity supports where the
   extension's own text says a hint may state it (core §19.4, `profile-card/1.0`). A node stores and returns such a
   hint as any other and need not know the extension; a hint never lists one in `dsip.critical` for this.
-- `seq` MUST be strictly increasing per subject across publications. Using `issued_at` as `seq`
-  satisfies this for a single publisher clock; multi-device publishers SHOULD coordinate or
-  accept that the latest clock wins.
+- `seq` MUST equal `issued_at` *(2.0, spec-gap 233; before, any strictly increasing number)*. A node, a reader and
+  a waker refuse a hint whose `seq` is another number (`hint-seq`), so no hint outranks the present by more than
+  the 300 s a clock may run ahead (§12.9), and among a subject's devices the latest clock wins. Two hints signed in
+  one second have one `seq`: §4's rule for that case stands (the held record is kept).
 - `expires_at − issued_at` MUST be ≤ 3,600 s (v0.8, spec-gap 96). Publishers SHOULD re-sign at ⅔ of
   the lifetime. A device that will sleep signs the hints of that time beforehand and leaves them with a waker, which
   publishes each at its `issued_at` (1.x, spec-gap 196; Wake Profile W§4.5): they are hints like any other.

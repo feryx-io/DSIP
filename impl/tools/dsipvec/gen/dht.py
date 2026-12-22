@@ -45,13 +45,14 @@ B_ALICE = bundle("alice")
 B_ALICE_PHONE = bundle("alice", "alice-phone")
 
 
-def hint(label: str, subject: str, frm: str, seq: int, at: int = NOW, ttl: int = 3600, uri="wss://relay.example.com/dsip",
-         credentials: str | None = B_ALICE) -> dict:
+def hint(label: str, subject: str, frm: str, at: int = NOW, ttl: int = 3600, uri="wss://relay.example.com/dsip",
+         credentials: str | None = B_ALICE, seq: int | None = None) -> dict:
+    """A hint's `seq` is its `issued_at` (Hints §2, spec-gap 233); `seq` is given only to break that."""
     p = {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": uid(label, at), "from": frm,
          "subject": subject, "endpoints": [{"uri": uri, "bindings": ["ws/2.0"]}]}
     if credentials is not None:
         p["credentials"] = H.bundle_name(credentials)
-    p.update(seq=seq, issued_at=at, expires_at=at + ttl)
+    p.update(seq=at if seq is None else seq, issued_at=at, expires_at=at + ttl)
     return p
 
 
@@ -78,14 +79,14 @@ def dv(vid, desc, refs, env, expect, existing=None, ctx=None):
 
 def vectors() -> list[dict]:
     out = []
-    h1 = signed(hint("h1", ALICE, ALICE, 1), "alice")
+    h1 = signed(hint("h1", ALICE, ALICE), "alice")
     out.append(dv("valid-self-signed", "Hint for alice signed by alice's own did:dsip key, verified with the key record in the bundle it names — zero external resolution.",
                   ["§8.3", "§8.5"], h1, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")))
-    h1_dev = signed(hint("h1d", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone")
+    h1_dev = signed(hint("h1d", ALICE, ALICE, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone")
     out.append(dv("valid-delegated-device", "Hint for alice signed by alice-phone, verified with the two key records and the delegation in its bundle.", ["§8.3", "§7.4"],
                   h1_dev, accept(type="reachability-hint", signer=APH, identity=ALICE, winner="input", conflict="none")))
     # spec-gap 189: a hint may list the extensions its subject supports; a node that knows none of them stores it
-    listing = {**hint("h1x", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "dsip": {**F.VERSION_TRANSPORT, "extensions": ["profile-card/1.0"]}}
+    listing = {**hint("h1x", ALICE, ALICE, at=NOW - 60, credentials=B_ALICE_PHONE), "dsip": {**F.VERSION_TRANSPORT, "extensions": ["profile-card/1.0"]}}
     out.append(dv("hint-lists-extension", "A hint whose dsip.extensions lists profile-card/1.0: the subject's device saying it "
                   "supports the extension (§19.4). It is a hint like any other to a node, which need not know the extension.",
                   ["§8.3", "§19.4", "§11.2"], signed(listing, "alice-phone"),
@@ -95,47 +96,67 @@ def vectors() -> list[dict]:
                   {**h1, "payload": b64url_encode(raw.encode())}, reject("signature-invalid")))
     out.append(dv("non-delegated-signer", "mallory publishes a hint for alice naming alice's bundle: the bundle holds no "
                   "record of mallory's key, so the kid does not resolve.", ["§8.3", "§7.4"],
-                  signed(hint("hm", ALICE, ALICE, 5), "mallory"), reject("kid-unresolvable")))
+                  signed(hint("hm", ALICE, ALICE), "mallory"), reject("kid-unresolvable")))
     out.append(dv("non-delegated-signer-known-key", "The same from mallory, to a verifier that holds mallory's key record: "
                   "the signature verifies and nothing links mallory to alice.", ["§8.3", "§7.4"],
-                  signed(hint("hm", ALICE, ALICE, 5), "mallory"), reject("signer-mismatch"),
+                  signed(hint("hm", ALICE, ALICE), "mallory"), reject("signer-mismatch"),
                   ctx=node_context(key_records=F.key_records("mallory"))))
     out.append(dv("subject-not-signer-identity", "bob-phone (delegated by bob) publishes a hint whose subject is alice, with no "
                   "bundle, to a verifier that holds bob's records and delegations.", ["§8.3"],
-                  signed(hint("hb", ALICE, BOB, 1, credentials=None), "bob-phone"), reject("hint-subject-mismatch"),
+                  signed(hint("hb", ALICE, BOB, credentials=None), "bob-phone"), reject("hint-subject-mismatch"),
                   ctx=default_context()))
     out.append(dv("expired-record", "Record past expiration is invalid.", ["§8.3"],
-                  signed(hint("hx", ALICE, ALICE, 1, at=NOW - 200, ttl=100), "alice"), reject("expired")))
-    h2 = signed(hint("h2", ALICE, ALICE, 2, at=NOW - 30), "alice")
-    out.append(dv("seq-newer-wins", "Input seq 2 vs existing seq 1: newer sequence wins.", ["§8.3"],
+                  signed(hint("hx", ALICE, ALICE, at=NOW - 200, ttl=100), "alice"), reject("expired")))
+    h2 = signed(hint("h2", ALICE, ALICE, at=NOW + 30), "alice")  # signed 30 s after h1: the higher seq
+    out.append(dv("seq-newer-wins", "The input was signed 30 s after the existing record, so its seq is higher: the newer wins.", ["§8.3"],
                   h2, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="newer-seq"), existing=h1))
-    out.append(dv("seq-older-loses", "Input seq 1 vs existing seq 2: existing record kept.", ["§8.3"],
+    out.append(dv("seq-older-loses", "The input was signed 30 s before the existing record: the existing record is kept.", ["§8.3"],
                   h1, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="existing", conflict="older-seq"), existing=h2))
-    h1b = signed(hint("h1b", ALICE, ALICE, 1, uri="wss://other.example.com/dsip"), "alice")
+    h1b = signed(hint("h1b", ALICE, ALICE, uri="wss://other.example.com/dsip"), "alice")
     out.append(dv("same-seq-live-conflict", "Two live records, same key, same seq, different content → warn; existing kept.", ["§8.3"],
                   h1b, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="existing", conflict="same-seq-live"), existing=h1))
     out.append(dv("same-record-duplicate", "Identical record re-observed: no conflict.", ["§8.3"],
                   h1, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="existing", conflict="none"), existing=h1))
-    stale_existing = signed(hint("hs", ALICE, ALICE, 9, at=NOW - 7200, ttl=3600), "alice")
-    out.append(dv("existing-expired-ignored", "An expired existing record carries no authority; the live input wins regardless of seq.",
-                  ["§8.3"], h1, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
+    stale_existing = signed(hint("hs", ALICE, ALICE, at=NOW - 500, ttl=100), "alice")
+    older_live = signed(hint("hsl", ALICE, ALICE, at=NOW - 1000), "alice")
+    out.append(dv("existing-expired-ignored", "An expired existing record carries no authority: it was signed after the input, "
+                  "so its seq is higher, and the live input wins all the same.",
+                  ["§8.3"], older_live, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
                   existing=stale_existing))
+    # --- Hints §2 (spec-gap 233): a hint's seq is its issued_at
+    SQ = ["§8.3"]
+    for vid, desc, at, seq in [
+        ("seq-above-issued-at", "`seq` one above `issued_at`.", NOW, NOW + 1),
+        ("seq-below-issued-at", "`seq` one below `issued_at`.", NOW, NOW - 1),
+        ("seq-small-counter", "A counter is not a clock.", NOW, 7),
+        ("seq-far-above", "A `seq` far above any clock.", NOW, 9_007_199_254_740_991),
+        ("seq-of-a-future-hint", "A hint signed 200 s ahead with `seq` the receiver's clock.", NOW + 200, NOW),
+    ]:
+        out.append(dv(vid, desc + " A hint's `seq` is its `issued_at` (spec-gap 233).", SQ,
+                      signed(hint(vid, ALICE, ALICE, at=at, seq=seq), "alice"), reject("hint-seq")))
+    out.append(dv("seq-is-issued-at-ahead", "A hint signed 200 s ahead, inside the future bound, with `seq` its `issued_at`.", SQ,
+                  signed(hint("sqa", ALICE, ALICE, at=NOW + 200), "alice"),
+                  accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")))
+    out.append(dv("seq-wrong-and-validity-over-cap", "Over the validity cap and with another `seq`: the cap is reported.", SQ,
+                  signed(hint("sqv", ALICE, ALICE, ttl=3601, seq=7), "alice"), reject("hint-validity")))
+    out.append(dv("seq-wrong-and-too-far-ahead", "Another `seq` on a hint 400 s ahead: `hint-seq` comes before the window.", SQ,
+                  signed(hint("sqw", ALICE, ALICE, at=NOW + 400, seq=7), "alice"), reject("hint-seq")))
     out.append(dv("schema-missing-seq", "Hint without seq fails the hint schema.", ["§8.3"],
-                  signed({k: v for k, v in hint("hq", ALICE, ALICE, 1).items() if k != "seq"}, "alice"), reject("schema-invalid")))
+                  signed({k: v for k, v in hint("hq", ALICE, ALICE).items() if k != "seq"}, "alice"), reject("schema-invalid")))
 
     # Spec-gap 96 (§12.9 exception, DHT profile §2): a hint's age is bounded by its own expires_at,
     # not the 300 s replay window, under a 3,600 s cap; the future bound stays. The cap edge
     # (ttl exactly 3,600 s) is pinned by valid-self-signed-did-key.
-    held = signed(hint("hh", ALICE, ALICE, 3, at=NOW - 1000), "alice")
+    held = signed(hint("hh", ALICE, ALICE, at=NOW - 1000), "alice")
     out.append(dv("hint-held-accepted", "Hint signed 1,000 s ago with an hour's validity: stored and read while now < expires_at.",
                   ["§12.9", "§8.3", "§8.5"], held, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")))
     out.append(dv("hint-held-expired", "Hint signed 4,000 s ago with an hour's validity: expired, not a replay-window rejection.",
-                  ["§12.9", "§8.3"], signed(hint("hhx", ALICE, ALICE, 3, at=NOW - 4000), "alice"), reject("expired")))
+                  ["§12.9", "§8.3"], signed(hint("hhx", ALICE, ALICE, at=NOW - 4000), "alice"), reject("expired")))
     out.append(dv("hint-future-rejected", "Hint issued 400 s in the future: the future bound of the replay window still applies.",
-                  ["§12.9"], signed(hint("hhf", ALICE, ALICE, 3, at=NOW + 400), "alice"), reject("replay-window")))
+                  ["§12.9"], signed(hint("hhf", ALICE, ALICE, at=NOW + 400), "alice"), reject("replay-window")))
     out.append(dv("hint-validity-over-cap", "Hint whose expires_at − issued_at is 3,601 s: over the 3,600 s cap.",
-                  ["§12.9", "§8.5"], signed(hint("hhc", ALICE, ALICE, 3, ttl=3601), "alice"), reject("hint-validity")))
-    held_old = signed(hint("hho", ALICE, ALICE, 2, at=NOW - 2000), "alice")
+                  ["§12.9", "§8.5"], signed(hint("hhc", ALICE, ALICE, ttl=3601), "alice"), reject("hint-validity")))
+    held_old = signed(hint("hho", ALICE, ALICE, at=NOW - 2000), "alice")
     out.append(dv("hint-held-newer-wins", "Two held live hints (signed 2,000 s and 1,000 s ago): §8.3 still decides — the higher seq wins.",
                   ["§12.9", "§8.3"], held, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="newer-seq"),
                   existing=held_old))
@@ -144,18 +165,18 @@ def vectors() -> list[dict]:
                   existing=held))
     # Spec-gap 141 (a): expires_at is the first instant a record is invalid, and a hint's id is not deduplicated
     out.append(dv("hint-at-expiry", "A hint received at exactly its expires_at is expired (§12.9: valid while now < expires_at, "
-                  "spec-gap 141).", ["§12.9", "§8.3"], signed(hint("hhe", ALICE, ALICE, 3, at=NOW - 3600), "alice"), reject("expired")))
-    edge_ok = signed(hint("hhl", ALICE, ALICE, 3, at=NOW - 3599), "alice")
+                  "spec-gap 141).", ["§12.9", "§8.3"], signed(hint("hhe", ALICE, ALICE, at=NOW - 3600), "alice"), reject("expired")))
+    edge_ok = signed(hint("hhl", ALICE, ALICE, at=NOW - 3599), "alice")
     out.append(dv("hint-one-second-before-expiry", "A hint received one second before its expires_at is live.", ["§12.9", "§8.3"],
                   edge_ok, accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none")))
     out.append(dv("existing-at-expiry-ignored", "An existing record at exactly its expires_at carries no authority: the live input "
-                  "wins though its seq is lower (§8.3, §12.9, spec-gap 141).", ["§8.3", "§12.9"], h1,
+                  "wins though its seq is lower (§8.3, §12.9, spec-gap 141).", ["§8.3", "§12.9"], older_live,
                   accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
-                  existing=signed(hint("hse", ALICE, ALICE, 9, at=NOW - 3600), "alice")))
+                  existing=signed(hint("hse", ALICE, ALICE, at=NOW - 500, ttl=500), "alice")))
     out.append(dv("hint-id-already-seen", "A hint whose id the receiver has already seen is not a duplicate-id rejection: hint ids are "
                   "not deduplicated, §8.3 decides a re-observed hint (§12.9, spec-gap 141).", ["§12.9", "§8.3"], held,
                   accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
-                  ctx=node_context(seen_ids=[hint("hh", ALICE, ALICE, 3, at=NOW - 1000)["id"]])))
+                  ctx=node_context(seen_ids=[hint("hh", ALICE, ALICE, at=NOW - 1000)["id"]])))
     out += bundle_vectors()
     return out
 
@@ -171,20 +192,20 @@ def bundle_vectors() -> list[dict]:
     BPH = F.did("bob-phone")
 
     def self_hint(label, b, **kw):
-        return signed(hint(label, ALICE, ALICE, 1, credentials=b, **kw), "alice")
+        return signed(hint(label, ALICE, ALICE, credentials=b, **kw), "alice")
 
     def dev_hint(label, b, at=NOW - 60, **kw):
-        return signed(hint(label, ALICE, ALICE, 1, at=at, credentials=b, **kw), "alice-phone")
+        return signed(hint(label, ALICE, ALICE, at=at, credentials=b, **kw), "alice-phone")
 
     # --- which credentials a hint needs
-    web = signed(hint("cw", WEB, WEB, 1, credentials=None), "bob", F.web_kid(WEB))
+    web = signed(hint("cw", WEB, WEB, credentials=None), "bob", F.web_kid(WEB))
     out.append(dv("no-credentials-document-key", "A did:web subject's hint signed by a key of its document needs nothing: "
                   "`credentials` is absent.", R, web,
                   accept(type="reachability-hint", signer=WEB, identity=WEB, winner="input", conflict="none"), ctx=node_context()))
     b_web = bundle("bob", "bob-phone", subject=WEB, key_agreement=None)
     out.append(dv("document-subject-device", "A did:web subject's hint signed by a did:dsip device: the bundle holds the "
                   "device's key record and its delegation, signed by the document's key.", R,
-                  signed(hint("cwd", WEB, WEB, 1, at=NOW - 60, credentials=b_web), "bob-phone"),
+                  signed(hint("cwd", WEB, WEB, at=NOW - 60, credentials=b_web), "bob-phone"),
                   accept(type="reachability-hint", signer=BPH, identity=WEB, winner="input", conflict="none"),
                   ctx=node_context(b_web)))
     out.append(dv("credentials-absent-did-dsip", "A did:dsip subject's hint that names no bundle, to a node that holds no key "
@@ -193,15 +214,15 @@ def bundle_vectors() -> list[dict]:
     out.append(dv("credentials-missing", "The hint names a bundle the node does not hold (it holds two others of the "
                   "subject): not stored until the bundle is obtained.", R, self_hint("cm", other), reject("credentials-missing")))
     out.append(dv("credentials-not-a-hash", "`credentials` is not a string that names a held bundle: reported as missing, "
-                  "before the schema is looked at.", R, signed({**hint("cx", ALICE, ALICE, 1), "credentials": 7}, "alice"),
+                  "before the schema is looked at.", R, signed({**hint("cx", ALICE, ALICE), "credentials": 7}, "alice"),
                   reject("credentials-missing")))
     out.append(dv("key-agreement-is-not-a-member", "1.x's `key_agreement` hint member is not a 2.0 member: the hint schema "
-                  "refuses it.", R, signed({**hint("ck", ALICE, ALICE, 1), "key_agreement": {"protected": "e30", "payload": "e30", "signature": "AA"}},
+                  "refuses it.", R, signed({**hint("ck", ALICE, ALICE), "key_agreement": {"protected": "e30", "payload": "e30", "signature": "AA"}},
                                            "alice"), reject("schema-invalid")))
 
     # --- the protected header presents nothing
     out.append(dv("header-carries-delegations", "A hint whose protected header carries `delegations` is refused, whatever its "
-                  "bundle.", R, signed(hint("hd", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone",
+                  "bundle.", R, signed(hint("hd", ALICE, ALICE, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone",
                                        header_extra={"delegations": [json.loads(B_ALICE_PHONE)["delegation"]]}),
                   reject("hint-header")))
     def arev(device=APH, revoked_at=NOW - 60, signer="alice"):
@@ -232,12 +253,12 @@ def bundle_vectors() -> list[dict]:
     out.append(dv("bundle-revocation-in-another-subjects-bundle", "A held bundle of another subject is not this subject's: what "
                   "it carries is not read.", RR, dev_hint("rv7", B_ALICE_PHONE), ok_dev, ctx=node_context(B_ALICE_PHONE, b_other)))
     out.append(dv("header-carries-revocations", "A hint whose protected header carries `revocations` is refused: they ride in "
-                  "the bundle.", RR, signed(hint("hr", ALICE, ALICE, 1), "alice", header_extra={"revocations": [arev()]}),
+                  "the bundle.", RR, signed(hint("hr", ALICE, ALICE), "alice", header_extra={"revocations": [arev()]}),
                   reject("hint-header")))
     out.append(dv("header-carries-dsip-keys", "A hint whose protected header carries `dsip_keys` is refused.", R,
-                  signed(hint("hk", ALICE, ALICE, 1), "alice", header_extra={"dsip_keys": F.key_records("alice")}),
+                  signed(hint("hk", ALICE, ALICE), "alice", header_extra={"dsip_keys": F.key_records("alice")}),
                   reject("hint-header")))
-    big = hint("hl", ALICE, ALICE, 1)
+    big = hint("hl", ALICE, ALICE)
     big["endpoints"] = [{"uri": f"wss://relay{i:03d}.example.com/dsip", "bindings": ["ws/2.0"]} for i in range(60)]
     out.append(dv("hint-too-large", "A hint whose encoded envelope is over 8,192 bytes.", ["§8.3"], signed(big, "alice"),
                   reject("hint-too-large")))
@@ -257,7 +278,7 @@ def bundle_vectors() -> list[dict]:
     bad("bundle-other-subject", "The named bundle is another subject's.", b_bob, "credentials-invalid")
     bad("bundle-stray-key", "A key record that is neither the subject's nor the delegated device's.",
         bundle("alice", keys=F.key_records("alice", "mallory")), "credentials-invalid",
-        signed(hint("bsk", ALICE, ALICE, 5, credentials=bundle("alice", keys=F.key_records("alice", "mallory"))), "mallory"))
+        signed(hint("bsk", ALICE, ALICE, credentials=bundle("alice", keys=F.key_records("alice", "mallory"))), "mallory"))
     bad("bundle-key-not-a-record", "A `keys` entry that is no key record of anything (a 32-byte value).",
         bundle("alice", keys=[b64url_encode(bytes(32))]), "credentials-invalid")
     mallory_deleg = F.make_delegation(F.KEYS["mallory"], ALICE, APH)
