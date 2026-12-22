@@ -399,6 +399,21 @@ def store_vectors() -> list[dict]:
         (adv(299), h("b-a", "b-b")), (adv(1), h("b-b"))])
     sv("expired-hint-is-not-stored", "A hint at its `expires_at` is stored nowhere and names nothing.", [
         (put("b-a"), h("b-a")), (hint_("b-a", NOW), h("b-a", stored=False)), (adv(300), h())])
+    sv("hint-expired-before-the-next", "A bundle is provisional from its hint's expiry, not from a later hint for another "
+       "bundle: an expired hint is not held, so nothing replaces it.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 100), h("b-a", stored=True)), (adv(200), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (hint_("b-b", NOW + 3800), h("b-a", "b-b", stored=True)),
+        (adv(199), h("b-a", "b-b")), (adv(1), h("b-b"))])
+    sv("expiry-makes-a-fifth", "A named bundle whose hint expires becomes a fifth provisional one: the one provisional "
+       "longest goes, of those as old the one put first.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 100), h("b-a", stored=True)), (adv(50), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")), (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-e"), h("b-a", "b-b", "b-c", "b-d", "b-e")), (adv(50), h("b-a", "b-c", "b-d", "b-e")),
+        (adv(250), h("b-a")), (adv(50), h())])
+    sv("put-again-after-dropped", "A bundle dropped and put again is put anew: it is not the first put of its instant.", [
+        (put("b-a"), h("b-a")), (adv(300), h()), (put("b-b"), h("b-b")), (put("b-a"), h("b-a", "b-b")),
+        (put("b-c"), h("b-a", "b-b", "b-c")), (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-e"), h("b-a", "b-c", "b-d", "b-e"))])
     sv("subjects-apart", "The bound is a subject's: five bundles of two subjects are all held.", [
         (put("b-a"), h("b-a")), (put("b-b"), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")),
         (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),

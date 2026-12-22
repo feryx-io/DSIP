@@ -136,6 +136,7 @@ def bundle_store(i: dict, ctx: dict) -> dict:
     now = ctx["now"]
     bundles: dict[tuple, int] = {}   # (subject, name) → since when it is un-named
     order: dict[tuple, int] = {}     # (subject, name) → the order it was put in
+    puts = [0]
     hints: dict[str, dict] = {}      # subject → {"credentials", "expires_at"}: the one record a node holds (§8.3)
     steps = []
 
@@ -170,7 +171,8 @@ def bundle_store(i: dict, ctx: dict) -> dict:
             key = (b["subject"], b["name"])
             if key not in bundles:
                 bundles[key] = now
-                order[key] = len(order)
+                puts[0] += 1
+                order[key] = puts[0]  # a bundle dropped and put again is put anew
                 make_room(b["subject"])
         elif "put_hint" in st:
             settle()
