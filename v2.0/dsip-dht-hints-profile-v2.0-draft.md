@@ -140,7 +140,8 @@ Before a node stores, forwards, or returns a record it MUST:
    as §2.1 requires, with `subject` the hint's. A node that does not hold it obtains it, from the publisher (§10)
    or from the overlay by its key (§3), and a hint whose bundle it cannot obtain is not stored
    (`credentials-missing`). A protected header that carries `delegations`, `dsip_keys` or `revocations` is refused (`hint-header`),
-   as is a hint over the 8,192-byte cap (`hint-too-large`). The order of these checks is in the vectors README, kind `dht`.
+   as is a hint over the 8,192-byte cap (`hint-too-large`). A hint whose `seq` is not its `issued_at` is refused in step 2
+   (`hint-seq`, §2), after the validity cap and before the future bound. The order of these checks is in the vectors README, kind `dht`.
 2. Verify the envelope (§10.2 pipeline) with the bundle's key records and delegation as the ones presented, and
    that `from == subject == verified identity`. The delegation is live at the hint's own time. *(2.0, spec-gap 232)*
    Every revocation that verifies, from **every** bundle the node or reader holds for this subject that passes its
