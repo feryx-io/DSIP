@@ -2888,12 +2888,13 @@ def first_contact_vectors():
                          ({"advance": 3500}, [], ms([c(1)])),
                          (intro_ev("i4"), [acc_c(APH, "i4", 2)], ms([c(1), c(2)])),
                      ]))
-    out.append(trace("mailbox-introduction-rate-limited-per-inbox",
-                     "And per recipient inbox, whoever sends them.", ["§19.4", "M§14.3"], T, ctx, [
+    out.append(trace("mailbox-introduction-inbox-limit-oldest-gives-way",
+                     "The inbox's limit is never answered (spec-gap 240; this vector was "
+                     "`mailbox-introduction-rate-limited-per-inbox` and answered policy.rate-limited): at it a third sender's "
+                     "introduction is stored and the oldest one held gives way.", ["§19.4", "M§14.3"], T, ctx, [
                          (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 1)], ms([c(1)])),
                          (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 2)], ms([c(1), c(2)])),
-                         (intro_ev("i3"), [{"error": {"to": APH, "in_reply_to": uid("i3"), "reason": "policy.rate-limited", "retry_after": 3600}}],
-                          ms([c(1), c(2)])),
+                         (intro_ev("i3"), [acc_c(APH, "i3", 3)], ms([c(2), c(3)])),
                      ]))
     # --- grants: solicited ones are not metered (spec-gap 81)
     SENT = uid("intro-out")
@@ -2958,7 +2959,9 @@ def first_contact_vectors():
     out.append(trace("mailbox-grant-from-another-identity-is-unsolicited",
                      "The introduction went to Carol. A grant naming it from Alice is not its answer: it takes the introduction "
                      "budget like any unsolicited grant, twice stored and then limited, and the entry stays, so Carol's grant, "
-                     "which is the answer, is stored whatever the inbox has taken (spec-gap 239).", grefs + ["M§5.7"], T, ctx, [
+                     "which is the answer, is stored whatever the inbox has taken (spec-gap 239). Her second grant naming it finds "
+                     "no entry and is unsolicited: stored at the inbox's limit, the oldest counted item giving way "
+                     "(spec-gap 240; it was answered policy.rate-limited).", grefs + ["M§5.7"], T, ctx, [
                          (to_cfg(to=CAROL), [macc(BPH, "cfg-in")], ms()),
                          (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
                          (grant_ev("g2", session=SENT), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
@@ -2966,8 +2969,7 @@ def first_contact_vectors():
                          ({"first_contact": {**grant_ev("g4", session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}},
                           [acc_c(CPH, "g4", 3)], ms([c(1), c(2), c(3)])),
                          ({"first_contact": {**grant_ev("g5", session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}},
-                          limited("g5")[:0] + [{"error": {"to": CPH, "in_reply_to": uid("g5"), "reason": "policy.rate-limited", "retry_after": 3600}}],
-                          ms([c(1), c(2), c(3)])),
+                          [acc_c(CPH, "g5", 4)], ms([c(2), c(3), c(4)])),
                      ]))
     out.append(trace("mailbox-introductions-survive-restart-and-win-over-the-bare-list",
                      "The entries are durable, and an id listed both ways is held to its `to`: after a restart Alice's grant "
@@ -2992,7 +2994,6 @@ def first_contact_vectors():
 
     def held_cfg(frm=ALICE, **more):
         return {"config": {"id": uid("cfg-gh"), "device": BPH, "grants_held": [{"id": HELD, "from": frm}], **more}}
-    limited_c = lambda label: [{"error": {"to": CPH, "in_reply_to": uid(label), "reason": "policy.rate-limited", "retry_after": 3600}}]
     out.append(trace("mailbox-grant-following-a-held-grant",
                      "The owner's device lists a grant it holds from Alice. Alice's grant that follows it is an existing "
                      "contact's: stored though the inbox and Alice are over their budget. Its id takes the entry's place, so "
@@ -3009,13 +3010,14 @@ def first_contact_vectors():
     out.append(trace("mailbox-grant-following-a-held-grant-from-another-identity",
                      "The held grant is Carol's. Alice's grants naming it are unsolicited: two stored, the third limited, and "
                      "the entry stays, so Carol's follower is stored whatever the inbox has taken. Carol's next grant naming "
-                     "the first one again finds no entry and is limited (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                     "the first one again finds no entry and is unsolicited: stored at the inbox's limit, the oldest counted "
+                     "item giving way (spec-gaps 241, 240).", grefs + ["M§5.7"], T, ctx, [
                          (held_cfg(frm=CAROL), [macc(BPH, "cfg-gh")], ms()),
                          (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 1)], ms([c(1)])),
                          (grant_ev("g2", session=HELD), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
                          (grant_ev("g3", session=HELD), limited("g3"), ms([c(1), c(2)])),
                          (carol_grant("g4", session=HELD), [acc_c(CPH, "g4", 3)], ms([c(1), c(2), c(3)])),
-                         (carol_grant("g5", session=HELD), limited_c("g5"), ms([c(1), c(2), c(3)])),
+                         (carol_grant("g5", session=HELD), [acc_c(CPH, "g5", 4)], ms([c(2), c(3), c(4)])),
                      ]))
     out.append(trace("mailbox-grant-following-an-unlisted-grant",
                      "With nothing listed, a grant that follows a grant is counted like any unsolicited grant.", grefs, T, ctx, [
@@ -3042,12 +3044,57 @@ def first_contact_vectors():
                          (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
                          (grant_ev("g1", session=HELD), limited("g1"), ms([c(1), c(2)])),
                      ]))
-    out.append(trace("mailbox-introduction-inbox-bound-silent",
-                     "Past the bounded inbox an introduction is accepted and not held, silently (§19.4 RECOMMENDED 16).",
+    out.append(trace("mailbox-introduction-inbox-bound-oldest-gives-way",
+                     "At the bounded inbox (§19.4 RECOMMENDED 16) an introduction is stored and the oldest one held gives way "
+                     "(spec-gap 240; this vector was `mailbox-introduction-inbox-bound-silent` and held the old ones).",
                      ["§19.4"], T, mbx_ctx(intro_limit=10, inbox_cap=2), [
                          (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 1)], ms([c(1)])),
                          (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 2)], ms([c(1), c(2)])),
-                         (intro_ev("i3"), [macc(APH, "i3")], ms([c(1), c(2)])),
+                         (intro_ev("i3"), [acc_c(APH, "i3", 3)], ms([c(2), c(3)])),
+                     ]))
+    tok = lambda label, **kw: {"first_contact": {**intro_ev(label, **kw)["first_contact"], "token": True}}
+    cap2 = mbx_ctx(intro_limit=2, intro_window=3600, inbox_cap=2)
+    out.append(trace("mailbox-introduction-with-a-token-is-outside-the-bounds",
+                     "An introduction bearing a valid contact token is not counted, for its sender or for the inbox, makes "
+                     "nothing give way and never gives way itself (spec-gap 240).", ["§19.4", "M§14.3"], T, cap2, [
+                         (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 2)], ms([c(1), c(2)])),
+                         (tok("i3"), [acc_c(APH, "i3", 3)], ms([c(1), c(2), c(3)])),
+                         (tok("i4"), [acc_c(APH, "i4", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (intro_ev("i5"), [acc_c(APH, "i5", 5)], ms([c(2), c(3), c(4), c(5)])),
+                         (intro_ev("i6", sender=CAROL, device=CPH), [acc_c(CPH, "i6", 6)], ms([c(3), c(4), c(5), c(6)])),
+                         (intro_ev("i7", sender=MALLORY, device=MPH), [acc_c(MPH, "i7", 7)], ms([c(3), c(4), c(6), c(7)])),
+                     ]))
+    out.append(trace("mailbox-introduction-inbox-limit-passes-with-its-window",
+                     "The inbox's limit is of a window: once it has passed, an introduction is stored beside what is held, "
+                     "until the hold bound, where the oldest gives way.", ["§19.4", "M§14.3"], T, ctx, [
+                         (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 2)], ms([c(1), c(2)])),
+                         ({"advance": 3600}, [], ms([c(1), c(2)])),
+                         (intro_ev("i3"), [acc_c(APH, "i3", 3)], ms([c(1), c(2), c(3)])),
+                         (intro_ev("i4", sender=CAROL, device=CPH), [acc_c(CPH, "i4", 4)], ms([c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-unsolicited-grant-is-held-in-the-same-bound",
+                     "An unsolicited grant is a stranger's write like an introduction: it counts toward the hold bound and "
+                     "gives way in its turn.", ["§19.4", "M§14.1"], T, mbx_ctx(intro_limit=10, inbox_cap=2), [
+                         (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 1)], ms([c(1)])),
+                         (grant_ev("g1"), [acc_c(APH, "g1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 3)], ms([c(2), c(3)])),
+                         (intro_ev("i3", sender=MALLORY, device=MPH), [acc_c(MPH, "i3", 4)], ms([c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-solicited-grant-never-gives-way",
+                     "A solicited grant is not counted and does not give way.", ["§19.4", "M§14.1"], T,
+                     mbx_ctx(intro_limit=10, inbox_cap=1), [
+                         (sent_cfg(), [macc(BPH, "cfg-is")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 3)], ms([c(1), c(3)])),
+                     ]))
+    out.append(trace("mailbox-introduction-inbox-bound-of-none",
+                     "A bound of 0 holds no counted introduction: accepted, without a cursor, and not held. One bearing a "
+                     "valid token is held.", ["§19.4"], T, mbx_ctx(intro_limit=10, inbox_cap=0), [
+                         (intro_ev("i1", sender=CAROL, device=CPH), [macc(CPH, "i1")], ms()),
+                         (tok("i2"), [acc_c(APH, "i2", 1)], ms([c(1)])),
                      ]))
     out.append(trace("mailbox-introduction-dropped-at-expiry",
                      "A held introduction is kept only until its envelope expires: kept a second before its expires_at, "

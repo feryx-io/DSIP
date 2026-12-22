@@ -1,10 +1,11 @@
 {
-  "vector": "messaging/mailbox-introduction-inbox-bound-silent",
+  "vector": "messaging/mailbox-introduction-inbox-limit-passes-with-its-window",
   "format": 1,
   "kind": "messaging",
-  "description": "Past the bounded inbox an introduction is accepted and not held, silently (§19.4 RECOMMENDED 16).",
+  "description": "The inbox's limit is of a window: once it has passed, an introduction is stored beside what is held, until the hold bound, where the oldest gives way.",
   "spec_ref": [
-    "§19.4"
+    "§19.4",
+    "M§14.3"
   ],
   "context": {
     "component": "mailbox",
@@ -24,8 +25,9 @@
     "pending_group_max_items": 2,
     "groups": {},
     "key_packages": {},
-    "intro_limit": 10,
-    "inbox_cap": 2
+    "intro_limit": 2,
+    "intro_window": 3600,
+    "inbox_cap": 3
   },
   "input": {
     "check": "mailbox-trace",
@@ -56,10 +58,27 @@
       },
       {
         "event": {
+          "advance": 3600
+        }
+      },
+      {
+        "event": {
           "first_contact": {
             "id": "01K742SG00S34SVRJ50T8PEQES",
             "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
             "sender_identity": "did:web:alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "kind": "introduction",
+            "expires_at": 1760604800
+          }
+        }
+      },
+      {
+        "event": {
+          "first_contact": {
+            "id": "01K742SG00JJB01GFG67XEPH5A",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "sender_identity": "did:web:carol.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "introduction",
             "expires_at": 1760604800
@@ -108,18 +127,51 @@
         }
       },
       {
+        "emit": [],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002"
+          ],
+          "groups": {},
+          "key_packages": {}
+        }
+      },
+      {
         "emit": [
           {
             "accepted": {
               "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
-              "in_reply_to": "01K742SG00S34SVRJ50T8PEQES"
+              "in_reply_to": "01K742SG00S34SVRJ50T8PEQES",
+              "cursor": "c:0000000000000003"
             }
           }
         ],
         "state": {
           "items": [
             "c:0000000000000001",
-            "c:0000000000000002"
+            "c:0000000000000002",
+            "c:0000000000000003"
+          ],
+          "groups": {},
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+              "in_reply_to": "01K742SG00JJB01GFG67XEPH5A",
+              "cursor": "c:0000000000000004"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004"
           ],
           "groups": {},
           "key_packages": {}

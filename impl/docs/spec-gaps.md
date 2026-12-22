@@ -7455,3 +7455,40 @@ Order of deployment: mailboxes before clients (the schema must admit the member)
 Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
 `messaging/mailbox-grant-following-a-held-grant`, `-from-another-identity`, `mailbox-grant-following-an-unlisted-grant`,
 `mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`.
+
+## 240. §19.4, §13.3, M§14.1 — the per-inbox limit on introductions
+
+**Found** 2026-12-20, reviewing §19.4 with §19 and §13.3. **Decided (2026-12-22, user): (a).**
+
+§19.4: "relays MUST rate-limit introductions per sender identity and per recipient inbox … Exceeded limits return
+`policy.rate-limited` with `retry_after`", and a holder "MAY hold it bounded per recipient inbox (RECOMMENDED: 16)
+until `expires_at`"; §13.3: an introduction "is dropped silently at either bound". Identities cost nothing (§19), so
+the per-inbox limit is the one that binds, and as written what it limited was the recipient: once reached, every
+other sender was refused for the window, or not held for up to 7 days. Also unsaid: what "inbox" is keyed by, and
+that answering for the inbox's limit tells a sender how much the recipient is being sent, where the hold bound is
+silent.
+
+Choices considered:
+
+- **(a)** the inbox bounds what is held and never answers: only the sender's own limit is answered; at the inbox's
+  limit and at the hold bound the oldest held gives way; a valid `contact_token` is outside both; the inbox is the
+  recipient identity;
+- **(b)** no per-inbox rate limit, only the hold bound with (a)'s replacement;
+- **(c)** a cost for senders of the lowest tier: a Sybil measure, not added to the core (§3.2);
+- **(d)** as written, stated as a known limit.
+
+**Chosen: (a).** §19.4 (rate limits, `contact_token`, relays), §13.3 "Bounded store", M§14.1; vectors README (mailbox
+`first_contact`, now in four ordered steps, with `token?`). Within (a): which held one gives way is the oldest; ranking
+by tier is a MAY and is not modelled; an unsolicited grant is held in the same bound and gives way like an
+introduction; when nothing is held, the inbox's rate limit holds the new one (there is nothing it would bound). No
+wire change. The relay trace models no introduction limits, before or after: the rule is pinned at the mailbox.
+
+This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-per-inbox` →
+`mailbox-introduction-inbox-limit-oldest-gives-way`, `mailbox-introduction-inbox-bound-silent` →
+`mailbox-introduction-inbox-bound-oldest-gives-way`, and the last step of
+`mailbox-grant-from-another-identity-is-unsolicited` and of
+`mailbox-grant-following-a-held-grant-from-another-identity`.
+
+Vectors (hand-authored): those four, `messaging/mailbox-introduction-with-a-token-is-outside-the-bounds`,
+`mailbox-introduction-inbox-limit-passes-with-its-window`, `mailbox-unsolicited-grant-is-held-in-the-same-bound`,
+`mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`.
