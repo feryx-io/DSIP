@@ -7658,3 +7658,27 @@ the window's length after its last binding ended, and not a second longer. What 
 recipients a relay knows do (§13.3): a relay and its authority would otherwise answer differently about one identity.
 
 Vectors (hand-authored): `state/presence-target-seen-within-retention`, `state/presence-target-seen-across-a-restart`.
+
+## 250. §13.2, vectors README — a device that binds again for another identity
+
+**Found** 2026-12-22, by impl-ts's probes for 235. **Decided (2026-12-22, user): (a).**
+
+§13.2 called two connections of one device to one relay undefined and let a relay replace the first; 158 made the relay
+say so on it. Nothing said what becomes of the first binding when the second `hello` names another identity. The
+Python harness left the device bound for both, and delivered both identities' invites to it; impl-ts moved it and
+never started the first identity's retention window; dsip-rs replaces the connection by device.
+
+Choices considered:
+
+- **(a)** the newer replaces the older, whatever the identities: the earlier binding ends then, as when its
+  connection closes;
+- **(b)** a binding per connection, both standing: cuts across 158, and an envelope addressed to the device has two ways
+  to go;
+- **(c)** leave it undefined.
+
+**Chosen: (a), as a MUST.** §13.2 "Connection model". It is what a phone that changes networks needs, the old connection
+being dead and not yet noticed. Two accounts on one phone have a device key each. A mailbox keeps a second connection as
+a standby and is not a relay in this rule (158).
+
+Vectors (hand-authored): `state/relay-newer-binding-replaces-another-identitys`,
+`state/presence-newer-binding-replaces-another-identitys`, `state/presence-newer-binding-notifies-the-identity-it-left`.

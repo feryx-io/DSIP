@@ -558,7 +558,7 @@ endpoint keeps no key state, no grant carries `presence_keys`, nothing rotates, 
 | `{"relay":"invite","session":ID,"from":DID,"to":IDENTITY,"legs":[DEVICE,…]}` | fork an invite to the listed legs |
 | `{"recv": MSG}` | message from a leg (`progress`/`answer`/`reject`) or the initiator (`cancel`) |
 | `{"relay":"leg_expired","session":ID,"leg":DEVICE}` | relay's own per-leg delivery expiry |
-| `{"relay":"bind"|"unbind","device":DEVICE,"identity":IDENTITY}` | a device (un)binds via `hello` (§13.2); binding flushes queued introductions |
+| `{"relay":"bind"|"unbind","device":DEVICE,"identity":IDENTITY}` | a device (un)binds via `hello` (§13.2); binding flushes queued introductions. A device has one binding (spec-gap 250): a `bind` of a device bound for another identity first ends that binding, exactly as its `unbind` at that instant would; an `unbind` naming an identity the device is not bound for does nothing |
 | `{"relay":"bind",…,"until":T}` | (§7.4, spec-gap 234) the same, the `hello` having presented a delegation whose `expires_at` is `T`. The binding ends when an `advance` brings the clock to `T` or past it: exactly what `unbind` does, then `emit {"unbound": {device, identity, why: "delegation-expired"}}`, devices in DID order, before anything else that `advance` does. A later `bind` of the device replaces the binding and its end (with no `until`, it has none); an `unbind` drops the end with the binding, so nothing is emitted for it later; a `bind` whose `until` is at or before the clock binds and flushes like any other and ends at the next `advance` |
 | `{"relay":"revoked","device":DEVICE}` | the relay holds a revocation that covers the bound device's delegation: as above at once, `why: "delegation-revoked"`; nothing for a device not bound. A trace `bind` is a `hello` that verified, so one after `revoked` binds (the refusal of a revoked device's `hello` is the envelope pipeline's `delegation-revoked`) |
 | `{"recv": introduction}` / `{"recv": invite}` (without `legs`) | routed by the relay's bindings; introductions to unknown/offline identities are queued with no error (§19.4 anti-enumeration) |
@@ -684,7 +684,7 @@ A statement has no `integrity_mode` of its own (§22.3, spec-gap 77): the one in
 
 `authority` (a target's relay/domain endpoint, §9.3/§22): events `{"recv": publish|unpublish|subscribe|provenance|presence|grant-revocation}`,
 `{"local":"policy","target":T,"mode":"public"|"allow","allow":[…],"audience"?}`, `{"local":"issue_capability","token":S,"target":T}`,
-`{"relay":"bind"|"unbind","device","identity"}` (presence source), `advance`. Emissions: `send notify {to, subscription, seq, state, reason?, body}`,
+`{"relay":"bind"|"unbind","device","identity"}` (presence source; a device has one binding, as at a relay, spec-gap 250: a `bind` for another identity first does what the `unbind` of the earlier one does, its notifies first, and does not cancel the grace of the records held for that identity), `advance`. Emissions: `send notify {to, subscription, seq, state, reason?, body}`,
 `send reject {to, session, reason}`, `send error {to, in_reply_to, reason, retry_after?}`, `{"publication": {"stream", "state"}}`, `{"provenance": {"stream","processor"}}`,
 `{"subscription": {"id","state": "replaced"|"terminated"}}`, `drop` reasons. Snapshots `publications`, `subscriptions` and
 `presence`. A subscription is the subscribing device's (§9.3, spec-gap 177): a `subscribe` replaces, and one with

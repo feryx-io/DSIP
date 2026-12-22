@@ -1698,6 +1698,30 @@ def vectors() -> list[dict]:
     ], component="relay"))
     out[-1]["context"]["offline_retention_s"] = 0
 
+    # §13.2 (spec-gap 250): one binding per device; a newer connection's replaces it, for another identity too
+    out.append(trace("relay-newer-binding-replaces-another-identitys",
+                     "A device bound for Bob says hello again for Carol: Bob's binding ends then, with nothing emitted. An invite "
+                     "for Bob is held as for any known identity that is offline; one for Carol, and a bye for the device "
+                     "itself, are delivered. The replaced connection closing later changes nothing, and Bob is forgotten "
+                     "once more than offline_retention_s (3600) have passed since the replacement.",
+                     ["§13.2", "§13.3"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"advance": 100}, [], {}),
+        sf({"relay": "bind", "device": BPH, "identity": CARI, "until": NOW + 5000}, [], {}),
+        sf({"recv": INV("to-bob", NOW + 100)}, [{"queue": {"to": BOB, "type": "invite"}}], {BOB: 1}),
+        sf({"recv": INV("to-carol", NOW + 100, to=CARI)}, [{"deliver": {"leg": BPH, "type": "invite"}}], {BOB: 1}),
+        sf({"recv": msg("bye", "b", APH, sid, NOW + 100, to=BPH, reason="user.hangup", expires_at=NOW + 130)},
+           [{"deliver": {"leg": BPH, "type": "bye", "id": uid("b", NOW + 100)}}], {BOB: 1}),
+        sf({"advance": 30}, [{"dequeue": {"to": BOB, "type": "invite", "why": "expired"}},
+                             {"send": {"type": "error", "to": APH, "session": uid("to-carol", NOW + 100),
+                                       "reason": "transport.no-response", "in_reply_to": uid("to-carol", NOW + 100)}}], {}),
+        sf({"relay": "unbind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"advance": 3571}, [], {}),
+        sf({"recv": INV("bob-late", NOW + 3701)}, [refused("transport.unknown-recipient", "bob-late", NOW + 3701)], {}),
+        sf({"advance": 1299}, [{"unbound": {"device": BPH, "identity": CARI, "why": "delegation-expired"}}], {}),
+    ], component="relay"))
+    out[-1]["context"]["offline_retention_s"] = 3600
+
     # §13.3 (v0.16, spec-gap 131): what a relay forgets. (a) An attempt is held until more than 1800 s (the T-Queue cap, §12.9)
     # pass with no message for it; after that its session is routed by `to`, as after a restart (§13.3, spec-gap 82).
     # (b) An identity or device is known while bound and for offline_retention_s after its last binding ended; past that,
