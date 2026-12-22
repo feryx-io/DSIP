@@ -370,8 +370,8 @@ does with a `remove`. It sends the gateway, as it sends `wake-enrol` (W§2.1) an
 `handle` is one it issued and `from` is that handle's wake key, and otherwise answers `wake-accepted`. From then,
 and until W-Registration after it received the revocation (when no registration signed before it can still be
 live), it answers every `wake` under that handle from that waker, or from any waker when `waker` is absent, with
-`wake.registration-ended`, which a waker already acts on (W§4.3). A registration the device signs afterwards for
-the same handle and waker is refused likewise until then: a device that returns to a waker enrols again and uses
+`wake.registration-ended`, which a waker already acts on (W§4.3). A wake under a registration the device signs afterwards for
+the same handle and waker is answered the same until then: a device that returns to a waker enrols again and uses
 the new handle. A device SHOULD send `wake-revoke` when it sends `remove`, when it stops using a waker, and when a
 `remove` is not acknowledged. The gateway keeps the revocation across a restart (core §12.9).
 
