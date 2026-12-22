@@ -7305,6 +7305,12 @@ credential the subject signed, as it does on the delegation beside it.
 Vectors (hand-authored): `envelope/revocations-header-*` (13), `dht/bundle-revocation-*` (7),
 `dht/bundle-revocations-three`, `dht/header-carries-revocations`.
 
+Left to implementations (dsip-rs, noted with `Impl:`): which subjects a receiver "has dealings with" (an endpoint:
+the sender's identity, its own, and those it holds links for; a relay: the sender's identity and those with a bound
+device; a mailbox: those it serves, the sender's identity, and those with a bound device), and how many presented
+revocations it keeps per subject (dsip-rs: 8, the earliest `revoked_at` giving way). A reader sees a revocation in a
+bundle only while a hint naming that bundle is live, since a node returns only the bundles its returned hints name.
+
 ## 233. Hints §2, §4, W§4.5 — the range of a hint's `seq`
 
 **Found** 2026-12-20, reviewing the hints profile. **Decided (2026-12-22, user): (a).**

@@ -74,19 +74,18 @@ def bundle_text(subject_name: str, device_name: str, delegation: dict) -> str:
                        "delegation": delegation}, separators=(",", ":"))
 
 
-def hint_frame(signer: str, subject: str, seq: int, ttl: int = 3600, uri: str = "wss://relay-a.example/dsip",
+def hint_frame(signer: str, subject: str, at: int, ttl: int = 3600, uri: str = "wss://relay-a.example/dsip",
                bundle: str | None = None) -> str:
     """A hint claims `from = subject`; the signing device sits in `kid`, the protected header presents nothing, and
     the bundle the payload names proves the device acts for the subject (vectors dht/valid-delegated-device). A
     signer the bundle holds no key record of does not resolve (kid-unresolvable), which is what the poisoning
-    attempts below rely on."""
-    now = int(time.time())
-    payload = {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": U.deterministic(now * 1000, f"{signer}{seq}{time.time()}"),
+    attempts below rely on. It is issued at `at`, which is its `seq` (DHT profile §2, spec-gap 233)."""
+    payload = {"dsip": F.VERSION_TRANSPORT, "type": "reachability-hint", "id": U.deterministic(at * 1000, f"{signer}{at}{time.time()}"),
                "from": subject, "subject": subject,
                "endpoints": [{"uri": uri, "bindings": ["ws/2.0"]}]}
     if bundle is not None:
         payload["credentials"] = H.bundle_name(bundle)
-    payload.update(seq=seq, issued_at=now, expires_at=now + ttl)
+    payload.update(seq=at, issued_at=at, expires_at=at + ttl)
     k = F.KEYS[signer]
     return E.frame(E.sign(payload, k, k.kid))
 
@@ -122,26 +121,27 @@ def main() -> int:
         print(f"{len(nodes)} nodes up in {time.time() - t0:.1f}s")
 
         # 1. publish/resolve round-trip (did:dsip: the bundle is published once, then the hint; zero external resolution)
-        f1 = hint_frame("alice-phone", alice, 1, bundle=alice_bundle)
+        T = int(time.time())  # hints are ordered by the time they are issued: seq is issued_at (spec-gap 233)
+        f1 = hint_frame("alice-phone", alice, T, bundle=alice_bundle)
         pubb = nodes[1].rpc(op="publish_bundle", bundle=alice_bundle)
         pub = nodes[1].rpc(op="publish", frame=f1)
         got = nodes[-1].rpc(op="get", did=alice)
-        check("round_trip", pub.get("ok") and got.get("winner") and got["winner"]["seq"] == 1
+        check("round_trip", pub.get("ok") and got.get("winner") and got["winner"]["seq"] == T
               and got["winner"]["endpoints"][0]["uri"] == "wss://relay-a.example/dsip",
               acknowledged=pub.get("acknowledged"), returned=got.get("returned"),
               publish_error=pub.get("error") or pubb.get("error"))
 
         # 2. seq conflict: newer wins; older is superseded everywhere
-        f2 = hint_frame("alice-phone", alice, 2, uri="wss://relay-b.example/dsip", bundle=alice_bundle)
+        f2 = hint_frame("alice-phone", alice, T + 1, uri="wss://relay-b.example/dsip", bundle=alice_bundle)
         nodes[2].rpc(op="publish", frame=f2)
         got = nodes[3].rpc(op="get", did=alice)
-        newer_wins = got.get("winner") and got["winner"]["seq"] == 2
-        f0 = hint_frame("alice-phone", alice, 1, uri="wss://stale.example/dsip", bundle=alice_bundle)
-        stale_pub = nodes[4 % len(nodes)].rpc(op="publish", frame=f0)      # honest node refuses (it already holds seq 2)
+        newer_wins = got.get("winner") and got["winner"]["seq"] == T + 1
+        f0 = hint_frame("alice-phone", alice, T, uri="wss://stale.example/dsip", bundle=alice_bundle)
+        stale_pub = nodes[4 % len(nodes)].rpc(op="publish", frame=f0)      # honest node refuses (it already holds the newer one)
         nodes[4 % len(nodes)].rpc(op="put_raw", did=alice, frame=f0)        # so force it in raw; peers must supersede it
         time.sleep(1)
         got = nodes[0].rpc(op="get", did=alice)
-        check("seq_conflict", newer_wins and got.get("winner") and got["winner"]["seq"] == 2 and not stale_pub.get("ok"),
+        check("seq_conflict", newer_wins and got.get("winner") and got["winner"]["seq"] == T + 1 and not stale_pub.get("ok"),
               winner_seq=got.get("winner", {}).get("seq") if got.get("winner") else None,
               stale_publish_refused=not stale_pub.get("ok"),
               conflicts=[c["verdict"].get("conflict") for c in got.get("candidates", [])])
@@ -149,8 +149,8 @@ def main() -> int:
         # 3. poisoning: unsigned-by-subject records injected raw must be rejected by honest nodes
         before = {n.idx: n.rpc(op="stats")["stats"] for n in nodes}
         # mallory signs for alice, naming alice's own bundle; carol's device names no bundle at all
-        fm = hint_frame("mallory", alice, 99, uri="wss://evil.example/dsip", bundle=alice_bundle)
-        fc = hint_frame("carol-phone", alice, 99, uri="wss://evil.example/dsip")
+        fm = hint_frame("mallory", alice, T + 5, uri="wss://evil.example/dsip", bundle=alice_bundle)
+        fc = hint_frame("carol-phone", alice, T + 5, uri="wss://evil.example/dsip")
         honest_refusal = nodes[1].rpc(op="publish", frame=fm)
         nodes[1].rpc(op="put_raw", did=alice, frame=fm)
         nodes[2].rpc(op="put_raw", did=alice, frame=fc)
@@ -169,7 +169,7 @@ def main() -> int:
         #     node 3's PUTs and drops the rest unverified as rate-limited.
         before = {n.idx: n.rpc(op="stats")["stats"]["puts_rejected"] for n in nodes}
         for i in range(40):
-            nodes[3].rpc(op="put_raw", did=alice, frame=hint_frame("mallory", alice, 1000 + i, uri="wss://evil.example/dsip", bundle=alice_bundle))
+            nodes[3].rpc(op="put_raw", did=alice, frame=hint_frame("mallory", alice, T + 10 + i, uri="wss://evil.example/dsip", bundle=alice_bundle))
         time.sleep(1)
         after = {n.idx: n.rpc(op="stats")["stats"]["puts_rejected"] for n in nodes}
         delta = {i: {k: after[i].get(k, 0) - before[i].get(k, 0) for k in ("kid-unresolvable", "rate-limited")}
@@ -181,7 +181,7 @@ def main() -> int:
         bob = F.did("bob")
         bob_deleg = F.make_delegation(F.KEYS["bob"], bob, F.did("bob-phone"), issued_at=now - 60, expires_at=now + 86400)
         bob_bundle = bundle_text("bob", "bob-phone", bob_deleg)
-        fe = hint_frame("bob-phone", bob, 1, ttl=3, bundle=bob_bundle)
+        fe = hint_frame("bob-phone", bob, int(time.time()), ttl=3, bundle=bob_bundle)
         nodes[1].rpc(op="publish_bundle", bundle=bob_bundle)
         nodes[1].rpc(op="publish", frame=fe)
         live = nodes[2].rpc(op="get", did=bob)
@@ -199,8 +199,8 @@ def main() -> int:
         nodes.append(late)
         time.sleep(2)
         found_late = late.rpc(op="get", did=alice)
-        check("churn_survival", survived.get("winner") and survived["winner"]["seq"] == 2
-              and found_late.get("winner") and found_late["winner"]["seq"] == 2,
+        check("churn_survival", survived.get("winner") and survived["winner"]["seq"] == T + 1
+              and found_late.get("winner") and found_late["winner"]["seq"] == T + 1,
               after_kill_returned=survived.get("returned"), late_joiner_returned=found_late.get("returned"))
 
         # 5b. restart without bootstrap: a node that persisted its peers (DHT profile §3 SHOULD) rejoins
