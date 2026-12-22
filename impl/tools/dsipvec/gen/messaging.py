@@ -3090,6 +3090,14 @@ def first_contact_vectors():
                          (intro_ev("i1", sender=CAROL, device=CPH), [acc_c(CPH, "i1", 2)], ms([c(1), c(2)])),
                          (intro_ev("i2", sender=MALLORY, device=MPH), [acc_c(MPH, "i2", 3)], ms([c(1), c(3)])),
                      ]))
+    out.append(trace("mailbox-introduction-inboxes-apart",
+                     "The inbox is the recipient's: with a bound of one, an introduction for another identity the mailbox "
+                     "serves is held beside Bob's, and the next one for Bob takes the place of Bob's.", ["§19.4"], T,
+                     mbx_ctx(intro_limit=10, inbox_cap=1, serves=[BOB, CAROL]), [
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2", sender=MALLORY, device=MPH, recipient=CAROL), [acc_c(MPH, "i2", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i3", sender=MALLORY, device=MPH), [acc_c(MPH, "i3", 3)], ms([c(2), c(3)])),
+                     ]))
     out.append(trace("mailbox-introduction-inbox-bound-of-none",
                      "A bound of 0 holds no counted introduction: accepted, without a cursor, and not held. One bearing a "
                      "valid token is held.", ["§19.4"], T, mbx_ctx(intro_limit=10, inbox_cap=0), [

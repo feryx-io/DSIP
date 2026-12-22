@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { Authority, Subscriber, type BroadcastContext } from "./broadcast-state.js";
 import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, oneAnswer, pqMediaKeys } from "./binding.js";
 import { verifyPublication, type Capabilities } from "./broadcast.js";
-import { verifyHint, type HintContext } from "./dht.js";
+import { runBundleStore, verifyHint, type HintContext } from "./dht.js";
 import { runAliasTransparency } from "./kt/alias-transparency.js";
 import { resolveWebvh, type WebvhInput } from "./did/webvh.js";
 import { runDeviceEvents } from "./events/device-events.js";
@@ -55,6 +55,8 @@ const RUNNERS: Record<string, (v: Vector) => Json | undefined> = {
   envelope: (v) => envelope(v),
   transport: (v) => envelope(v),
   dht: (v) =>
+    v.input["check"] === "bundle-store" ? runBundleStore(v.context ?? {}, v.input) :
+    v.input["check"] !== undefined ? undefined :
     verifyHint(v.input["envelope"]!, v.context as unknown as HintContext, schemas, v.context?.["existing"]),
   payload: (v) =>
     schemas.validMessage(v.input["schema"] as string, v.input["payload"] as JsonObject)

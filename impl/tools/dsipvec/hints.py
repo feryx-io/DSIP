@@ -115,13 +115,12 @@ def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, 
         delegations = [b["delegation"]] if "delegation" in b else []
     at = p["issued_at"]
     # §4 step 2 (spec-gap 232): the revocations of every held bundle of this subject that passes its check, with the
-    # key records that bundle gives for them
+    # records the hint itself is verified with
     revocations = []
     for other in bundles:
         v, ob = check_bundle(other, p.get("subject"), ctx)
         if v.ok and ob.get("revocations"):
             revocations += ob["revocations"]
-            records = records + [r for r in ob["keys"] if r not in records]
     return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at,
                     extra_revocations=revocations)
 
@@ -137,6 +136,7 @@ def bundle_store(i: dict, ctx: dict) -> dict:
     now = ctx["now"]
     bundles: dict[tuple, int] = {}   # (subject, name) → since when it is un-named
     order: dict[tuple, int] = {}     # (subject, name) → the order it was put in
+    puts = [0]
     hints: dict[str, dict] = {}      # subject → {"credentials", "expires_at"}: the one record a node holds (§8.3)
     steps = []
 
@@ -171,7 +171,8 @@ def bundle_store(i: dict, ctx: dict) -> dict:
             key = (b["subject"], b["name"])
             if key not in bundles:
                 bundles[key] = now
-                order[key] = len(order)
+                puts[0] += 1
+                order[key] = puts[0]  # a bundle dropped and put again is put anew
                 make_room(b["subject"])
         elif "put_hint" in st:
             settle()
