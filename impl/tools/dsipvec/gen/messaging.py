@@ -3040,6 +3040,37 @@ def revocation_vectors():
                           [{"key_packages": {"to": CPH, "in_reply_to": uid("f1"), "devices": {BPH: "one-time"}}}],
                           ms(kps={BPH: {"one_time": 0, "last_resort": False}})),
                      ]))
+    kp1 = ms(kps={BLA: {"one_time": 1, "last_resort": False}})
+    blocked = lambda label, dev=BLA: [{"error": {"to": dev, "in_reply_to": uid(label), "reason": "policy.blocked"}}]
+    out.append(trace("mailbox-binding-ends-with-its-delegation",
+                     "A device's access lasts as long as the delegation it bound with (`context.delegation_until`). A second "
+                     "before its end nothing happens; at it the live binding is closed and the device's owner operations are "
+                     "refused, while its registration and KeyPackages stay and the other device is untouched. Bound again "
+                     "with a delegation that verifies, it is served (M§4.3, §7.4, spec-gap 234).", R, T,
+                     {**mbx_ctx(key_packages={BLA: {"one_time": 1}}), "delegation_until": {BLA: NOW + 100}}, [
+                         ({"sync": {"id": uid("s1"), "device": BLA, "since": None, "live": True}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s1"), "cursors": [], "next": None}}], kp1),
+                         ({"advance": 99}, [], kp1),
+                         ({"advance": 1}, [{"close": {"device": BLA, "reason": "delegation-expired"}}], kp1),
+                         ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "live": True}}, blocked("s2"), kp1),
+                         ({"kp_upload": {"id": uid("u1"), "device": BLA, "count": 1}}, blocked("u1"), kp1),
+                         ({"config": {"id": uid("cfg"), "device": BLA, "revoked_devices": [BPH]}}, blocked("cfg"), kp1),
+                         ({"sync": {"id": uid("s3"), "device": BPH, "since": None, "live": False}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], kp1),
+                         ({"delegation": {"device": BLA, "until": NOW + 5000}}, [], kp1),
+                         ({"sync": {"id": uid("s4"), "device": BLA, "since": None, "live": True}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s4"), "cursors": [], "next": None}}], kp1),
+                         ({"advance": 4000}, [], kp1),
+                     ]))
+    out.append(trace("mailbox-delegation-ends-while-not-bound",
+                     "A device with no live binding when its delegation ends is closed nowhere, and its next owner operation "
+                     "is refused all the same.", R, T,
+                     {**mbx_ctx(key_packages={BLA: {"one_time": 1}}), "delegation_until": {BLA: NOW + 100}}, [
+                         ({"sync": {"id": uid("s1"), "device": BLA, "since": None, "live": False}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s1"), "cursors": [], "next": None}}], kp1),
+                         ({"advance": 100}, [], kp1),
+                         ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "live": False}}, blocked("s2"), kp1),
+                     ]))
     return out
 
 

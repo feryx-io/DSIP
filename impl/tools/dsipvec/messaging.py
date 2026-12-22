@@ -913,6 +913,7 @@ class Mailbox:
         self.intro_log: dict[str, list] = {}
         self.introductions_sent: list = []  # mailbox-config introductions_sent (spec-gap 81), durable
         self.introductions: dict = {}  # mailbox-config introductions (spec-gap 239): id → the identity introduced to
+        self.link_until: dict = dict(ctx.get("delegation_until", {}))  # device → its delegation's end (M§4.3, spec-gap 234)
 
     # --- helpers
     @staticmethod
@@ -940,9 +941,19 @@ class Mailbox:
         return c, [{"push": {"to": dv, "cursor": c}} for dv in sorted(self.bound) if dv != extra.get("depositor")]
 
     # --- events
+    OWNER_OPS = ("sync", "config", "archive", "kp_upload")
+
     def step(self, ev: dict) -> list:
         (name, e), = ev.items()
+        if name in self.OWNER_OPS and self.link_until.get(e["device"], self.now + 1) <= self.now:
+            # M§4.3 (spec-gap 234): access lasts as long as the delegation the device bound with
+            return self._error(e["device"], e["id"], "policy.blocked")
         return getattr(self, "_" + name.replace("-", "_"))(e)
+
+    def _delegation(self, e: dict) -> list:
+        """The device bound again with a delegation that verified, lasting to `until`."""
+        self.link_until[e["device"]] = e["until"]
+        return []
 
     def _first_contact(self, e: dict) -> list:
         """M§14.1 (spec-gap 54): an introduction or grant deposited for an identity, under §19.4's relay rules."""
@@ -981,12 +992,16 @@ class Mailbox:
 
     def _advance(self, n: int) -> list:
         self.now += n
+        out = []
+        for d in sorted(d for d in self.bound if self.link_until.get(d, self.now + 1) <= self.now):
+            self.bound.discard(d)  # M§4.3 (spec-gap 234): the binding ends with the delegation; registration and KeyPackages stay
+            out.append({"close": {"device": d, "reason": "delegation-expired"}})
         # §19.4: a held introduction or grant is kept only until its envelope expires (at expires_at, spec-gap 141)
         self.items = [it for it in self.items if it.get("expires_at") is None or it["expires_at"] > self.now]
         for g in [g for g, r in self.groups.items() if r["state"] == "pending" and r["since"] + self.pending_ttl < self.now]:
             del self.groups[g]  # M§6.6: unconfirmed pending group dropped with its items
             self.items = [it for it in self.items if not (it["group"] == g and it["class"] != "archive")]
-        return []
+        return out
 
     def _welcome(self, e: dict) -> list:
         if e["recipient"] not in self.serves:
@@ -1212,10 +1227,11 @@ class Mailbox:
             "kp": self.kp, "revoked": sorted(self.revoked), "items": self.items, "counter": self.counter, "acks": self.acks,
             "archived": [[g, s, c] for (g, s), c in self.archived.items()], "intro_limit": self.intro_limit,
             "intro_window": self.intro_window, "inbox_cap": self.inbox_cap, "intro_log": self.intro_log,
-            "introductions_sent": self.introductions_sent, "introductions": self.introductions, "quota": self.quota}))
+            "introductions_sent": self.introductions_sent, "introductions": self.introductions, "link_until": self.link_until,
+            "quota": self.quota}))
         for k in ("now", "owner", "devices", "mode", "admit", "pending_ttl", "pending_max", "handover_wait", "groups", "kp",
                   "items", "counter", "acks", "intro_limit", "intro_window", "inbox_cap", "intro_log", "introductions_sent",
-                  "introductions", "quota"):
+                  "introductions", "link_until", "quota"):
             setattr(self, k, state[k])
         self.serves, self.revoked = set(state["serves"]), set(state["revoked"])
         self.archived = {(g, s): c for g, s, c in state["archived"]}

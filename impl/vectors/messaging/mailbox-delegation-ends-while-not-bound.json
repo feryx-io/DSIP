@@ -1,0 +1,127 @@
+{
+  "vector": "messaging/mailbox-delegation-ends-while-not-bound",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A device with no live binding when its delegation ends is closed nowhere, and its next owner operation is refused all the same.",
+  "spec_ref": [
+    "§7.4",
+    "M§12.4",
+    "M§4.3"
+  ],
+  "context": {
+    "component": "mailbox",
+    "mailbox": "did:web:mbx.bob.example",
+    "owner": "did:web:example.com:users:bob",
+    "serves": [
+      "did:web:example.com:users:bob"
+    ],
+    "devices": [
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+    ],
+    "now": 1760000000,
+    "mode": "sync",
+    "admit": "grant",
+    "pending_group_ttl": 604800,
+    "pending_group_max_items": 2,
+    "groups": {},
+    "key_packages": {
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": {
+        "one_time": 1
+      }
+    },
+    "delegation_until": {
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": 1760000100
+    }
+  },
+  "input": {
+    "check": "mailbox-trace",
+    "steps": [
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00NPM1814RWZ3GWQZW",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "since": null,
+            "live": false
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 100
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00F7HSHJ6KYW1RNVDY",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "since": null,
+            "live": false
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "items": {
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+              "in_reply_to": "01K742SG00NPM1814RWZ3GWQZW",
+              "cursors": [],
+              "next": null
+            }
+          }
+        ],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {
+            "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": {
+              "one_time": 1,
+              "last_resort": false
+            }
+          }
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {
+            "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": {
+              "one_time": 1,
+              "last_resort": false
+            }
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+              "in_reply_to": "01K742SG00F7HSHJ6KYW1RNVDY",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {
+            "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": {
+              "one_time": 1,
+              "last_resort": false
+            }
+          }
+        }
+      }
+    ]
+  }
+}
