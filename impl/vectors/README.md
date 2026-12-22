@@ -154,7 +154,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `payload-float` | any number in the payload is non-integer (§10.3) | |
 | `payload-shape` | core fields (`dsip`,`type`,`id`,`from`,`issued_at`,`expires_at`) missing or wrong primitive type, or `id` not a ULID (§10.3; every later stage that reads the id depends on it) | |
 | `signer-mismatch` | `kid` DID ≠ `from` DID and no delegation, held or presented, names that subject and device: one that names another pair, cannot be read (its payload is read by the §10.3 parse, so one holding a float names nothing), or is not an envelope object links nothing and is not looked at further (§7.4, check 3) | `transport.hello-rejected` on `hello` |
-| `delegation-invalid` | a delegation that names the subject and device fails: bad signature (its subject's key record neither held nor presented included), not a `DeviceDelegation`, not signed by subject controller, or it breaks the `mls_key` rule of §7.4: with `dsip.messaging` in `capabilities`, `mls_key` is the unpadded base64url of 1,312 bytes; without it, there is no `mls_key` (2.0, spec-gap 203). The rule is checked before `delegation-capability` | `transport.hello-rejected` on `hello` |
+| `delegation-invalid` | a delegation that names the subject and device fails: bad signature (its subject's key record neither held nor presented included), not a `DeviceDelegation`, not signed by subject controller, or it breaks the `mls_key` rule of §7.4: with `dsip.messaging` in `capabilities`, `mls_key` is the unpadded base64url of 1,312 bytes; without it, there is no `mls_key` (2.0, spec-gap 203); or it lasts too long: `issued_at` and `expires_at` are integers and `expires_at` > `issued_at` + 2,592,000 (D-Delegation, §7.4, spec-gap 231; a delegation whose times are not integers, or whose `expires_at` ≤ `issued_at`, is left to `delegation-expired`). Both rules are checked before `delegation-capability`, the `mls_key` rule first, and with no clock | `transport.hello-rejected` on `hello` |
 | `delegation-expired` | delegation not valid at `now` (`issued_at ≤ now < expires_at` required) | `transport.hello-rejected` on `hello` |
 | `delegation-capability` | delegation lacks `dsip.signaling` (every envelope binds under it; spec-gap 56) | `transport.hello-rejected` on `hello` |
 | `delegation-revoked` | a `delegation-revocation` signed by the subject covers the delegation (held, or in the subject's document) (§7.4, v0.8) | `transport.hello-rejected` on `hello` |
@@ -1016,7 +1016,7 @@ verifies a hint is its bundle. Where a vector gives them, they are the verifier'
 record of that subject or of the `device` its `delegation` names (read from the delegation's payload before the
 delegation is verified); `delegation-invalid` unless `delegation`, when present, passes stages 2–6 with the bundle's
 `keys` presented, is a `DeviceDelegation` for the bundle's subject, is signed by a key of that subject, and keeps
-the `mls_key` rule of §7.4 (a bundle holding one that breaks it is refused even when the hint is self-signed and
+the `mls_key` rule and the lifetime rule of §7.4 (a bundle holding one that breaks either is refused even when the hint is self-signed and
 needs no delegation);
 `key-agreement-invalid` unless `key_agreement`, when present, verifies as kind `key-agreement`'s `delegation` check
 does for the subject, with the clock at its own `issued_at` (so `not-yet-valid` and `expired` cannot occur: expiry is

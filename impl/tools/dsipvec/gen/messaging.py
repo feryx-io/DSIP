@@ -2132,6 +2132,10 @@ def mls_layer_vectors():
     no_key = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps, mls=None)
     cred("delegation-without-mls-key", "A dsip.messaging delegation that names no `mls_key` is not a delegation (§7.4).",
          APH, pub("alice-phone"), hx(no_key), reject("delegation-invalid"))
+    too_long = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, capabilities=msg_caps,
+                                 issued_at=F.NOW - 86400, expires_at=F.NOW - 86400 + 2_592_001)
+    cred("delegation-lasts-too-long", "A leaf whose delegation lasts more than 2,592,000 s carries no delegation "
+         "(§7.4, spec-gap 231).", APH, pub("alice-phone"), hx(too_long), reject("delegation-invalid"))
     stray = F.make_delegation(F.KEYS["alice"], F.did("alice"), APH, mls=F.mls_key(APH))
     cred("mls-key-without-messaging", "A delegation without dsip.messaging MUST NOT carry `mls_key`: refused as invalid, "
          "before its missing capability is looked at.", APH, pub("alice-phone"), hx(stray), reject("delegation-invalid"))

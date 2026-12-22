@@ -394,7 +394,7 @@ def delegation_edge_vectors(inv: dict) -> list[dict]:
     APH_REC, A_REC = F.key_records("alice-phone")[0], F.key_records("alice")[0]
 
     def custom(change, **kw):
-        p = F.delegation_payload(ALICE, APH, kw.pop("issued_at", NOW - 86400), kw.pop("expires_at", NOW + 86400 * 30), **kw)
+        p = F.delegation_payload(ALICE, APH, kw.pop("issued_at", NOW - 86400), kw.pop("expires_at", NOW + 86400 * 29), **kw)
         return E.sign(change(p), a, a.kid)
 
     def held(vid, desc, delegations, expect, **ctx):
@@ -449,6 +449,34 @@ def delegation_edge_vectors(inv: dict) -> list[dict]:
     held("delegations-revoked-reported-over-expired", "One was issued after the revocation and has expired, one is live and "
          "revoked, in that order: `delegation-revoked` is the last check.", [newer_expired, live],
          reject("delegation-revoked"), revocations=[revocation()])
+
+    # --- the lifetime (2.0, spec-gap 231): 2,592,000 s at most, whatever the clock says
+    CAP = 2_592_000
+    at_cap = F.make_delegation(a, ALICE, APH, issued_at=NOW - 86400, expires_at=NOW - 86400 + CAP)
+    over = F.make_delegation(a, ALICE, APH, issued_at=NOW - 86400, expires_at=NOW - 86400 + CAP + 1)
+    held("delegation-lifetime-at-the-cap", "A delegation that lasts exactly 2,592,000 s binds.", [at_cap], ok)
+    held("delegation-lifetime-over-the-cap-held", "One second more and it is no delegation, though the clock is inside "
+         "its times.", [over], reject("delegation-invalid"))
+    out.append(env_vector("delegation-lifetime-over-the-cap-presented", "The same delegation presented in the header.", R,
+                          in_header(over), reject("delegation-invalid"), ctx=default_context(delegations=[])))
+    year = F.make_delegation(a, ALICE, APH, issued_at=NOW - 86400, expires_at=NOW + 31_536_000)
+    held("delegation-lifetime-a-year", "A delegation issued for a year.", [year], reject("delegation-invalid"))
+    over_nocap = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",), issued_at=NOW - 86400,
+                                   expires_at=NOW - 86400 + CAP + 1)
+    held("delegation-lifetime-before-capability", "Too long and without dsip.signaling: the lifetime is judged first.",
+         [over_nocap], reject("delegation-invalid"))
+    over_expired = F.make_delegation(a, ALICE, APH, issued_at=NOW - CAP - 100, expires_at=NOW - 10)
+    held("delegation-lifetime-before-expired", "Too long and already expired: it never was a delegation.", [over_expired],
+         reject("delegation-invalid"))
+    over_future = F.make_delegation(a, ALICE, APH, issued_at=NOW + 60, expires_at=NOW + 60 + CAP + 1)
+    held("delegation-lifetime-no-clock", "Too long and not yet valid: the rule reads no clock.", [over_future],
+         reject("delegation-invalid"))
+    held("delegation-lifetime-one-that-binds-wins", "One too long and one within the bound, for the same pair: one that "
+         "binds is enough.", [over, at_cap], ok)
+    held("delegation-lifetime-expires-before-issued", "`expires_at` before `issued_at` is not this rule's: such a "
+         "delegation is never live.", [custom(lambda p: {**p, "expires_at": p["issued_at"] - 1})], reject("delegation-expired"))
+    held("delegation-lifetime-times-not-integers", "Nor are times that are not integers.",
+         [custom(lambda p: {**p, "expires_at": str(NOW + 31_536_000)})], reject("delegation-expired"))
 
     # --- a credential's own `dsip_keys` serve that credential and nothing else
     K = ["§7.2", "§7.4"]

@@ -238,6 +238,8 @@ def verify_delegation(deleg: Any, subject: str, device: str, ctx: Context,
     # dsip.messaging and absent from any other; one that breaks the rule is no delegation, whatever it is used for
     if not mls_key_rule_holds(p):
         return Verdict.reject("delegation-invalid")
+    if not lifetime_rule_holds(p):
+        return Verdict.reject("delegation-invalid")  # §7.4 (2.0, spec-gap 231): no clock is involved
     caps = p.get("capabilities")
     if not isinstance(caps, list) or capability not in caps:
         return Verdict.reject("delegation-capability")
@@ -247,6 +249,17 @@ def verify_delegation(deleg: Any, subject: str, device: str, ctx: Context,
     if any(revokes(r, subject, device, ia, ctx) for r in revocations_for(subject, ctx)):
         return Verdict.reject("delegation-revoked")  # spec-gap 57 (v0.8 draft)
     return Verdict.accept()
+
+
+D_DELEGATION_S = 2_592_000  # §7.4 (2.0, spec-gap 231): a delegation lasts 30 days at most
+
+
+def lifetime_rule_holds(p: dict) -> bool:
+    """§7.4: `expires_at` is at most `issued_at` + D-Delegation. Times that are not integers are not this rule's."""
+    ia, ea = p.get("issued_at"), p.get("expires_at")
+    if not (isinstance(ia, int) and isinstance(ea, int)) or isinstance(ia, bool) or isinstance(ea, bool):
+        return True
+    return ea <= ia + D_DELEGATION_S
 
 
 MLS_KEY_RE = re.compile(r"[A-Za-z0-9_-]{1749}[AQgw]\Z")

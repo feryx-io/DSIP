@@ -139,7 +139,7 @@ def delegation_payload(subject: str, device: str, issued_at: int, expires_at: in
 
 
 def make_delegation(subject_signer: KeyPair, subject: str, device: str, *,
-                    issued_at: int = NOW - 86400, expires_at: int = NOW + 86400 * 30,
+                    issued_at: int = NOW - 86400, expires_at: int = NOW + 86400 * 29,
                     capabilities=("dsip.signaling", "dsip.media.interactive"),
                     signer_kid: str | None = None, mls="auto", header_extra: dict | None = None) -> dict:
     payload = delegation_payload(subject, device, issued_at, expires_at, capabilities, mls)
