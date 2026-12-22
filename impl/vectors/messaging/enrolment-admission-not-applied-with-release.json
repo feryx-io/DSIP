@@ -2,7 +2,7 @@
   "vector": "messaging/enrolment-admission-not-applied-with-release",
   "format": 1,
   "kind": "messaging",
-  "description": "In a release the code is not applied: an identity the mailbox does not serve is refused mailbox.not-served and nothing is spent (a release never enrols); an enrolled one is released and nothing is spent.",
+  "description": "In a release the code is not applied: an identity the mailbox does not serve is refused mailbox.not-served and nothing is spent (a release never enrols); an enrolled one is released, after the wait (spec-gap 237), and nothing is spent.",
   "spec_ref": [
     "M§4.1",
     "M§16",
@@ -57,6 +57,11 @@
             "admission": "kq7J1mZt0pXy4bQe9vRn2A"
           }
         }
+      },
+      {
+        "event": {
+          "advance": 604800
+        }
       }
     ]
   },
@@ -107,7 +112,24 @@
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00R2SR9DJQ116DSEMN"
             }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:carol.example"
+          ],
+          "free": 1,
+          "codes": {
+            "kq7J1mZt0pXy4bQe9vRn2A": 1,
+            "Hs8dW3cLu6TgPo1fYk5xNe": 1
           },
+          "ending": {
+            "did:web:carol.example": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
           {
             "released": {
               "identity": "did:web:carol.example",

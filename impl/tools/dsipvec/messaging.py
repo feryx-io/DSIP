@@ -1728,6 +1728,9 @@ class MoveArrival:
                 "waited": None if self.since is None else self.now - self.since}
 
 
+T_RELEASE_S = 604_800  # M§4.1 (spec-gap 237): how long a release waits
+
+
 class Enrolment:
     """Whom a mailbox serves, and when an enrolment ends (M§4.1; spec-gaps 115, 130).
 
@@ -1751,6 +1754,7 @@ class Enrolment:
         self.expire_idle = ctx.get("expire_idle", False)
         self.retention = ctx.get("mls_retention_s", MLS_RETENTION_S)
         self.enrolled: dict[str, int] = {}  # identity → last verified hello, in enrolment order
+        self.ending: dict[str, int] = {}  # identity → when its release takes effect (M§4.1, spec-gap 237)
         # code → {uses, expires_at?}: present only where the mailbox admits by code (spec-gap 185)
         self.codes = None if "admission" not in ctx else {
             c["code"]: {"uses": c.get("uses", 1), "expires_at": c.get("expires_at")} for c in ctx["admission"]}
@@ -1786,9 +1790,19 @@ class Enrolment:
             return self._error(e, "mailbox.not-enrolled")  # its operator ends it
         if who not in self.enrolled:
             return self._error(e, "mailbox.not-served")  # a release never enrols
-        del self.enrolled[who]
-        return [{"accepted": {"to": e["device"], "in_reply_to": e["id"]}},
-                {"released": {"identity": who, "cause": "owner"}}]
+        # M§4.1 (spec-gap 237): a release takes effect T-Release after the first one asked; until then the identity
+        # is served as before, and any of its devices can cancel it
+        self.ending.setdefault(who, self.now + T_RELEASE_S)
+        return [{"accepted": {"to": e["device"], "in_reply_to": e["id"]}}]
+
+    def _release_cancel(self, e: dict) -> list:
+        """`mailbox-config` `release: false` (spec-gap 237): cancels a release not yet in effect; otherwise it is an
+        owner operation like any other."""
+        who = e["identity"]
+        if who not in self.ending:
+            return self._owner_op(e)
+        del self.ending[who]
+        return [{"accepted": {"to": e["device"], "in_reply_to": e["id"]}}, {"release_cancelled": {"identity": who}}]
 
     def _operator_release(self, e: dict) -> list:
         # spec-gap 164: as a release, with nothing sent; a configured identity leaves by the configuration
@@ -1796,6 +1810,7 @@ class Enrolment:
         if who not in self.enrolled:
             return []
         del self.enrolled[who]
+        self.ending.pop(who, None)
         return [{"released": {"identity": who, "cause": "operator"}}]
 
     def _hello(self, e: dict) -> list:
@@ -1805,16 +1820,25 @@ class Enrolment:
 
     def _advance(self, n: int) -> list:
         self.now += n
+        # M§4.1 (spec-gap 237): releases whose wait is over, in enrolment order, before the idle ones
+        due = [who for who in self.enrolled if self.ending.get(who, self.now + 1) <= self.now]
+        for who in due:
+            del self.enrolled[who]
+            del self.ending[who]
+        out = [{"released": {"identity": who, "cause": "owner"}} for who in due]
         if not self.expire_idle:
-            return []
+            return out
         # M§4.4: registered while its last hello is within mls_retention_s; at exactly the bound it still is
         idle = [who for who, seen in self.enrolled.items() if self.now - seen > self.retention]
         for who in idle:
             del self.enrolled[who]
-        return [{"released": {"identity": who, "cause": "idle"}} for who in idle]
+            self.ending.pop(who, None)
+        return out + [{"released": {"identity": who, "cause": "idle"}} for who in idle]
 
     def snapshot(self) -> dict:
         snap = {"enrolled": list(self.enrolled), "free": self.serve_any - len(self.enrolled)}
+        if self.ending:
+            snap["ending"] = {who: self.ending[who] for who in self.enrolled if who in self.ending}
         if self.codes is not None:
             snap["codes"] = {code: c["uses"] for code, c in self.codes.items()}
         return snap
