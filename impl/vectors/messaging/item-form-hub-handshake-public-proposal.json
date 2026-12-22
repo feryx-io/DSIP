@@ -1,0 +1,20 @@
+{
+  "vector": "messaging/item-form-hub-handshake-public-proposal",
+  "format": 1,
+  "kind": "messaging",
+  "description": "So is a proposal.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "hub",
+    "class": "handshake",
+    "wire": "public",
+    "content": "proposal"
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

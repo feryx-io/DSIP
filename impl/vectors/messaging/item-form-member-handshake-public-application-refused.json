@@ -1,0 +1,21 @@
+{
+  "vector": "messaging/item-form-member-handshake-public-application-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Application content is never public.",
+  "spec_ref": [
+    "M§6.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "item-form",
+    "at": "member",
+    "class": "handshake",
+    "wire": "public",
+    "content": "application"
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "item-content"
+  }
+}

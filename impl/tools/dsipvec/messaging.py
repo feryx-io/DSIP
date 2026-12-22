@@ -388,6 +388,44 @@ def check_roster_change(inp: dict) -> dict:
     return accept()
 
 
+def check_item_form(inp: dict) -> dict:
+    """M§6.4 (spec-gap 223): a class and what it holds. `wire` is the MLS wire format of the item's `mls`; `content`
+    is what it holds — `proposal`, `commit` or `application` — which a hub can read only of a PublicMessage."""
+    cls, wire, content = inp["class"], inp["wire"], inp.get("content")
+    if cls == "handshake":
+        if wire != "public":
+            return reject("item-wire-form")
+        return accept() if content in ("proposal", "commit") else reject("item-content")
+    if cls == "application":
+        if wire != "private":
+            return reject("item-wire-form")
+        if inp.get("at") == "hub":
+            return accept()  # a hub cannot open it; the members can
+        return accept() if content == "application" else reject("item-content")
+    return accept()
+
+
+def epoch_sender(inp: dict) -> dict:
+    """M§6.5 rule 3 (spec-gap 223): whose an application message is. Its sender is the leaf at the sender's index in
+    the tree of the message's own epoch, never in a later one; a message of the epoch before counts only while that
+    leaf's device still has a leaf."""
+    e, me, idx = inp["epoch"], inp["message_epoch"], inp["sender_index"]
+    if me == e:
+        tree = inp["leaves"]
+    elif me == e - 1:
+        tree = inp.get("previous_leaves")
+        if tree is None:
+            return reject("epoch-sender-tree-not-held")
+    else:
+        return reject("stale-epoch")
+    leaf = tree[idx] if isinstance(idx, int) and not isinstance(idx, bool) and 0 <= idx < len(tree) else None
+    if leaf is None:
+        return reject("epoch-sender-no-leaf")
+    if me != e and not any(l and l["device"] == leaf["device"] and l["identity"] == leaf["identity"] for l in inp["leaves"]):
+        return reject("epoch-sender-removed")
+    return accept(identity=leaf["identity"], device=leaf["device"])
+
+
 LAPSED_LEAF_REMOVAL_S = 604800  # M§6.2 (spec-gap 222): an expired leaf is proposed for removal after 7 days
 
 
@@ -492,6 +530,8 @@ class Hub:
         self.epoch = ctx["epoch"]
         self.next_seq = ctx.get("next_seq", 1)
         self.roster = {i: set(d) for i, d in ctx["roster"].items()}
+        # spec-gap 223: the leaves of the epoch before, for as long as its application messages are taken
+        self.previous = {i: set(d) for i, d in ctx["previous_roster"].items()} if "previous_roster" in ctx else None
         self.digests: dict[str, int] = {}
         self.seq_class: dict[int, str] = {}
         self.pending: dict[str, list[int]] = {}
@@ -546,7 +586,7 @@ class Hub:
         if cls == "group-info":
             # M§6.5 rule 6 / M§6.8: the hub keeps the latest GroupInfo so a returning device can
             # external-join, and forwards it to the members' mailboxes. Never sequenced.
-            if ident not in self.roster:
+            if d["device"] not in self.roster.get(ident, ()):  # membership is of the device (spec-gap 223)
                 return self._error(d, "policy.blocked")
             # spec-gap 221: the GroupInfo describes the group as this hub has it. `view` is what the daemon read of it:
             # its group id, its epoch, and its leaves (standing for the tree hash and the confirmed transcript hash).
@@ -557,8 +597,6 @@ class Hub:
                 return self._error(d, "mailbox.stale-epoch")
             if {i: sorted(v) for i, v in (view.get("roster") or {}).items()} != {i: sorted(v) for i, v in self.roster.items()}:
                 return self._error(d, "policy.blocked")
-            if d["device"] not in self.roster[ident]:  # its signer is a current leaf: the depositor's own
-                return self._error(d, "policy.blocked")
             self.group_info = True
             return [{"accepted": {"to": d["device"], "in_reply_to": d["id"]}}] + [
                 {"fanout": {"to": i, "class": "group-info"}} for i in sorted(self.roster)
@@ -566,7 +604,7 @@ class Hub:
         if cls == "ephemeral":  # M§11.2: never sequenced or stored; dropped once expired (from expires_at, spec-gap 141)
             if d["expires_at"] <= self.now:
                 return []
-            if ident not in self.roster:
+            if d["device"] not in self.roster.get(ident, ()):
                 return self._error(d, "policy.blocked")
             return [{"forward": {"to": i, "class": "ephemeral"}} for i in sorted(self.roster) if i != ident]
         if d["digest"] in self.digests:  # M§9.3
@@ -580,12 +618,15 @@ class Hub:
                                      "adds": commit.get("adds", []), "removes": commit.get("removes", [])})
             if v["verdict"] != "accept":
                 return self._error(d, "policy.blocked")
-        elif ident not in self.roster:  # M§6.5 rule 1
+        elif d["device"] not in self.roster.get(ident, ()):  # M§6.5 rule 1; by device (spec-gap 223)
             return self._error(d, "policy.blocked")
         e = d["epoch"]
         if cls == "application":
             if e not in (self.epoch, self.epoch - 1):  # M§6.5 rule 3
                 return self._error(d, "mailbox.stale-epoch")
+            # spec-gap 223: from a device that had a leaf in the epoch the message is of (that it has one now is rule 1)
+            if e == self.epoch - 1 and self.previous is not None and d["device"] not in self.previous.get(ident, ()):
+                return self._error(d, "policy.blocked")
             return self._sequence(d, sorted(self.roster))
         # handshake
         if e != self.epoch:  # M§6.5 rule 2
@@ -616,6 +657,7 @@ class Hub:
         targets = sorted(self.roster)
         out = self._sequence(d, targets)
         before = {i: set(devs) for i, devs in self.roster.items()}
+        self.previous = before
         for r in commit.get("removes", []):
             devs = self.roster.get(r["identity"])
             if devs is not None:
@@ -673,8 +715,9 @@ class Hub:
         view = d.get("view") or {}
         if view.get("group", self.group) != self.group:  # spec-gap 221: the GroupInfo is of the group the deposit names
             return self._error(d, "mailbox.unknown-group")
+        self.previous = None  # spec-gap 223: the hub did not see the epoch before the one it is handed
         roster = {i: set(devs) for i, devs in (view.get("roster") or {}).items()}
-        if d["identity"] not in roster:
+        if d["device"] not in roster.get(d["identity"], ()):  # of the device, as everywhere (spec-gap 223)
             return self._error(d, "policy.blocked")
         if d["handover_seq"] < self.next_seq:
             return self._error(d, "policy.blocked")
@@ -2605,6 +2648,10 @@ def run(v: dict) -> dict:
         return leave_proposals(inp)
     if check == "roster-change":
         return check_roster_change(inp)
+    if check == "item-form":
+        return check_item_form(inp)
+    if check == "epoch-sender":
+        return epoch_sender(inp)
     if check == "commit-leaves":
         return check_commit_leaves(inp)
     if check == "lapsed-leaf":

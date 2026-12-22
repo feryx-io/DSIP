@@ -5,7 +5,8 @@
  *
  * Spec: M§4.2 (mailbox discovery; §8.1 authority order), M§15.4 (mailbox redirection), M§6.8
  * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§6.2 (the leaves a commit brings
- * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
+ * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§6.4 (an item is held to its class, spec-gap 223),
+ * M§6.5 rule 3 (whose a message of the epoch before is, spec-gap 223), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53).
  */
 import type { JsonObject } from "../did.js";
@@ -266,6 +267,66 @@ export function commitLeaves(i: {
     if (!renewalOnly) return reject("commit-sender-lapsed");
   }
   return { verdict: "accept" };
+}
+
+/**
+ * Whether a receiver takes an item as what its class says it is: a `handshake` item is a PublicMessage holding a
+ * proposal or a commit; an `application` item is a PrivateMessage, and at a member one holding application
+ * content. The hub refuses `policy.blocked`; a member drops the item without processing it.
+ *
+ * Spec: M§6.4 "A receiver holds an item to its class" (2.0, spec-gap 223); order of the checks: vectors README,
+ * `item-form` — the wire form first (`item-wire-form`), then the content (`item-content`); any other class is
+ * accepted. The hub cannot read what a PrivateMessage holds, so only a member asks for application content.
+ * An absent `content` where it is tested is not one of the values (`item-content`); an `at` that is not `hub` is
+ * `member`.
+ */
+export function itemForm(i: { at: string; class: string; wire: string; content?: string }): Verdict {
+  if (i.class === "handshake") {
+    // M§6.4: proposals and commits are PublicMessages, so the hub can validate them
+    if (i.wire !== "public") return reject("item-wire-form");
+    if (i.content !== "proposal" && i.content !== "commit") return reject("item-content");
+  } else if (i.class === "application") {
+    if (i.wire !== "private") return reject("item-wire-form");
+    // M§6.4: a proposal or a commit inside a PrivateMessage passed the hub unseen, and the hub's epoch did not
+    // move with it — a member drops it
+    if (i.at !== "hub" && i.content !== "application") return reject("item-content");
+  }
+  return { verdict: "accept" };
+}
+
+/**
+ * Whose an application message is: the leaf at its sender index in the tree of the message's own epoch.
+ *
+ * Spec: M§6.5 rule 3 "Whose a message of the epoch before is" (2.0, spec-gap 223); order of the checks: vectors
+ * README, `epoch-sender` — the tree is chosen by epoch (`epoch-sender-tree-not-held` when the leaves of
+ * `epoch` − 1 are not kept, `stale-epoch` for any other epoch), then the index is read (`epoch-sender-no-leaf`),
+ * then, for the epoch before, the sender's device must still have a leaf now (`epoch-sender-removed`).
+ * An index that is not a non-negative integer names no leaf (`epoch-sender-no-leaf`); `previous_leaves: null`
+ * is absent.
+ */
+export function epochSender(i: {
+  epoch: number;
+  message_epoch: number;
+  sender_index: number;
+  leaves: (Leaf | null)[];
+  previous_leaves?: (Leaf | null)[] | null;
+}): Verdict | JsonObject {
+  let tree: (Leaf | null)[];
+  const before = i.message_epoch === i.epoch - 1;
+  if (i.message_epoch === i.epoch) tree = i.leaves;
+  else if (before) {
+    // rule 3: a device that does not hold the leaves of e − 1 drops the message "instead of reading the index in
+    // the tree it has"
+    if (i.previous_leaves === undefined || i.previous_leaves === null) return reject("epoch-sender-tree-not-held");
+    tree = i.previous_leaves;
+  } else return reject("stale-epoch");   // rule 3: epoch e or e − 1 only
+  const leaf = Number.isInteger(i.sender_index) && i.sender_index >= 0 ? (tree[i.sender_index] ?? null) : null;
+  if (leaf === null) return reject("epoch-sender-no-leaf");
+  // rule 3: a message of e − 1 counts only while its sender's device still has a leaf, at whatever index
+  if (before && !i.leaves.some((now) => now !== null && now.identity === leaf.identity && now.device === leaf.device)) {
+    return reject("epoch-sender-removed");
+  }
+  return { verdict: "accept", identity: leaf.identity, device: leaf.device };
 }
 
 /** Spec: M§6.2 — a delegation that expired this long ago or more: the device SHOULD propose the leaf's removal. */

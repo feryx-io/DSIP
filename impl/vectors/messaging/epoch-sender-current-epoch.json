@@ -1,0 +1,49 @@
+{
+  "vector": "messaging/epoch-sender-current-epoch",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A message of the current epoch is from the leaf at its index now.",
+  "spec_ref": [
+    "M§6.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "epoch-sender",
+    "epoch": 5,
+    "leaves": [
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+      },
+      {
+        "identity": "did:web:mallory.example",
+        "device": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a"
+      },
+      {
+        "identity": "did:web:carol.example",
+        "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva"
+      }
+    ],
+    "message_epoch": 5,
+    "sender_index": 1,
+    "previous_leaves": [
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+      },
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+      },
+      {
+        "identity": "did:web:carol.example",
+        "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "identity": "did:web:mallory.example",
+    "device": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a"
+  }
+}

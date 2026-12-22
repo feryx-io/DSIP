@@ -821,6 +821,12 @@ registered), UTF-8 JSON:
 - Proposals and commits MUST be sent as **PublicMessage** so the hub can validate them (M§6.5). This
   exposes the roster (device DIDs) to the hub, which already needs it for fan-out (M§15).
 - Application messages MUST be sent as **PrivateMessage**.
+- *(2.0, spec-gap 223)* **A receiver holds an item to its class** (`check: "item-form"`). A hub MUST refuse
+  (`policy.blocked`) a `handshake` deposit that is not a PublicMessage holding a proposal or a commit, and an
+  `application` deposit that is not a PrivateMessage. A member's device MUST drop, without processing it, a
+  `handshake` item that is anything else, and an `application` item that is not a PrivateMessage holding
+  application content: a proposal or a commit inside a PrivateMessage passed the hub unseen, and the hub's epoch
+  did not move with it. The MLS wire-format policy of a group is plaintext handshake messages only.
 - Welcomes MUST NOT inline the `ratchet_tree` extension when that would exceed `MAX_MLS_BYTES`; the
   committer then uploads the serialized tree as a blob and names it in `ratchet_tree_blob`
   (`{uri, sha256, size}`, unencrypted: the tree is public group state). In 2.0 a leaf is about 18 KB,
@@ -870,6 +876,15 @@ The hub MUST:
    pending proposals as they were, and the next commit for that epoch is judged against them.
 3. **Bound staleness.** Accept application messages for epoch *e* or *e − 1*; refuse older ones with
    `mailbox.stale-epoch`. Discard pending standalone proposals when the epoch advances.
+   *(2.0, spec-gap 223)* **Whose a message of the epoch before is.** A leaf index can name one device in epoch
+   *e − 1* and another in *e*. The sender of an application message is the leaf at its sender index **in the tree
+   of the message's own epoch**, so a device keeps the leaves of *e − 1* for as long as it takes its messages, and
+   one that does not hold them drops such a message instead of reading the index in the tree it has. A message of
+   *e − 1* counts only while its sender's device still has a leaf: one from a device the commit removed is dropped
+   (`check: "epoch-sender"`). Rule 1's test is of the **device**: a hub takes a deposit of any class only from a device
+   that has a leaf now (an external joiner apart, M§6.8), and an application message of *e − 1* only from one
+   that also had a leaf then (`policy.blocked` otherwise). So a removed device deposits nothing more, though its
+   identity is still a member, and a device deposits nothing of an epoch before it joined.
 4. **Sequence.** Assign every accepted `handshake` and `application` item a `seq`: a per-group
    integer starting at 1, incremented by one per item. Answer the depositor with `accepted` carrying
    `seq`.
@@ -2312,6 +2327,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
