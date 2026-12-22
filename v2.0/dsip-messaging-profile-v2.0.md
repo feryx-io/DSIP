@@ -724,8 +724,8 @@ An owner device configures its own mailbox:
   a request: it is solicited (M§14.1), and its own `id` takes the listed entry's place, so the grant that follows
   it is solicited in turn without the device listing anything. From anyone else it is an unsolicited grant and
   the entry stays. A device lists a grant when it comes to hold it by any other way than through this mailbox
-  (over a relay, or at another mailbox), and need not unlist one. An id is looked for among the introductions
-  first. A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
+  (over a relay, or at another mailbox), and need not unlist one. An id that has an introduction
+  entry is an introduction's and is not looked for among the grants held. The mailbox does not judge whether a listed grant is still live: the device does, when the follower reaches it (core §19.4). A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).
