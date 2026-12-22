@@ -4614,6 +4614,8 @@ def commit_leaves_vectors():
     ld("binds-absent-invalid", "Nothing said of the binding is no binding.", "invalid", signed_by="current")
     ld("signed-by-absent-invalid", "Nothing said of the key is no key.", "invalid", binds=True)
     ld("signed-by-other-value-invalid", "Any other value is no key.", "invalid", binds=True, signed_by="previous")
+    ld("expired-not-a-boolean-is-false", "Only `true` is true.", "valid", binds=True, signed_by="current", expired=1, revoked="yes")
+    ld("binds-not-a-boolean-invalid", "Likewise for the binding.", "invalid", binds="true", signed_by="current")
     ld("order-retired-before-live", "A retired key is lapsed whatever else is said.", "lapsed", binds=True, signed_by="retired",
        expired=False, revoked=False)
     return out

@@ -424,9 +424,7 @@ export function lapsedLeaf(i: { state: string; expired_for_s?: number; reason?: 
  * key → `lapsed`, whatever else; expired or revoked → `lapsed`; else `valid`.
  *
  * Spec: M§6.2 "How a delegation stands" (2.0, spec-gap 228); vectors README, `leaf-delegation` — `binds` not
- * true (absent included) is `invalid`; an absent `expired` or `revoked` is false.
- * Impl: `expired` and `revoked` count only when exactly `true`; the README says an absent one is false and
- * gives no verdict for a value that is not a boolean.
+ * true (absent included) is `invalid`; `binds`, `expired` and `revoked` are true only as the JSON value `true`.
  */
 export function leafDelegation(i: { binds?: unknown; signed_by?: unknown; expired?: unknown; revoked?: unknown }): JsonObject {
   if (i.binds !== true) return { delegation: "invalid" };

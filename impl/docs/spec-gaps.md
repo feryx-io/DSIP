@@ -7086,7 +7086,7 @@ rotation. No authority is added: a retired key is one the device verified throug
 was current (§8.1), never one a third party presents. `did:dsip` identities do not rotate (§7.5), so this is about
 methods with a mutable document.
 
-Vectors (hand-authored): `messaging/leaf-delegation-*` (14), `messaging/lapsed-leaf-rotated-*` (9).
+Vectors (hand-authored): `messaging/leaf-delegation-*` (16), `messaging/lapsed-leaf-rotated-*` (9).
 
 Not vectored: that a device keeps the keys it verified (a SHOULD about storage).
 

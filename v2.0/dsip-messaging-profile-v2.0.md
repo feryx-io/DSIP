@@ -813,9 +813,12 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     for as long as it holds a group they are in.
   - A member's device proposes and commits the removal (M§7.3) of a leaf whose device has been revoked (§7.5), at
     once, and SHOULD of a leaf whose delegation expired 7 days ago or more (`check: "lapsed-leaf"`): a leaf that
-    cannot authenticate still holds the group's keys. *(2.0, spec-gap 228)* A leaf whose delegation is under a key
-    its subject retired is removed at once when the rotation's reason is `compromised` or `lost` (whoever holds
-    that key can have made the delegation), and otherwise as an expired one, counted from the rotation.
+    cannot authenticate still holds the group's keys. *(2.0, spec-gap 228)* Of a leaf whose delegation is under a key
+    its subject retired, a device MUST propose the removal at once when the rotation's reason is `compromised` or
+    `lost` (whoever holds that key can have made the delegation), and otherwise SHOULD as of an expired one, counted
+    from the rotation: the `issued_at` of the `key-rotation` record (§7.5) when the device holds it, else the time
+    the device first found the subject's document without that key. A leaf to which several of these apply is
+    proposed for removal as soon as one of them says so.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4 example: 7 days) therefore also bound leaf-key age, which
   helps post-compromise security.

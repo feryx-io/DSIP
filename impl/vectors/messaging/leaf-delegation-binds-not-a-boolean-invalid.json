@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-binds-not-a-boolean-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Likewise for the binding.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": "true",
+    "signed_by": "current"
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}
