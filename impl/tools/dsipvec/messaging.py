@@ -88,6 +88,15 @@ INTRODUCTION_MAX_BYTES = 32768   # §19.4 (2.0, spec-gap 200)
 INTRODUCTION_CARD_MAX_BYTES = 45056  # §19.4, profile-card/1.0 (spec-gap 186)
 PROFILE_CARD_EXT = "profile-card/1.0"
 SIZED_FIELDS = ("mls", "welcome", "group_info", "sealed", "archive")
+MAX_DEPOSIT_BYTES = 294912     # M§5.1 (spec-gap 227): the bulk values of one deposit, as they stand in its payload
+BULK_FIELDS = SIZED_FIELDS + ("origin", "envelope")
+
+
+def deposit_bulk(p: dict) -> int:
+    """M§5.1 (spec-gap 227): the lengths of a deposit's bulk values as text, `grants` entry by entry."""
+    n = lambda v: len(v.encode("utf-8"))  # bytes of UTF-8: the same count wherever it is made
+    return (sum(n(p[f]) for f in BULK_FIELDS if isinstance(p.get(f), str))
+            + sum(n(g) for g in p.get("grants", []) if isinstance(g, str)))
 
 
 def accept(**extra) -> dict:
@@ -189,6 +198,8 @@ def check_deposit(p: dict) -> dict:
     for f in SIZED_FIELDS:  # M§5.1
         if f in p and decoded_len(p[f]) > MAX_MLS_BYTES:
             return reject("object-too-large", "mailbox.object-too-large")
+    if deposit_bulk(p) > MAX_DEPOSIT_BYTES:  # spec-gap 227: what fits here fits at every hop
+        return reject("deposit-too-large", "mailbox.object-too-large")
     return accept()
 
 
@@ -594,6 +605,16 @@ class Hub:
             return out
         if "ack" in ev:
             return self._ack(ev["ack"]["identity"], ev["ack"]["seq"], ev["ack"].get("class", ""))
+        if "refused" in ev:
+            # spec-gap 227: a member's mailbox that answers a fan-out `mailbox.object-too-large` will answer every retry
+            # so. The item is dropped for that member and its queue moves; any other refusal is retried (rule 5)
+            r = ev["refused"]
+            cls = r.get("class", "")
+            q = self.welcomes.get(r["identity"], []) if cls == "welcome" else self.pending.get(r["identity"], [])
+            if r["reason"] != "mailbox.object-too-large" or not q or q[0] != r["seq"]:
+                return []
+            return [{"skipped": {"identity": r["identity"], "seq": r["seq"], "class": cls or self.seq_class[r["seq"]]}}] \
+                + self._ack(r["identity"], r["seq"], cls)
         if "restart" in ev:
             return self.restart()
         return self._deposit(ev["deposit"])

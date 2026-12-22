@@ -73,6 +73,7 @@
               },
               "blobs": {
                 "type": "array",
+                "maxItems": 16,
                 "items": {
                   "$ref": "#/$defs/blobRef"
                 }

@@ -1,7 +1,7 @@
 /**
  * Profile messages: the refusals a mailbox or hub applies to a decoded profile payload.
  *
- * Spec: M§5.1 (refusal order, 60 s / 10 s lifetimes, MAX_MLS_BYTES), M§5.2 (deposit classes and
+ * Spec: M§5.1 (refusal order, 60 s / 10 s lifetimes, MAX_MLS_BYTES, the deposit budget MAX_DEPOSIT_BYTES), M§5.2 (deposit classes and
  * their fields), M§5.5 (key-packages), M§5.7 / M§4.4 (mailbox modes), §19.4 (a carried
  * introduction keeps its 32,768-byte cap).
  */
@@ -12,6 +12,10 @@ import { introductionCapCompact } from "../profile-card.js";
 
 /** Spec: M§5.1 */
 export const MAX_MLS_BYTES = 131072;
+/** Spec: M§5.1 (spec-gap 227) — the deposit budget, over the text of a deposit's bulk values. */
+export const MAX_DEPOSIT_BYTES = 294912;
+/** Spec: M§5.1 (spec-gap 227) — the bulk values the budget counts; each entry of `grants` beside them. */
+const BULK_FIELDS = ["mls", "welcome", "group_info", "sealed", "archive", "origin", "envelope"];
 const MAX_LIFETIME_S = 60;
 const MAX_EPHEMERAL_LIFETIME_S = 10;
 /** Spec: §19.4 */
@@ -50,6 +54,23 @@ export function decodedLength(b64url: string): number {
   return Math.floor((b64url.length * 3) / 4);
 }
 
+/**
+ * The deposit budget's measure: the lengths, in bytes of UTF-8, of a deposit's bulk values as they stand in its
+ * payload — text, not decoded bytes, so every hop computes the same number.
+ *
+ * Spec: M§5.1 (spec-gap 227)
+ */
+export function depositBulkLength(payload: JsonObject): number {
+  let total = 0;
+  for (const f of BULK_FIELDS) {
+    const value = payload[f];
+    if (typeof value === "string") total += Buffer.byteLength(value, "utf8");
+  }
+  const grants = payload["grants"];
+  if (Array.isArray(grants)) for (const g of grants) if (typeof g === "string") total += Buffer.byteLength(g, "utf8");
+  return total;
+}
+
 /** Check one profile message. Order is M§5.1's: schema, lifetime, class, class fields, size. */
 export function checkMessage(payload: JsonObject): Verdict {
   const type = payload["type"];
@@ -78,6 +99,8 @@ export function checkMessage(payload: JsonObject): Verdict {
         return reject("introduction-too-large", "transport.envelope-too-large");
       }
     }
+    // M§5.1 (spec-gap 227): the deposit budget, after the cap on each value and the introduction cap
+    if (depositBulkLength(payload) > MAX_DEPOSIT_BYTES) return reject("deposit-too-large", "mailbox.object-too-large");
   }
   if (type === "mailbox-config" && "mode" in payload && !MODES.includes(payload["mode"] as string)) {
     return reject("mailbox-mode-unsupported", "mailbox.unsupported-mode");

@@ -342,9 +342,20 @@ rides in the protected header `delegations` array (§7.4) whenever the receiver 
 
 **Size constant.** `MAX_MLS_BYTES` = **131,072** (2.0, spec-gap 200; 24,576 in 1.0). A receiver MUST refuse an `mls`, `welcome`,
 `group_info`, `sealed`, or `archive` value whose decoded length exceeds it
-(`mailbox.object-too-large`). The decoded length is computed from the base64url text as
+(`mailbox.object-too-large`; `check` code `object-too-large`). The decoded length is computed from the base64url text as
 ⌊length × 3 / 4⌋, so decoders that differ on non-canonical trailing bits cannot disagree about the
 limit (the alphabet itself is a schema check).
+
+*(2.0, spec-gap 227)* **The deposit budget.** `MAX_DEPOSIT_BYTES` = **294,912**. A receiver MUST refuse a
+`deposit` (`mailbox.object-too-large`) when the lengths of its bulk values, in bytes of UTF-8 **as they stand in its payload** — the
+text of `mls`, `welcome`, `group_info`, `sealed`, `archive`, `origin`, `envelope`, and of each entry of `grants` —
+total more than that. A deposit carries at most 16 `blobs` and 16 `grants` (schema). The measure is of text a hop
+copies unchanged, so every hop computes the same number: a deposit its first mailbox takes is one the hub can fan
+out and a member's mailbox can return in `items`. The arithmetic: 294,912 characters of payload are 393,216 of the
+envelope that carries them, which leaves 131,072 of the §13.2 cap for the header (its delegations and key records),
+the signature, the deposit's other members (bounded by their schemas) and what a hub or a mailbox adds when it
+wraps the item again (`recipient`, `seq`; `cursor`, `stored_at`, `source`). A device sizes a commit and its
+Welcome to the budget together (M§6.7: as many commits as it takes).
 Double base64url expansion (value inside payload) makes one such value 233,017 characters of an
 envelope, beside about 18,000 of keys and signatures for a header delegation and the key records of
 a `did:dsip` subject and device (§7.2). The 524,288-byte `ws/2.0` cap (§13.2) holds that and more: a
@@ -541,8 +552,8 @@ The mailbox answers with one or more `items`:
 
 - Items are in cursor order; cursors increase monotonically per mailbox.
 - `next` is the cursor to pass as `since` for more, `null` when caught up.
-- A mailbox MUST paginate so every `items` envelope fits the transport cap; `MAX_MLS_BYTES`
-  guarantees any single item fits. The cap is on the encoded envelope, signature included, so a page
+- A mailbox MUST paginate so every `items` envelope fits the transport cap; the deposit budget (M§5.1,
+  spec-gap 227; `MAX_MLS_BYTES` before it) guarantees any single item fits. The cap is on the encoded envelope, signature included, so a page
   may hold fewer than `limit` items: paging by count alone does not satisfy this (spec-gap 180).
 - A device whose mailbox answers a `sync` with an envelope over the cap (§13.2: the device closes
   with 1009 or answers `transport.envelope-too-large`) SHOULD send its next `sync` from the same
@@ -898,7 +909,10 @@ The hub MUST:
 5. **Fan out in order.** Deposit each item, with its `seq`, to the primary mailbox of every member
    identity (including the sender's own identity, which is how a user's other devices see sent
    messages), and for a commit that removes identities, to those identities too. Deliver to each
-   mailbox in `seq` order, retrying an unacknowledged deposit before sending later ones. A commit
+   mailbox in `seq` order, retrying an unacknowledged deposit before sending later ones.
+   *(2.0, spec-gap 227)* One refusal is not retried: a member's mailbox that answers `mailbox.object-too-large`
+   would answer every retry so, and the hub MUST drop that item for that member and go on to the next. The
+   member's devices find the missing `seq` as a gap (M§6.6) and recover as from any other. A commit
    that adds identities also sends a `welcome` to each added identity; a commit that is an external
    join sends none, since the joiner joined by its own commit. (spec-gap 50) "Added identity" means
    every identity that gains a device the group did not have, including a member identity adding its
@@ -1162,7 +1176,7 @@ other devices and the peer's devices in one commit, and deposits the commit with
 
 **What one commit can add** (2.0, spec-gap 212). A commit carries the KeyPackage of every device it adds, about
 22 KB each, and its deposit carries their grants and the Welcome besides: a commit's `mls` is bounded by
-`MAX_MLS_BYTES` and its deposit by the frame its binding allows (§13.2). "One commit" above therefore means as many
+`MAX_MLS_BYTES` and its deposit by the deposit budget (M§5.1, spec-gap 227). "One commit" above therefore means as many
 as it takes. A committer adds what fits and commits again for the rest:
 
 - It adds identities whole, in the order it was given them, each commit taking as many as fit; the first commit
@@ -2350,6 +2364,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
+| 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
 | 224 | M§6.5, M§7.3 | the one standalone proposal is a leave (a Remove of a leaf of the proposer's own identity); every other change is a commit carrying its own proposals; pinned as `standalone-proposal` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |
