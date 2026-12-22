@@ -4,6 +4,7 @@
  *
  * Spec: §8.3 (conflict rules), §8.5 (DHT status), §8.1 (hints sit last in the authority order),
  * DHT Hints Profile §2 (the record), §2.1 (the credential bundle; 2.0, spec-gap 205), §4 (verification).
+ * Which bundles a node keeps: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244), `BundleStore`.
  * The order of the checks is the conformance suite's (`impl/vectors/README.md`, "Kind: `dht`").
  */
 import { createHash } from "node:crypto";
@@ -196,4 +197,163 @@ export function verifyHint(envelope: Json, ctx: HintContext, schemas: SchemaSet,
     }
   }
   return { ...verdict, type: core.type, signer: didOf(opened.kid), identity: bound.identity, winner, conflict };
+}
+
+/** Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — T-Bundle: a bundle no held hint names is kept 300 s. */
+export const T_BUNDLE = 300;
+/** Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a node holds at most 4 provisional bundles for one subject. */
+export const MAX_PROVISIONAL_BUNDLES = 4;
+
+/** A bundle a node holds for a subject: when it became provisional, and its place in the order of puts. */
+interface StoredBundle {
+  /** The time it has been provisional since; meaningful while no held, unexpired hint names it. */
+  since: number;
+  /** Order of the put that stored it, for two provisional as long. */
+  order: number;
+}
+
+/** What a node holds for one subject: its bundles by name, and the one hint. */
+interface SubjectStore {
+  bundles: Map<string, StoredBundle>;
+  hint?: { credentials: string; expires_at: number };
+}
+
+/**
+ * Which credential bundles a hints node keeps: the bundles and the one hint it holds for each subject.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a bundle that a held, unexpired hint names
+ * is kept, whatever else arrives; one that no held hint names is provisional and is kept for T-Bundle
+ * (300 s) from when it was put, or from when it stopped being named (its hint expired, or a newer hint
+ * names another bundle); a node holds at most 4 provisional bundles for one subject, a fifth dropping
+ * the one provisional longest (of two as old, the one put first); the named bundle is not counted and
+ * never dropped for it. A node holds one record a subject (§8.3).
+ * The trace's rules are the conformance suite's (`impl/vectors/README.md`, "Which bundles a node keeps").
+ */
+export class BundleStore {
+  private readonly subjects = new Map<string, SubjectStore>();
+  private puts = 0;
+
+  /** `now` is the node's clock, in seconds. */
+  constructor(private now: number) {}
+
+  private subject(did: string): SubjectStore {
+    let s = this.subjects.get(did);
+    if (!s) this.subjects.set(did, (s = { bundles: new Map() }));
+    return s;
+  }
+
+  /**
+   * Settle everything due at the clock.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — a bundle whose hint expired is provisional
+   * from that hint's `expires_at`; a provisional bundle is dropped when now ≥ that time + 300; of more
+   * than 4 provisional the one provisional longest goes, of two with the same time the one put first.
+   */
+  private settle(): void {
+    for (const [did, s] of this.subjects) {
+      // §8.3, Hints Profile §4: a hint names its bundle only while expires_at > now
+      if (s.hint && s.hint.expires_at <= this.now) {
+        const named = s.bundles.get(s.hint.credentials);
+        if (named) named.since = s.hint.expires_at;
+        delete s.hint;
+      }
+      const named = s.hint?.credentials;
+      const provisional = [...s.bundles].filter(([name]) => name !== named);
+      // longest provisional first; of two with the same time, the one put first
+      provisional.sort(([, a], [, b]) => a.since - b.since || a.order - b.order);
+      let kept = provisional.length;
+      for (const [name, b] of provisional) {
+        if (this.now >= b.since + T_BUNDLE || kept > MAX_PROVISIONAL_BUNDLES) {
+          s.bundles.delete(name);
+          kept -= 1;
+        }
+      }
+      if (s.bundles.size === 0 && !s.hint) this.subjects.delete(did);
+    }
+  }
+
+  /**
+   * A bundle that passed its check is put for `subject`.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — it is provisional from when it was put;
+   * putting a bundle the node already holds changes nothing.
+   */
+  putBundle(subject: string, name: string): void {
+    const s = this.subject(subject);
+    if (!s.bundles.has(name)) s.bundles.set(name, { since: this.now, order: this.puts++ });
+    this.settle();
+  }
+
+  /**
+   * A hint that verified, naming the bundle `credentials`, is put for `subject`; true when it is stored.
+   *
+   * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244) — it is stored when the bundle it names is
+   * held and `expires_at` > now, and then replaces the subject's hint; a bundle the replaced hint named,
+   * when the new one names another, is provisional from now.
+   */
+  putHint(subject: string, credentials: string, expiresAt: number): boolean {
+    const s = this.subjects.get(subject);
+    const stored = s !== undefined && s.bundles.has(credentials) && expiresAt > this.now;
+    if (stored) {
+      const before = s.hint?.credentials;
+      if (before !== undefined && before !== credentials) {
+        const unnamed = s.bundles.get(before);
+        if (unnamed) unnamed.since = this.now;
+      }
+      s.hint = { credentials, expires_at: expiresAt };
+    }
+    this.settle();
+    return stored;
+  }
+
+  /** The clock moves on by `seconds`. */
+  advance(seconds: number): void {
+    this.now += seconds;
+    this.settle();
+  }
+
+  /** Each subject that has bundles, with their names sorted by code point. */
+  held(): JsonObject {
+    const out: JsonObject = {};
+    for (const did of [...this.subjects.keys()].sort(byCodePoint)) {
+      const names = [...this.subjects.get(did)!.bundles.keys()].sort(byCodePoint);
+      if (names.length > 0) out[did] = names;
+    }
+    return out;
+  }
+}
+
+/** Order strings by Unicode code point (not by UTF-16 code unit). */
+function byCodePoint(a: string, b: string): number {
+  const [x, y] = [Array.from(a), Array.from(b)];
+  for (let i = 0; i < Math.min(x.length, y.length); i++) {
+    const d = x[i]!.codePointAt(0)! - y[i]!.codePointAt(0)!;
+    if (d !== 0) return d;
+  }
+  return x.length - y.length;
+}
+
+/**
+ * Runner for a `dht` vector with `input.check: "bundle-store"`: a trace with no envelope.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244). Steps and results: `impl/vectors/README.md`,
+ * "Which bundles a node keeps" — one entry a step, `held` and, for a `put_hint`, `stored`.
+ */
+export function runBundleStore(context: JsonObject, input: JsonObject): Json {
+  const store = new BundleStore(context["now"] as number);
+  const steps: Json[] = [];
+  for (const step of input["steps"] as JsonObject[]) {
+    const entry: JsonObject = {};
+    if ("put_bundle" in step) {
+      const put = step["put_bundle"] as JsonObject;
+      store.putBundle(put["subject"] as string, put["name"] as string);
+    } else if ("put_hint" in step) {
+      const put = step["put_hint"] as JsonObject;
+      entry["stored"] = store.putHint(put["subject"] as string, put["credentials"] as string, put["expires_at"] as number);
+    } else {
+      store.advance(step["advance"] as number);
+    }
+    steps.push({ held: store.held(), ...entry });
+  }
+  return { verdict: "accept", steps };
 }
