@@ -96,6 +96,8 @@ def register(i: dict, ctx: dict) -> dict:
         out["kinds"] = sorted(set(p["kinds"]))
     if "seal_key" in p:
         out["seal_key"] = p["seal_key"]
+    if "callers" in p:
+        out["callers"] = p["callers"]  # W§4.2 (spec-gap 242): kept as sent, known or not
     return {"verdict": "accept", "registration": out}
 
 

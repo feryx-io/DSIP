@@ -217,6 +217,8 @@ def register_vectors() -> list[dict]:
     rv("accepted", "A registration naming this relay; kinds deduplicated and sorted, the seal key kept.",
        reg_msg(seal_key=SEAL_KEY, kinds=["call-ended", "call", "call"]),
        acc(registration=held(kinds=["call", "call-ended"], seal_key=SEAL_KEY)))
+    rv("accepted-callers", "`callers` is kept with the registration as it was sent, a token the waker does not know "
+       "included (spec-gap 242).", reg_msg("callers", callers="contacts"), acc(registration={**held(), "callers": "contacts"}))
     rv("accepted-plain", "No kinds and no seal key: every kind, and no hint.", reg_msg("plain"), acc(registration=held()))
     rv("accepted-unknown-kind-kept", "An unknown kind is kept: the waker never sends it, and it harms nothing.",
        reg_msg("unknown-kind", kinds=["typing"]), acc(registration=held(kinds=["typing"])))
