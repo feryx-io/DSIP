@@ -71,6 +71,7 @@ class Endpoint:
         self.device: str = ctx["self"]["device"]
         self.identity: str = ctx["self"]["identity"]
         self.identities: dict[str, str] = dict(ctx.get("identities", {}))
+        self.link_until: dict[str, int] = dict(ctx.get("delegation_until", {}))  # device → its delegation's end (spec-gap 234)
         self.relay: str | None = ctx.get("relay")   # §12.2: the relay this endpoint's invites go through
         self.now: int = ctx.get("start", 0)
         t = ctx.get("timers", {}) or {}
@@ -124,6 +125,9 @@ class Endpoint:
     # ------------------------------------------------------------ helpers
 
     def identity_of(self, did: str) -> str:
+        # §7.4 (spec-gap 234): the link lasts as long as the delegation it came from; after it the device is itself
+        if self.link_until.get(did, self.now + 1) <= self.now:
+            return did
         return self.identities.get(did, did)
 
     def emit(self, e: dict) -> None:
@@ -394,6 +398,13 @@ class Endpoint:
             # §19.4 outcome 2: reject with session = introduction id; a policy choice, not an obligation
             # spec-gap 74: like a grant, the rejection is addressed to the introducing identity
             self.send(type="reject", to=req["from"], session=ev["introduction"], reason=ev.get("reason", "user.declined"))
+            return
+        if kind == "delegation":  # §7.4 (spec-gap 234): a delegation of the device verified, lasting to `until`
+            self.identities[ev["device"]] = ev["identity"]
+            self.link_until[ev["device"]] = ev["until"]
+            return
+        if kind == "revocation":  # a revocation covering the device's delegation is held: the link ends now
+            self.link_until[ev["device"]] = self.now
             return
         if kind == "revoke":
             g = self.grants_issued.pop(ev["grant"], None)

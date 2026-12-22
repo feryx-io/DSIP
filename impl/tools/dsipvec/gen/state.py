@@ -1223,6 +1223,40 @@ def vectors() -> list[dict]:
         fcstep({"local": "grant", "introduction": I9, "id": G1, "scope": ["dsip.invite"], "valid_until": year},
                [{"refused": "unknown-introduction"}], {}, contacts(requests=[I2])),
     ]))
+    def linked(v, until):
+        v["context"]["delegation_until"] = until
+        v["spec_ref"] = ["§7.4", "§19.4"]
+        return v
+    granted = [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})], {}, contacts(requests=[I1])),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite"], "valid_until": year},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite"], valid_until=year)], {}, contacts(grants_issued=[G1])),
+        fcstep({"recv": msg("invite", "inv-b", CAR, None, NOW + 10, to=BOB, expires_at=NOW + 40, grant=G1)},
+               [UI("offered")], {uid("inv-b", NOW + 10): sess("responder", "OFFERED")}),
+    ]
+    refused = lambda label, at: fcstep({"recv": msg("invite", label, CAR, None, at, to=BOB, expires_at=at + 30, grant=G1)},
+                                       [S(type="reject", to=CAR, session=uid(label, at), reason="policy.first-contact-required")],
+                                       {uid(label, at): sess("responder", "ENDED")})
+    out.append(linked(fctrace("first-contact-link-ends-with-the-delegation",
+                              "Bob granted Carol's identity. Her phone acts for her as long as the delegation Bob's device "
+                              "verified (`context.delegation_until`): a second before its end her invite is offered, at it "
+                              "the phone is a device with no identity and no grant, and a delegation that verifies makes it "
+                              "hers again (§7.4, spec-gap 234).", BOBPH_SELF, granted + [
+        fcstep({"advance": 999}, [], {}),
+        fcstep({"recv": msg("invite", "inv-c", CAR, None, NOW + 999, to=BOB, expires_at=NOW + 1029, grant=G1)},
+               [UI("offered")], {uid("inv-c", NOW + 999): sess("responder", "OFFERED")}),
+        fcstep({"advance": 1}, [], {}),
+        refused("inv-d", NOW + 1000),
+        fcstep({"local": "delegation", "device": CAR, "identity": CAROL, "until": NOW + 5000}, []),
+        fcstep({"recv": msg("invite", "inv-e", CAR, None, NOW + 1000, to=BOB, expires_at=NOW + 1030, grant=G1)},
+               [UI("offered")], {uid("inv-e", NOW + 1000): sess("responder", "OFFERED")}),
+    ]), {CAR: NOW + 1000}))
+    out.append(linked(fctrace("first-contact-link-ends-at-a-revocation",
+                              "The same when Bob's device comes to hold a revocation covering the phone's delegation: the "
+                              "link ends at once, long before the delegation's own end.", BOBPH_SELF, granted + [
+        fcstep({"local": "revocation", "device": CAR}, []),
+        refused("inv-d", NOW + 20),
+    ]), {CAR: NOW + 1000}))
     out.append(fctrace("first-contact-contact-token",
                        "An introduction bearing a locally issued contact token is auto-granted; the token is single-use.", BOBPH_SELF, [
         fcstep({"local": "issue_token", "token": "tok-meetup-2026", "grant_id": G1}, []),

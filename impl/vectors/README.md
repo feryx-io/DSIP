@@ -397,6 +397,14 @@ attempt — through a scripted event sequence with a mock clock.
 "input": { "steps": [ {"event": {...}, "expect": {...}}, … ] }
 ```
 
+**How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
+`context.identities` to the `expires_at` of the delegation that link came from. Once the clock is at or past it the
+device acts for no identity: wherever this section says "the identity a device acts for", it is the device itself,
+for every rule (parties, grants, policy lists). A device not listed has no end in the trace.
+`{"local":"delegation","device":D,"identity":I,"until":T}` records a delegation that verified (the link is made or
+renewed, to `T`); `{"local":"revocation","device":D}` a held revocation that covers it (the link ends now, until a
+later `delegation`). Neither emits anything, and neither touches a session that exists.
+
 **Who may send (§12.2, spec-gap 217).** `context.identities` says which identity each device acts for; a DID that is
 not one of its keys is an identity (and acts for itself). `context.relay`, optional, is the relay this endpoint's
 invites go through; without it the endpoint takes a relay's `error` from nobody. A `recv` of any type but `invite`
