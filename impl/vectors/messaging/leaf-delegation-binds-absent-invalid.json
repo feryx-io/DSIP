@@ -1,0 +1,17 @@
+{
+  "vector": "messaging/leaf-delegation-binds-absent-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nothing said of the binding is no binding.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "signed_by": "current"
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-lost-removed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A lost key likewise.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "lost"
+  },
+  "expect": {
+    "propose": true
+  }
+}

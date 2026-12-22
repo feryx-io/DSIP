@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/leaf-delegation-retired-key-expired-lapsed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "And expired as well.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "retired",
+    "expired": true
+  },
+  "expect": {
+    "delegation": "lapsed"
+  }
+}

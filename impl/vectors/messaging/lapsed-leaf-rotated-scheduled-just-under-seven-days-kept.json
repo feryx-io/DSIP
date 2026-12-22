@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-scheduled-just-under-seven-days-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "604,799 s.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "scheduled",
+    "rotated_for_s": 604799
+  },
+  "expect": {
+    "propose": false
+  }
+}

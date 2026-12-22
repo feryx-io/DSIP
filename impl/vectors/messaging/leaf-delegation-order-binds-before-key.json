@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-order-binds-before-key",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Binding is judged first.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": false,
+    "signed_by": "retired"
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

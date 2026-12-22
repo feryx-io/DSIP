@@ -1,0 +1,17 @@
+{
+  "vector": "messaging/leaf-delegation-signed-by-absent-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nothing said of the key is no key.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

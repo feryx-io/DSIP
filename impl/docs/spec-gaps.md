@@ -7060,3 +7060,49 @@ Vectors (hand-authored): `messaging/successor-introduction-*` (10); re-authored 
 `messaging/sealed-introduction-successor-of*` (2) pin the sealed plaintext's new member.
 
 Not vectored: the grant the device sends; held by the implementations' tests.
+
+## 228. M§6.2 — a leaf whose delegation is under a key its subject has since retired
+
+**Found** 2026-12-21, implementing 222 in dsip-rs. **Decided (2026-12-21, user): (b).**
+
+222 has the hub judge liveness, once, and a member refuse only what no clock changes. An expiry was covered; a
+rotation of the subject's key (§7.5) was not. Core §7.5 has a delegation signed by a retired key fail once the
+document no longer lists that key, so a member that processes a commit after the rotation finds "not signed by its
+subject" where a member that processed it before found a live leaf, and the later one cannot merge a commit the hub
+ordered. The vectors README already called such a delegation `lapsed` ("or its subject's key rotated") and nothing
+said how a device comes to that answer.
+
+Choices considered:
+
+- **(a)** the member judges as of the hub's time (trusts the hub's timestamp for liveness).
+- **(b)** authentication never depends on a clock: a delegation under a key the device itself verified as the
+  subject's and kept is lapsed, not invalid; one under a key the device never held is invalid, and the device
+  re-joins (M§6.8).
+- **(c)** leave it: every late member re-joins.
+
+**Chosen: (b).** M§6.2 "How a delegation stands", the pinned `leaf-delegation`; `lapsed-leaf` gains the state
+`rotated`: removed at once after a `compromised` or `lost` rotation, otherwise as an expired leaf, counted from the
+rotation. No authority is added: a retired key is one the device verified through the subject's document when it
+was current (§8.1), never one a third party presents. `did:dsip` identities do not rotate (§7.5), so this is about
+methods with a mutable document.
+
+Vectors (hand-authored): `messaging/leaf-delegation-*` (14), `messaging/lapsed-leaf-rotated-*` (9).
+
+Not vectored: that a device keeps the keys it verified (a SHOULD about storage).
+
+## 229. M§7.5 — when a successor group is created, and members that had not yet granted
+
+**Found** 2026-12-21, implementing 226 in dsip-rs. **Decided (2026-12-21, user): create without waiting for all; add
+the rest as they grant.**
+
+Since 226 the creator needs a grant from each member it re-adds. M§7.5 said "a successor may omit members" and "a
+member whose devices are all away is re-added when one returns", and did not say whether the creator waits for every
+grant, or how a member is re-added later. The first implementation waited for all, so one member that never
+answered held the successor back.
+
+**Chosen:** the time is the creator's; it MAY create with the grants it holds and add the others by an ordinary Add
+whose `welcome` carries `successor_of`. Text only: the late member's check is the successor check as it stands.
+
+Impl (dsip-rs): created once every member has granted, or 30 s after the first ask with at least one grant held.
+
+Not vectored: the wait is local policy.

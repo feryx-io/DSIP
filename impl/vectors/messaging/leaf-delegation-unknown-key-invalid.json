@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-unknown-key-invalid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Under no key this device holds for the subject: it cannot be told from a delegation the subject never signed.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "unknown"
+  },
+  "expect": {
+    "delegation": "invalid"
+  }
+}

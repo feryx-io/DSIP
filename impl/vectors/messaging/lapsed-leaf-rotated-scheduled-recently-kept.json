@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-scheduled-recently-kept",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A scheduled rotation is not an alarm: the device has seven days to send its re-issued delegation, as after an expiry.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "scheduled",
+    "rotated_for_s": 86400
+  },
+  "expect": {
+    "propose": false
+  }
+}

@@ -798,9 +798,24 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     out: members process a commit at different times and share no clock, and a test that depends on one would
     have them disagree about a commit the hub ordered, which cannot be undone. Such a leaf is in the group and
     unauthenticated, as "Validation" says.
+  - *(2.0, spec-gap 228)* **How a delegation stands** (`check: "leaf-delegation"`). "Signed by its subject" is
+    judged against the keys the device holds for the subject: the key its document names now (§8.1), and any key
+    the device itself verified as the subject's earlier and has kept — from a document it resolved then, or because
+    the same leaf authenticated to it before. A delegation that binds the leaf (a valid compact envelope naming the
+    device, carrying `dsip.messaging`, its `mls_key` the leaf's `signature_key`) is **valid** when it verifies
+    under the current key and is neither expired nor revoked; **lapsed** when it verifies under the current key and
+    is expired or revoked, or verifies under a key the subject has since retired (§7.5), whatever the rotation's
+    reason: a rotation, like an expiry, happens at a time, and a member that processes a commit after it must not
+    come to another answer than one that processed it before. It is **invalid** when it does not bind the leaf or
+    verifies under no key the device holds for the subject. A device that never held the retired key cannot tell
+    such a delegation from one the subject never signed: it does not merge the commit, and follows the group again
+    by re-joining (M§6.8). A device therefore SHOULD keep the keys it verified for the identities of its groups
+    for as long as it holds a group they are in.
   - A member's device proposes and commits the removal (M§7.3) of a leaf whose device has been revoked (§7.5), at
     once, and SHOULD of a leaf whose delegation expired 7 days ago or more (`check: "lapsed-leaf"`): a leaf that
-    cannot authenticate still holds the group's keys.
+    cannot authenticate still holds the group's keys. *(2.0, spec-gap 228)* A leaf whose delegation is under a key
+    its subject retired is removed at once when the rotation's reason is `compromised` or `lost` (whoever holds
+    that key can have made the delegation), and otherwise as an expired one, counted from the rotation.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4 example: 7 days) therefore also bound leaf-key age, which
   helps post-compromise security.
@@ -1321,7 +1336,12 @@ own primary mailbox as hub, the dead group's last known roster (by identity) add
   (M§14.2) valid for at most 7 days; the device records that it vouched when it sends it, each device for itself,
   and a group the device has left or was removed from still counts as held while its state is kept (M§7.5: the dead
   group stays readable). A `key-package-fetch` MAY still carry `successor_of`; it is inert. The creator then fetches KeyPackages and deposits the `welcome` with that grant. A member whose devices
-  are all away is re-added when one returns.
+  are all away is re-added when one returns: *(2.0, spec-gap 229)* when to create the successor is the creator's
+  choice, and it need not hold every member's grant first. It MAY create it with the members whose grants it holds
+  and add each of the others, by an ordinary Add (M§7.3) whose `welcome` carries `successor_of`, when that member's
+  grant arrives; a member added so makes the check below as one welcomed at the start does. What was sent in the
+  successor before a member was added is not readable to it (M§6.1), so a creator SHOULD give members that are
+  reachable a short time to answer before it creates the group without them.
 - Receiving clients MUST verify that the successor's creator was a member of the predecessor and
   that every added identity was in the predecessor's last roster (a successor may omit members, never
   add them). Otherwise they MUST treat it as a new conversation subject to normal first contact (M§14).
@@ -2378,6 +2398,8 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
 | 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
+| 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
+| 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 224 | M§6.5, M§7.3 | the one standalone proposal is a leave (a Remove of a leaf of the proposer's own identity); every other change is a commit carrying its own proposals; pinned as `standalone-proposal` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |

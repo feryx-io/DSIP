@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/lapsed-leaf-rotated-compromised-removed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The subject retired the key as compromised: whoever holds it can have made the delegation, so the leaf is proposed for removal at once.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "lapsed-leaf",
+    "state": "rotated",
+    "reason": "compromised",
+    "rotated_for_s": 0
+  },
+  "expect": {
+    "propose": true
+  }
+}

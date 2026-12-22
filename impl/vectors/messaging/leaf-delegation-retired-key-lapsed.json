@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-retired-key-lapsed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Signed under a key the subject has since retired, which this device verified as the subject's when it was current: lapsed, as a member that processed the same commit before the rotation found it.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "retired"
+  },
+  "expect": {
+    "delegation": "lapsed"
+  }
+}
