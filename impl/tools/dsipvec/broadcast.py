@@ -40,6 +40,8 @@ class Authority:
         self.policy: dict[str, dict] = {}            # target → {"mode": "public"|"allow", "allow": [...], "audience"?}
         self.capabilities: dict[str, str] = {}       # token → target
         self.bound: dict[str, set[str]] = {}         # identity → its bound devices (presence)
+        self.unbound_at: dict[str, int] = {}         # identity → when its last binding ended (§9.3, §13.3, spec-gap 249)
+        self.retention = ctx.get("offline_retention_s", 86400)
         # (subject, device, audience) → the device's current record for that audience (P§3, P§6; "" = no audience)
         self.records: dict[tuple[str, str, str], dict] = {}
         self.grace_until: dict[str, int] = {}        # device → when its records are dropped, after an unbind (P§3)
@@ -71,6 +73,7 @@ class Authority:
             # publications, grant revocations, records and the last accepted times are kept. For a device's records
             # the restart is an unbind (P§3): they outlive it by the grace
             self.subscriptions = {}
+            self.unbound_at |= {identity: self.now for identity, devices in self.bound.items() if devices}
             for identity in sorted(self.bound):
                 for device in sorted(self.bound[identity]):
                     if self.holds_record(identity, device) and device not in self.grace_until:
@@ -85,6 +88,8 @@ class Authority:
                 self.bound.setdefault(identity, set()).add(device)
                 self.grace_until.pop(device, None)  # P§3: back within the grace, the record stays
             elif event["relay"] == "unbind":
+                if self.bound.get(identity) == {device}:
+                    self.unbound_at[identity] = self.now
                 self.bound.get(identity, set()).discard(device)
                 if self.holds_record(identity, device) and device not in self.grace_until:
                     # P§3: the records outlive the binding by T-Presence-Grace, from the first unbind; 0 drops them now
@@ -256,10 +261,12 @@ class Authority:
 
     def target_exists(self, target: str, events: list) -> bool:
         """§9.3: a target this authority has seen. Spec-gap 149 (a): for presence, an identity it holds a device for, one
-        with a bound device, or one it holds a policy or an issued capability for; for publication, a published stream."""
+        with a bound device or whose last binding ended no more than `offline_retention_s` ago (spec-gap 249), or one it
+        holds a policy or an issued capability for; for publication, a published stream."""
         if "publication" in events:
             return target in self.publications
         return (target in self.identities.values() or bool(self.bound.get(target)) or target in self.policy
+                or (target in self.unbound_at and self.unbound_at[target] + self.retention >= self.now)
                 or target in self.capabilities.values())
 
     def recv_subscribe(self, m: dict, identity: str) -> None:

@@ -7642,3 +7642,19 @@ Vectors (hand-authored): `key-agreement/recipient-expired-*` (5), `recipient-doc
 `after-revocation-*` (5), `state/presence-keys-new-secret-*` (8). Three of those come from impl-ts's probes: a tag the
 device cannot derive again, an audience named in plain, and a grant that names a sealed audience and carried no keys. Reversed by hand: `recipient-expired-newer-falls-back`
 (replaced by `recipient-expired-newest-stays-current`); `recipient-ignores-unverified` no longer uses an expired one.
+
+## 249. §9.3, §13.3, vectors README — a presence target seen only through a past binding
+
+**Found** 2026-12-22, while doing 235. **Decided:** the rule is spec-gap 149's (a) (2026-10-23, user); that it gets an
+entry and vectors of its own, 2026-12-22, user.
+
+§9.3 says since 149 that a target is seen "while bound, and for `offline_retention_s` after the last binding ended".
+149 left the window out of the authority trace ("it models no retention clock"), and nothing pinned it: the Python
+harness counted only a device bound now, impl-ts every identity that had ever bound, and the suite passed both. 235 then
+asked whether what was seen survives a restart.
+
+**Chosen:** what §9.3 says. The trace gains `context.offline_retention_s` at an authority; a target is known to exactly
+the window's length after its last binding ended, and not a second longer. What was seen outlasts a restart, as the
+recipients a relay knows do (§13.3): a relay and its authority would otherwise answer differently about one identity.
+
+Vectors (hand-authored): `state/presence-target-seen-within-retention`, `state/presence-target-seen-across-a-restart`.

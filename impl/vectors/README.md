@@ -407,9 +407,9 @@ rotations are due. The trace does not model the first-contact rate window or the
 with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (the
 records are held through the grace, P§3; a grace of 0 drops them at the restart; a grace already running runs on).
 Policies, capabilities, publications, grant revocations and the last accepted record times (as P§8 keeps them, per
-device and audience) are kept. After it no device is bound. Whether a target known
-only through a binding (§9.3: bound now or within the retention window) is still known after a restart is not
-pinned here: no trace asks it. The clock is not changed. At a **relay** (§13.3) every attempt is gone (it snapshots as
+device and audience) are kept. After it no device is bound. A target known
+only through a binding (§9.3) stays known: a binding live at the restart ended then, and the time an earlier one ended is
+kept (spec-gap 249). The clock is not changed. At a **relay** (§13.3) every attempt is gone (it snapshots as
 `null`) and every binding ends as an `unbind` at that instant does, with nothing emitted; the queues are kept, each
 envelope with its arrival order and the instant it is dropped, and so are the known recipients with the time their
 last binding ended. (A mailbox has its own `restart` step.)
@@ -735,7 +735,8 @@ the terminal one: the publication body when `publication` is named and served, e
 publication body is notified when the publication changes and not when presence does; `events` is kept as sent (it is
 what a renewal and a termination match). At the semantic stage a `subscribe` naming a class not in the registry is
 accepted with `warnings: ["event-unknown"]`, once however many it names. The target-exists check
-is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device,
+is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device, had one
+whose binding, its last, ended no more than `context.offline_retention_s` ago (default 86,400; at exactly that it is still known; spec-gap 249),
 or the authority holds a policy or an issued capability for it (spec-gap 149 (a): what an authority issued or was told
 about a target is knowledge of it, so a capability admits before its target ever binds); for publication, when it is
 a published stream. A refused renewal leaves the earlier subscription as it
