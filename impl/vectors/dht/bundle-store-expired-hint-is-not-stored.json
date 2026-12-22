@@ -1,0 +1,57 @@
+{
+  "vector": "dht/bundle-store-expired-hint-is-not-stored",
+  "format": 1,
+  "kind": "dht",
+  "description": "A hint at its `expires_at` is stored nowhere and names nothing.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "bundle-store",
+    "steps": [
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-a"
+        }
+      },
+      {
+        "put_hint": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "credentials": "b-a",
+          "expires_at": 1760000000
+        }
+      },
+      {
+        "advance": 300
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "steps": [
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        },
+        "stored": false
+      },
+      {
+        "held": {}
+      }
+    ]
+  }
+}

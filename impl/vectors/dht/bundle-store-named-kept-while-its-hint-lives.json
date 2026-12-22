@@ -1,0 +1,87 @@
+{
+  "vector": "dht/bundle-store-named-kept-while-its-hint-lives",
+  "format": 1,
+  "kind": "dht",
+  "description": "A bundle a held hint names outlives T-Bundle; when the hint expires it is provisional from that instant, for T-Bundle more.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "bundle-store",
+    "steps": [
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-a"
+        }
+      },
+      {
+        "put_hint": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "credentials": "b-a",
+          "expires_at": 1760003600
+        }
+      },
+      {
+        "advance": 3599
+      },
+      {
+        "advance": 1
+      },
+      {
+        "advance": 299
+      },
+      {
+        "advance": 1
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "steps": [
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        },
+        "stored": true
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {}
+      }
+    ]
+  }
+}

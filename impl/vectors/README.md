@@ -1068,6 +1068,20 @@ ignored. When the hint binds, the revocations presented are those of **every** b
 passes this check for the hint's `subject`, each verified with the key records the node holds and those of the
 bundle that carries it, whichever bundle the hint names.
 
+**Which bundles a node keeps** (Hints Profile §4, spec-gap 244), `input.check: "bundle-store"`: a trace, with no
+envelope. `context.now` is the clock at the start. `input.steps` are, each one of: `{"put_bundle": {subject, name}}` (a
+bundle that passed its check; `name` stands for its name and is any string), `{"put_hint": {subject, credentials,
+expires_at}}` (a hint that verified, naming the bundle `credentials`), `{"advance": seconds}`. The node holds one
+hint a subject: a `put_hint` is *stored* when the bundle it names is held and `expires_at` > now, and then replaces
+the subject's hint; otherwise nothing changes. A bundle is *named* while the subject's held hint names it and that
+hint's `expires_at` > now. A bundle not named is *provisional since* the latest of: when it was put, when a stored
+hint that names another bundle replaced the one naming it, and the `expires_at` of the hint that named it. It is
+dropped when now ≥ that time + 300. A subject has at most 4 provisional bundles: when there are more, the one
+provisional longest is dropped (of two with the same time, the one put first). A `put_bundle` of a bundle already
+held changes nothing. After each step everything due is settled. Expect `{"verdict": "accept", "steps": [...]}`,
+one entry a step: `held` (an object: each subject that has bundles, with their names sorted by code point) and,
+for a `put_hint`, `stored` (a boolean).
+
 Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
 | "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
 `seq` + differing content → `same-seq-live`, which the profile treats as a warning — the existing record is kept).

@@ -124,3 +124,72 @@ def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, 
             records = records + [r for r in ob["keys"] if r not in records]
     return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at,
                     extra_revocations=revocations)
+
+
+T_BUNDLE_S = 300          # §4 (spec-gap 244): how long a bundle no held hint names is kept
+UNNAMED_BUNDLES_MAX = 4   # §4: per subject
+
+
+def bundle_store(i: dict, ctx: dict) -> dict:
+    """§4 "Which bundles a node keeps" (spec-gap 244), as a trace. A bundle a held, unexpired hint names is kept
+    whatever else arrives; one no held hint names is provisional: kept T-Bundle from when it was put or last stopped
+    being named, at most 4 a subject, the one longest un-named (then the one put first) making room for a new one."""
+    now = ctx["now"]
+    bundles: dict[tuple, int] = {}   # (subject, name) → since when it is un-named
+    order: dict[tuple, int] = {}     # (subject, name) → the order it was put in
+    hints: dict[str, dict] = {}      # subject → {"credentials", "expires_at"}: the one record a node holds (§8.3)
+    steps = []
+
+    def named(subject: str, name: str) -> bool:
+        h = hints.get(subject)
+        return h is not None and h["credentials"] == name
+
+    def make_room(subject: str) -> None:
+        loose = sorted((since, order[(s, name)], name) for (s, name), since in bundles.items()
+                       if s == subject and not named(s, name))
+        while len(loose) > UNNAMED_BUNDLES_MAX:
+            del bundles[(subject, loose.pop(0)[2])]
+
+    def settle() -> None:
+        for subject in sorted(hints):
+            if hints[subject]["expires_at"] <= now:  # §12.9: expires_at is the first instant it is invalid
+                key = (subject, hints.pop(subject)["credentials"])
+                if key in bundles:
+                    bundles[key] = hints_end[subject]  # un-named from the hint's expiry
+                    make_room(subject)
+        for key in [k for k, since in bundles.items() if not named(*k) and since + T_BUNDLE_S <= now]:
+            del bundles[key]
+
+    hints_end: dict[str, int] = {}
+    for st in i["steps"]:
+        out = {}
+        if "advance" in st:
+            now += st["advance"]
+        elif "put_bundle" in st:
+            settle()
+            b = st["put_bundle"]
+            key = (b["subject"], b["name"])
+            if key not in bundles:
+                bundles[key] = now
+                order[key] = len(order)
+                make_room(b["subject"])
+        elif "put_hint" in st:
+            settle()
+            h = st["put_hint"]
+            ok = (h["subject"], h["credentials"]) in bundles and h["expires_at"] > now
+            out["stored"] = ok
+            if ok:
+                old = hints.get(h["subject"])
+                hints[h["subject"]] = {"credentials": h["credentials"], "expires_at": h["expires_at"]}
+                hints_end[h["subject"]] = h["expires_at"]
+                if old is not None and old["credentials"] != h["credentials"]:
+                    bundles[(h["subject"], old["credentials"])] = now  # it stopped being named now
+                    make_room(h["subject"])
+        else:
+            raise ValueError(st)
+        settle()
+        held: dict[str, list] = {}
+        for subject, name in sorted(bundles):
+            held.setdefault(subject, []).append(name)
+        steps.append({**out, "held": held})
+    return {"verdict": "accept", "steps": steps}

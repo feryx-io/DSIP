@@ -7405,3 +7405,28 @@ hand: `wake/gateway-lifetime-cap-not-checked` (accept) is now `wake/gateway-life
 Vectors (hand-authored): `wake/gateway-registration-31-days`, `-30-days`, `-issued-ahead`, `-zero-life`,
 `wake/gateway-lifetime-cap-checked`, `wake/gateway-revoked-*` (5), `wake/gateway-revocation-over`,
 `wake/gateway-revoke-*` (6).
+
+## 244. Hints §2.1, §3, §4 — which bundles a node keeps for a subject
+
+**Found** 2026-12-20, reviewing the hints profile. **Decided (2026-12-22, user): (a).**
+
+Hints §4: "A node keeps a bundle for as long as it holds an unexpired hint that names it, and MAY drop it after; it
+holds at most 4 bundles for one subject, dropping the one named by the oldest hint." The two halves disagree when a
+fifth bundle arrives while a held hint names one of the four, and "the one named by the oldest hint" says nothing of
+a bundle no hint names, which is the usual state of a new one (§3: the bundle is put before the first hint that
+names it). A node holds one record a subject (§8.3), so "the oldest hint" names nothing either. Spec-gap 205 left
+"the bound of 4 bundles a subject" open.
+
+Choices considered:
+
+- **(a)** a named bundle is never displaced; one no held hint names is provisional: kept T-Bundle (300 s), at most 4
+  a subject, a new one replacing the one provisional longest;
+- **(b)** no bundle without its hint: the bundle rides with the hint and the bundle-first order goes; changes the
+  publishing flow of every client and waker;
+- **(c)** canonical bundles: gives up "ignores members it does not know".
+
+**Chosen: (a).** Hints §4 "Which bundles a node keeps"; vectors README, kind `dht`, `check: "bundle-store"` (a trace;
+the kind had none). Ties go to the one put first, never to the one just put. Nodes only: publishers already put
+the bundle just before the hint.
+
+Vectors (hand-authored): `dht/bundle-store-*` (10).

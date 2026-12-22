@@ -155,8 +155,19 @@ Before a node stores, forwards, or returns a record it MUST:
 5. Treat records past `expires_at` as absent.
 
 A node MUST NOT store a record that fails 1–3 (this is the poisoning defense) and SHOULD count
-rejections per remote peer for rate limiting. A node keeps a bundle for as long as it holds an unexpired hint that
-names it, and MAY drop it after; it holds at most 4 bundles for one subject, dropping the one named by the oldest hint.
+rejections per remote peer for rate limiting. **Which bundles a node keeps (2.0, spec-gap 244).** A bundle is stored on its own check (§2.1), before the hint
+that names it (§3), and any number of distinct valid bundles can be made for a subject. So:
+
+- a bundle that a held, unexpired hint names is **kept**, whatever else arrives. A node holds one record a subject
+  (§8.3), so at most one bundle a subject is named at a time;
+- a bundle that no held hint names is **provisional**: a node keeps it for T-Bundle (300 s) from when it was put,
+  or from when it stopped being named (its hint expired, or a newer hint names another bundle), and then drops
+  it. Putting a bundle the node already holds changes nothing;
+- a node holds at most 4 provisional bundles for one subject: a fifth makes room by dropping the one that has been
+  provisional longest (of two as old, the one put first). The named bundle is not counted and never dropped for it.
+
+A publisher puts the bundle immediately before the hint that names it, and again with each renewal; a waker posts
+the bundle a scheduled hint names where a node lacks it (W§4.5).
 
 ## 5. Reading
 

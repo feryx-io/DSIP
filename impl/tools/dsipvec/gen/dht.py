@@ -177,7 +177,7 @@ def vectors() -> list[dict]:
                   "not deduplicated, §8.3 decides a re-observed hint (§12.9, spec-gap 141).", ["§12.9", "§8.3"], held,
                   accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
                   ctx=node_context(seen_ids=[hint("hh", ALICE, ALICE, at=NOW - 1000)["id"]])))
-    out += bundle_vectors()
+    out += bundle_vectors() + store_vectors()
     return out
 
 
@@ -343,4 +343,60 @@ def bundle_vectors() -> list[dict]:
     out.append(dv("delegation-without-signaling", "The bundle's delegation is the subject's and lacks `dsip.signaling`: the "
                   "bundle is good, the hint does not bind.", R, dev_hint("dws", b), reject("delegation-capability"),
                   ctx=node_context(b)))
+    return out
+
+
+def store_vectors() -> list[dict]:
+    """Hints Profile §4 "Which bundles a node keeps" (spec-gap 244): a trace of a node's bundle store. Every `held`
+    and `stored` below is written by hand from the rule."""
+    out = []
+    A, B = ALICE, F.did("bob")
+
+    def sv(vid, desc, steps):
+        out.append(vector(f"dht/bundle-store-{vid}", "dht", desc, ["§8.3", "§8.5"], {"now": NOW},
+                          {"check": "bundle-store", "steps": [s for s, _ in steps]},
+                          {"verdict": "accept", "steps": [e for _, e in steps]}))
+    put = lambda name, subject=A: {"put_bundle": {"subject": subject, "name": name}}
+    hint_ = lambda name, exp, subject=A: {"put_hint": {"subject": subject, "credentials": name, "expires_at": exp}}
+    adv = lambda n: {"advance": n}
+    h = lambda *names, **more: {"held": ({A: sorted(names)} if names else {}), **more}
+
+    sv("unnamed-kept-300-seconds", "A bundle no hint names is kept for T-Bundle and then dropped.", [
+        (put("b-a"), h("b-a")), (adv(299), h("b-a")), (adv(1), h())])
+    sv("named-kept-while-its-hint-lives", "A bundle a held hint names outlives T-Bundle; when the hint expires it is "
+       "provisional from that instant, for T-Bundle more.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 3600), h("b-a", stored=True)), (adv(3599), h("b-a")),
+        (adv(1), h("b-a")), (adv(299), h("b-a")), (adv(1), h())])
+    sv("fifth-unnamed-drops-the-oldest", "Four provisional bundles a subject: a fifth drops the one provisional longest.", [
+        (put("b-a"), h("b-a")), (adv(1), h("b-a")), (put("b-b"), h("b-a", "b-b")), (adv(1), h("b-a", "b-b")),
+        (put("b-c"), h("b-a", "b-b", "b-c")), (adv(1), h("b-a", "b-b", "b-c")),
+        (put("b-d"), h("b-a", "b-b", "b-c", "b-d")), (adv(1), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-e"), h("b-b", "b-c", "b-d", "b-e"))])
+    sv("same-instant-first-put-goes", "Of provisional bundles put at one instant, the one put first is dropped: not the "
+       "lowest name, and never the one just put.", [
+        (put("b-d"), h("b-d")), (put("b-c"), h("b-c", "b-d")), (put("b-b"), h("b-b", "b-c", "b-d")),
+        (put("b-z"), h("b-b", "b-c", "b-d", "b-z")), (put("b-a"), h("b-a", "b-b", "b-c", "b-z"))])
+    sv("named-is-never-displaced", "The named bundle is not counted among the four and is not dropped for any number of "
+       "others.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 3600), h("b-a", stored=True)), (adv(1), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (adv(1), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")),
+        (adv(1), h("b-a", "b-b", "b-c")), (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (adv(1), h("b-a", "b-b", "b-c", "b-d")), (put("b-e"), h("b-a", "b-b", "b-c", "b-d", "b-e")),
+        (adv(1), h("b-a", "b-b", "b-c", "b-d", "b-e")), (put("b-f"), h("b-a", "b-c", "b-d", "b-e", "b-f")),
+        (adv(1000), h("b-a"))])
+    sv("hint-for-a-bundle-not-held", "A hint naming a bundle the node does not hold is not stored, and names nothing "
+       "later either.", [
+        (hint_("b-a", NOW + 3600), h(stored=False)), (put("b-a"), h("b-a")), (adv(300), h())])
+    sv("putting-again-renews-nothing", "A bundle put again keeps its first time.", [
+        (put("b-a"), h("b-a")), (adv(200), h("b-a")), (put("b-a"), h("b-a")), (adv(99), h("b-a")), (adv(1), h())])
+    sv("renewal-moves-the-name", "A newer hint names a new bundle: the old one is provisional from then.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW + 3600), h("b-a", stored=True)), (adv(1000), h("b-a")),
+        (put("b-b"), h("b-a", "b-b")), (hint_("b-b", NOW + 4600), h("b-a", "b-b", stored=True)),
+        (adv(299), h("b-a", "b-b")), (adv(1), h("b-b"))])
+    sv("expired-hint-is-not-stored", "A hint at its `expires_at` is stored nowhere and names nothing.", [
+        (put("b-a"), h("b-a")), (hint_("b-a", NOW), h("b-a", stored=False)), (adv(300), h())])
+    sv("subjects-apart", "The bound is a subject's: five bundles of two subjects are all held.", [
+        (put("b-a"), h("b-a")), (put("b-b"), h("b-a", "b-b")), (put("b-c"), h("b-a", "b-b", "b-c")),
+        (put("b-d"), h("b-a", "b-b", "b-c", "b-d")),
+        (put("b-a", B), {"held": dict(sorted({A: ["b-a", "b-b", "b-c", "b-d"], B: ["b-a"]}.items()))})])
     return out
