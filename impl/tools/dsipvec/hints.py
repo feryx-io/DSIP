@@ -115,12 +115,11 @@ def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, 
         delegations = [b["delegation"]] if "delegation" in b else []
     at = p["issued_at"]
     # §4 step 2 (spec-gap 232): the revocations of every held bundle of this subject that passes its check, with the
-    # key records that bundle gives for them
+    # records the hint itself is verified with
     revocations = []
     for other in bundles:
         v, ob = check_bundle(other, p.get("subject"), ctx)
         if v.ok and ob.get("revocations"):
             revocations += ob["revocations"]
-            records = records + [r for r in ob["keys"] if r not in records]
     return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at,
                     extra_revocations=revocations)

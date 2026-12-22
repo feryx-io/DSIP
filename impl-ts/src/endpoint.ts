@@ -177,10 +177,27 @@ export class Endpoint {
         });
     } else if ("recv" in event) {
       this.recv(event["recv"] as JsonObject);
+    } else if (event["restart"] === true) {
+      this.restart();
     } else {
       this.local(event);
     }
     return this.emit;
+  }
+
+  /**
+   * The endpoint stops and starts again: every session and every session timer is gone, nothing is emitted (no
+   * `timer stop`, no message to a peer), the clock is not changed, and everything else is kept — the policy, grants
+   * issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens, the links of
+   * `context.identities` with their ends, and presence keys with their epochs and the times their rotations are due
+   * (vectors README, "Restart"). The trace models neither the first-contact rate window nor the replay ids.
+   * Spec: §12.9 (2.0, spec-gap 235) — "What this specification tells a component to hold in order to refuse
+   * something later, it holds across a restart, for as long as it would have held it"; "sessions, attempts,
+   * bindings and subscriptions end with the process".
+   */
+  private restart(): void {
+    this.sessions.clear();
+    this.timers.clear();
   }
 
   /** The snapshot members a step's `expect` names. */
@@ -192,6 +209,10 @@ export class Endpoint {
         const s = this.sessions.get(id);
         if (s) {
           sessions[id] = { role: s.role, state: s.state, renegotiating: s.outstanding?.direction === "outbound", outstanding_update: s.outstanding };
+        } else {
+          // vectors README, "Restart" (§12.9, 2.0, spec-gap 235): a session id it does not hold snapshots as `null`,
+          // whether a restart ended it, now or earlier, or it never held it
+          sessions[id] = null;
         }
       }
       out["sessions"] = sessions;

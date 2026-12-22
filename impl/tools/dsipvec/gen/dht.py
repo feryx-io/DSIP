@@ -249,6 +249,10 @@ def bundle_vectors() -> list[dict]:
     b_three = bundle("alice", revocations=[arev(), arev(revoked_at=NOW - 70), arev(revoked_at=NOW - 80)])
     out.append(dv("bundle-revocations-three", "A bundle holds at most two revocations.", RR, self_hint("rv6", b_three),
                   reject("credentials-invalid"), ctx=node_context(b_three)))
+    b_norec = bundle("alice", keys=[], key_agreement=None, revocations=[arev()])
+    out.append(dv("bundle-revocation-verified-with-another-bundles-record", "A held bundle of the subject carries a revocation "
+                  "and no key record; the record in the bundle the hint names verifies it.", RR, dev_hint("rv8", B_ALICE_PHONE),
+                  reject("delegation-revoked"), ctx=node_context(B_ALICE_PHONE, b_norec)))
     b_other = bundle("bob", revocations=[arev()])
     out.append(dv("bundle-revocation-in-another-subjects-bundle", "A held bundle of another subject is not this subject's: what "
                   "it carries is not read.", RR, dev_hint("rv7", B_ALICE_PHONE), ok_dev, ctx=node_context(B_ALICE_PHONE, b_other)))
