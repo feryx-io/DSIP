@@ -2,7 +2,7 @@
  * Key agreement delegation: an identity-signed credential naming an X-Wing key, and the X-Wing key
  * agreement key a sender seals to.
  *
- * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179; 2.0, spec-gaps 197, 199), §10.4 rule 3
+ * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179; 2.0, spec-gaps 197, 199, 236), §10.4 rule 3
  * (the recipient key), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
  * `impl/vectors/README.md`, "Kind: `key-agreement`".
  */
@@ -37,6 +37,8 @@ export interface KeyAgreementOptions {
   records?: KeyRecords;
   /** Judge its times at its own `issued_at`: expiry is not checked. Spec: DHT Hints Profile §2.1 */
   atOwnIssuedAt?: boolean;
+  /** Do not check expiry at `ctx.now`; every other time is judged as usual. Spec: §7.3 (2.0, spec-gap 236) */
+  expiredCounts?: boolean;
 }
 
 /**
@@ -68,7 +70,7 @@ export function verifyKeyAgreement(
   if (!(issued < expires && expires <= issued + MAX_KEY_AGREEMENT_VALIDITY_S)) return reject("validity-invalid");
   const now = options.atOwnIssuedAt ? issued : ctx.now;
   if (issued > now + FUTURE_S) return reject("not-yet-valid");
-  if (now >= expires) return reject("expired");
+  if (!options.expiredCounts && now >= expires) return reject("expired");
   return { subject, key: p["key"] as string, issued_at: issued, expires_at: expires };
 }
 
@@ -77,10 +79,11 @@ function isDelegation(v: KeyAgreementDelegation | ReturnType<typeof reject>): v 
 }
 
 /**
- * The current key agreement delegation among `candidates` for `did`: of those that verify, the
- * greatest `issued_at`, ties to the smaller `key` (compared as strings).
+ * The current key agreement delegation among `candidates` for `did`: of those that verify with expiry
+ * set aside, the greatest `issued_at`, ties to the smaller `key` (compared as strings).
  *
- * Spec: §7.3 ("A newer one replaces an older one").
+ * Spec: §7.3 ("A newer one replaces an older one"; "A sender never goes back", 2.0, spec-gap 236) — one that has
+ * expired, and verifies in every other respect, still supersedes the older ones.
  */
 export function currentKeyAgreement(
   did: string,
@@ -90,7 +93,7 @@ export function currentKeyAgreement(
 ): KeyAgreementDelegation | null {
   let best: KeyAgreementDelegation | null = null;
   for (const c of candidates) {
-    const d = verifyKeyAgreement(c, ctx, schemas, { subject: did });
+    const d = verifyKeyAgreement(c, ctx, schemas, { subject: did, expiredCounts: true });
     if (!isDelegation(d)) continue;
     if (!best || d.issued_at > best.issued_at || (d.issued_at === best.issued_at && d.key < best.key)) best = d;
   }
@@ -99,11 +102,11 @@ export function currentKeyAgreement(
 
 /**
  * The X-Wing key agreement key of `did`: the document's `keyAgreement` method, else the current
- * verified key agreement delegation, else for a `did:dsip` the `#ka` key of its key record, else none.
+ * key agreement delegation, an expired one included, else for a `did:dsip` the `#ka` key of its key record, else none.
  * Nothing is derived from a signing key.
  *
  * Spec: §7.3 (the key agreement key, in §8.1 order; a delegation is ignored when the document names
- * one), §10.4 rule 3, §7.2 (a `keyAgreement` method DSIP reads is an AKP JWK with `alg` `X-Wing`;
+ * one; an expired delegation does not bring back the `#ka` key, 2.0, spec-gap 236), §10.4 rule 3, §7.2 (a `keyAgreement` method DSIP reads is an AKP JWK with `alg` `X-Wing`;
  * any other is ignored).
  */
 export function recipientKey(
@@ -132,7 +135,17 @@ export function claimedIssuedAt(envelope: Json | undefined): number | null {
   return Number.isInteger(issued) ? (issued as number) : null;
 }
 
-/** Kind `key-agreement`: checks `delegation` and `recipient-key`. Contract: README "Kind: `key-agreement`". */
+/**
+ * Whether an identity that revokes a device with `reason` must, or only should, replace its key agreement key.
+ *
+ * Spec: §7.3 "After a device is revoked" (2.0, spec-gap 236) — MUST for `lost` and `compromised`, SHOULD for any
+ * other reason, registered or not.
+ */
+export function newKeyAfterRevocation(reason: Json | undefined): "must" | "should" {
+  return reason === "lost" || reason === "compromised" ? "must" : "should";
+}
+
+/** Kind `key-agreement`: checks `delegation`, `recipient-key` and `after-revocation`. Contract: README "Kind: `key-agreement`". */
 export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: SchemaSet): Verdict {
   const rctx = ctx as unknown as ReceiverContext;
   switch (input["check"]) {
@@ -144,6 +157,8 @@ export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: Sch
     }
     case "recipient-key":
       return recipientKey(input["did"] as string, (input["delegations"] ?? []) as Json[], input["document_key_agreement"], rctx, schemas) as Verdict;
+    case "after-revocation":
+      return { verdict: "accept", new_key: newKeyAfterRevocation(input["reason"]) };
     default:
       throw new Error(`unknown key-agreement check ${String(input["check"])}`);
   }
