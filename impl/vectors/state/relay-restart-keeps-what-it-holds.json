@@ -1,0 +1,156 @@
+{
+  "vector": "state/relay-restart-keeps-what-it-holds",
+  "format": 1,
+  "kind": "state",
+  "description": "The relay restarts while it holds an invite for an identity and a bye for its device: both are still held, and the next hello is handed them in the order they arrived, the invite as a tracked leg.",
+  "spec_ref": [
+    "§13.3",
+    "§12.9"
+  ],
+  "context": {
+    "component": "relay",
+    "start": 1760000000
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "relay": "bind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "relay": "unbind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {}
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "bye",
+            "id": "01K742SG00BHSXRATP7VVC4K89",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "session": "01K742SG00YYNVBMYAQK1CB31F",
+            "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "reason": "user.hangup",
+            "expires_at": 1760000030
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "queue": {
+                "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                "type": "bye"
+              }
+            }
+          ],
+          "attempts": {},
+          "inbox": {
+            "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": 1
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K742SG004ZPSDPTC3N3YR44W",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "expires_at": 1760000030
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "queue": {
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "type": "invite"
+              }
+            }
+          ],
+          "attempts": {},
+          "inbox": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": 1,
+            "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": 1
+          }
+        }
+      },
+      {
+        "event": {
+          "restart": true
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": 1,
+            "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": 1
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 5
+        },
+        "expect": {
+          "emit": [],
+          "attempts": {},
+          "inbox": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": 1,
+            "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": 1
+          }
+        }
+      },
+      {
+        "event": {
+          "relay": "bind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "deliver": {
+                "leg": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                "type": "bye",
+                "id": "01K742SG00BHSXRATP7VVC4K89"
+              }
+            },
+            {
+              "deliver": {
+                "leg": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                "type": "invite",
+                "id": "01K742SG004ZPSDPTC3N3YR44W"
+              }
+            }
+          ],
+          "attempts": {
+            "01K742SG004ZPSDPTC3N3YR44W": {
+              "legs": {
+                "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "delivered"
+              },
+              "outcome": null
+            }
+          },
+          "inbox": {}
+        }
+      }
+    ]
+  },
+  "expect": {}
+}
