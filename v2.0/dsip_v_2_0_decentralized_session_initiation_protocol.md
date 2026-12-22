@@ -428,7 +428,8 @@ schedule:
 - A newer one replaces an older one: of the verified delegations a verifier holds for a subject, the one with the
   greatest `issued_at` is current, ties going to the smaller `key` (compared as strings). An identity that loses the
   private half issues a new one; until senders hold it, they seal to the old. A new one's `issued_at` MUST be greater
-  than that of every one the identity issued before.
+  than that of every one the identity issued before, and an identity MUST NOT name again a key it has replaced (2.0,
+  spec-gap 236).
 - **A sender never goes back** *(2.0, spec-gap 236)*. Which delegation is current is decided with expiry set aside: one
   that has expired, and verifies in every other respect (`issued_at ≤ now + 300` included), still supersedes the older ones and the `#ka` key, and its key is the
   one to seal to until a newer one is held. Expiry tells a sender to look for a newer one (the credential bundle), which

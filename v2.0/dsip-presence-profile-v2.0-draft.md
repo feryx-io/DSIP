@@ -283,7 +283,8 @@ HKDF is HKDF-SHA256 (RFC 5869) with an empty salt; strings are UTF-8; `‖` is c
 - **Audience tags.** An audience the subject names `L` (a label kept on its own devices, never sent) is written on the
   wire as `k-` followed by the unpadded lower-case base32 (RFC 4648 §6) of the first 10 bytes of
   `HKDF(s, "dsip presence audience v1" ‖ 0x00 ‖ subject ‖ 0x00 ‖ L)`: 18 characters, a P§6 token. Records and grants
-  for a sealed audience carry the tag as `audience` and `presence_audience`.
+  for a sealed audience carry the tag as `audience` and `presence_audience`. An audience named in plain MUST NOT have a
+  name of that form.
 - **Key ids.** A key belongs to a *scope*, `main` for records with no `audience` or the audience's tag, and an
   *epoch*, an integer from 0. Its id is `kid` = scope ‖ `.` ‖ the epoch in decimal without leading zeros (`main.0`,
   `k-mfrggzdfmztwq2lk.3`).
