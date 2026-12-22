@@ -150,7 +150,7 @@ implementation under test MUST emit that token when it signals the failure.
 |---|---|---|
 | `frame-too-large` | text frame exceeds 524,288 bytes (§13.2, `ws/2.0`) | `transport.envelope-too-large` |
 | `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings, each of at least one character (the empty string is not one) | |
-| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`), or its `revocations` is present and not an array of at most 4 objects (§7.4, spec-gap 232; likewise) | |
+| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`), or its `revocations` is present and not an array of at most 4 JSON objects (`null`, a string or an array as an entry fails; an object of any content, `{}` included, passes here and is ignored later if it is no revocation; §7.4, spec-gap 232; likewise). The rule is of every protected header parsed, a credential's own included; only the received envelope's `revocations` are read | |
 | `alg-unsupported` | `alg` is not `ML-DSA-65-Ed25519`, the one algorithm: `EdDSA`, `ES256` and `ML-DSA-65` are refused like any other (§10.2) | |
 | `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2), or its DID is a `did:dsip` in another spelling than the one (§7.2, spec-gap 246) | |
 | `kid-unresolvable` | `kid` DID cannot be resolved: no document, or its fragment names no `JsonWebKey` method holding an `ML-DSA-65-Ed25519` key; for a `did:dsip`, the fragment is not `sig`, or no key record held or presented hashes to the DID; any `did:key` (§7.2, §8.1) | |
@@ -399,12 +399,17 @@ attempt — through a scripted event sequence with a mock clock.
 ```
 
 **Restart (§12.9, spec-gap 235).** `{"restart": true}` is the component stopping and starting again; it emits nothing.
-At an **endpoint** every session and timer is gone (a snapshot of a session it held is `null`) and everything else is
+At an **endpoint** every session and session timer is gone (a session id it does not hold snapshots as `null`, whether
+a restart ended it, now or earlier, or it never held it) and everything else is
 kept: the policy, grants issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens,
-the links of `context.identities` with their ends, and presence keys. At an **authority** every subscription is gone
-with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (they
-are held through the grace, P§3). Policies, capabilities, publications, grant revocations and each device's last
-accepted record time are kept. The clock is not changed. (A mailbox has its own `restart` step; the relay component
+the links of `context.identities` with their ends, and presence keys with their epochs and the times their
+rotations are due. The trace does not model the first-contact rate window or the replay ids, which §12.9 also keeps. At an **authority** every subscription is gone
+with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (the
+records are held through the grace, P§3; a grace of 0 drops them at the restart; a grace already running runs on).
+Policies, capabilities, publications, grant revocations and the last accepted record times (as P§8 keeps them, per
+device and audience) are kept. After it no device is bound. Whether a target known
+only through a binding (§9.3: bound now or within the retention window) is still known after a restart is not
+pinned here: no trace asks it. The clock is not changed. (A mailbox has its own `restart` step; the relay component
 has none: nothing its trace holds is kept.)
 
 **How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
@@ -1065,8 +1070,11 @@ does for the subject, with the clock at its own `issued_at` (so `not-yet-valid` 
 not a bundle check). Capability, expiry and revocation of the delegation are judged when the hint binds (step 6).
 `revocations` (spec-gap 232) is held to the schema alone (at most 2 envelope objects): an entry that does not verify is
 ignored. When the hint binds, the revocations presented are those of **every** bundle in `context.bundles` that
-passes this check for the hint's `subject`, each verified with the key records the node holds and those of the
-bundle that carries it, whichever bundle the hint names.
+passes this check for the hint's `subject`, whichever bundle the hint names and also when it names none. They are
+verified with the key records the hint itself is verified with, the node's own and the `keys` of the bundle the hint
+names, and no others: a delegation one of them could cover was verified with the subject's record, so that record is
+always among these, and a revocation in a bundle that carries no record of the subject is verified all the same. The
+node's own held revocations are verified with the same records.
 
 Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
 | "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
