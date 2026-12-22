@@ -318,8 +318,7 @@ export class Mailbox implements Machine {
    * Spec: M§5.7, M§14.1 (2.0, spec-gap 239) — an entry that names whom the introduction went to is answered only by
    * a grant signed for that identity; from anyone else the grant is unsolicited and the entry stays. An id listed
    * both ways is held to its `to`, so the bare entry is consulted only when the id has no `to`.
-   * Impl: the answer to an id listed both ways consumes both entries — the texts say it "consumes the entry"; one
-   * introduction admits one answer (M§14.1), which a surviving bare entry would not keep.
+   * Spec: M§5.7 (2.0, spec-gap 239) — the answer to an id listed both ways consumes both entries.
    */
   private answers(session: string, sender: string): boolean {
     const to = this.introductions.get(session);
