@@ -107,8 +107,14 @@ def gateway_wake(i: dict, ctx: dict) -> dict:
     r = verify_registration(p["registration"], now)
     h = ctx["handles"].get(r["handle"]) if r is not None else None
     if (h is None or r["key"] != h["key"] or r["waker"] != i["signer"] or r["gateway"] != ctx["gateway"]
-            or r["expires_at"] <= now):
+            or r["expires_at"] <= now
+            # W§5.3 step 1 (spec-gap 243): the bound a waker checks is the gateway's too
+            or not (r["issued_at"] < r["expires_at"] <= r["issued_at"] + W_REGISTRATION_S)
+            or r["issued_at"] > now + FUTURE_S):
         return refuse("wake.not-authorized")
+    if any(x["handle"] == r["handle"] and x.get("waker") in (None, i["signer"]) and x["until"] > now
+           for x in ctx.get("revoked") or []):
+        return refuse("wake.registration-ended")  # W§5.3 `wake-revoke` (spec-gap 243)
     if p["deliver_by"] <= now:
         return refuse("wake.expired")
     data = {"kind": p["kind"], "waker": i["signer"]}
@@ -121,6 +127,18 @@ def gateway_wake(i: dict, ctx: dict) -> dict:
     if h["provider"] == "apns":
         fwd["environment"] = h.get("environment", "production")
     return {"verdict": "accept", "forward": fwd}
+
+
+def gateway_revoke(i: dict, ctx: dict) -> dict:
+    """W§5.3 (spec-gap 243): the gateway's reading of a verified `wake-revoke`."""
+    p = i["revoke"]
+    if not schema_ok("wake-revoke", p):
+        return reject("schema-invalid")
+    h = ctx["handles"].get(p["handle"])
+    if h is None or h["key"] != p["from"]:
+        return refuse("wake.not-authorized")
+    return {"verdict": "accept", "revocation": {"handle": p["handle"], "waker": p.get("waker"),
+                                                 "until": ctx["now"] + W_REGISTRATION_S}}
 
 
 def open_hint(i: dict) -> dict:
@@ -381,6 +399,8 @@ def run(v: dict):
         return open_hint(i)
     if check == "schedule":
         return schedule(i, ctx)
+    if check == "gateway-revoke":
+        return gateway_revoke(v["input"], v.get("context") or {})
     if check == "caller-admitted":
         return caller_admitted(v["input"], v.get("context") or {})
     if check == "schedule-trace":

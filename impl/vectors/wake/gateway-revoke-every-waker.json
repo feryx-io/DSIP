@@ -1,0 +1,69 @@
+{
+  "vector": "wake/gateway-revoke-every-waker",
+  "format": 1,
+  "kind": "wake",
+  "description": "With no waker it ends them all.",
+  "spec_ref": [
+    "W§5.3"
+  ],
+  "context": {
+    "gateway": "did:web:push.dsip.example",
+    "now": 1760000000,
+    "handles": {
+      "h-apns-bob-phone-0001": {
+        "key": "did:dsip:acict5xdkxr3vb7bkbmje45a3vs4nsm5kd5hofdhf64d55kzl74q",
+        "provider": "apns",
+        "app": "org.dsip.app.voip",
+        "token": "7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f7d1f"
+      },
+      "h-apns-bob-phone-alert": {
+        "key": "did:dsip:6knbc4tucwbkqiwm7dbdqarr5g7z6afpluhdsi2wnjxveew3ijkq",
+        "provider": "apns",
+        "app": "org.dsip.app",
+        "token": "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+      },
+      "h-fcm-bob-laptop-0001": {
+        "key": "did:dsip:fgj2nlgzhq6xwah4nzjybo2is7cc3rtanopg3itgw4otm3msy3rq",
+        "provider": "fcm",
+        "app": "dsip-app-prod",
+        "token": "fcm:APA91bH-bob-laptop-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      "h-apns-bob-tablet-sandbox": {
+        "key": "did:dsip:acict5xdkxr3vb7bkbmje45a3vs4nsm5kd5hofdhf64d55kzl74q",
+        "provider": "apns",
+        "app": "org.dsip.app.voip",
+        "token": "abababababababababababababababababababababababababababababababab",
+        "environment": "sandbox"
+      }
+    }
+  },
+  "input": {
+    "check": "gateway-revoke",
+    "revoke": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "wake/0.1"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "wake-revoke",
+      "id": "01K742SG00JVRH5M7F09BABPNJ",
+      "from": "did:dsip:acict5xdkxr3vb7bkbmje45a3vs4nsm5kd5hofdhf64d55kzl74q",
+      "to": "did:web:push.dsip.example",
+      "handle": "h-apns-bob-phone-0001",
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "revocation": {
+      "handle": "h-apns-bob-phone-0001",
+      "waker": null,
+      "until": 1762592000
+    }
+  }
+}

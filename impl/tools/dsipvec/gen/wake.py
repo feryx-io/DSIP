@@ -349,14 +349,56 @@ def gateway_vectors() -> list[dict]:
        refused("wake.not-authorized"), MAILBOX)
     gv("other-gateway", "A registration for another gateway.", {**nos, "registration": registration(gateway=GW2)},
        refused("wake.not-authorized"))
+    gv("registration-31-days", "A registration that lasts longer than W-Registration is refused at the gateway as it is "
+       "at a waker (spec-gap 243).", {**nos, "registration": registration(life=2_592_001)}, refused("wake.not-authorized"))
+    gv("registration-30-days", "Exactly W-Registration is the most.", {**nos, "registration": registration(life=2_592_000)},
+       fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}))
+    gv("registration-issued-ahead", "A registration issued more than 300 s ahead.",
+       {**nos, "registration": registration(issued_at=NOW + 301)}, refused("wake.not-authorized"))
+    gv("registration-zero-life", "`expires_at` equal to `issued_at`.",
+       {**nos, "registration": registration(issued_at=NOW + 100, life=0)}, refused("wake.not-authorized"))
+
+    def rgv(vid, desc, p, expect, revoked, signer=RELAY):
+        out.append(wv(f"gateway-{vid}", desc, ["W§5.3"], {"check": "gateway", "wake": p, "signer": signer}, expect,
+                      {**ctx, "revoked": revoked}))
+    ended = refused("wake.registration-ended")
+    until = NOW + 2_592_000
+    rgv("revoked-waker", "The device revoked this waker under this handle: its wake is answered "
+        "wake.registration-ended (spec-gap 243).", nos, ended, [{"handle": HANDLE, "waker": RELAY, "until": until}])
+    rgv("revoked-another-waker", "A revocation naming another waker of the handle changes nothing for this one.", nos,
+        fwd("call", {"kind": "call-ended" if False else "call", "waker": RELAY, "session": SESSION}),
+        [{"handle": HANDLE, "waker": MAILBOX, "until": until}])
+    rgv("revoked-every-waker", "A revocation with no waker ends the handle for all of them.", nos, ended,
+        [{"handle": HANDLE, "waker": None, "until": until}])
+    rgv("revoked-another-handle", "A revocation of another handle.", nos,
+        fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}), [{"handle": HANDLE2, "waker": None, "until": until}])
+    rgv("revocation-over", "A revocation is kept until W-Registration after it came: at `until` it no longer refuses.", nos,
+        fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}), [{"handle": HANDLE, "waker": RELAY, "until": NOW}])
+    rgv("revoked-and-unauthorized", "not-authorized comes first.", nos, refused("wake.not-authorized"),
+        [{"handle": HANDLE, "waker": None, "until": until}], MAILBOX)
+    rgv("revoked-and-late", "registration-ended comes before expired.", {**nos, "deliver_by": NOW}, ended,
+        [{"handle": HANDLE, "waker": None, "until": until}])
+
+    def rv(vid, desc, p, expect):
+        out.append(wv(f"gateway-revoke-{vid}", desc, ["W§5.3"], {"check": "gateway-revoke", "revoke": p}, expect, ctx))
+    rev = msg("wake-revoke", "gw-revoke", WK.did, GW, handle=HANDLE, waker=RELAY)
+    rv("waker", "The handle's wake key ends one waker.", rev,
+       acc(revocation={"handle": HANDLE, "waker": RELAY, "until": until}))
+    rv("every-waker", "With no waker it ends them all.", {k: x for k, x in rev.items() if k != "waker"},
+       acc(revocation={"handle": HANDLE, "waker": None, "until": until}))
+    rv("another-key", "A wake-revoke signed by a wake key that is not the handle's.", {**rev, "from": WK2.did},
+       refused("wake.not-authorized"))
+    rv("unknown-handle", "A handle the gateway did not issue.", {**rev, "handle": "h-forged-0001"}, refused("wake.not-authorized"))
+    rv("from-a-device", "`from` is a wake key, a did:dsip.", {**rev, "from": BOB}, rej("schema-invalid"))
+    rv("without-handle", "A wake-revoke names its handle.", {k: x for k, x in rev.items() if k != "handle"}, rej("schema-invalid"))
     gv("registration-expired", "A registration whose `expires_at` is now.",
        {**nos, "registration": registration(issued_at=NOW - 3600, life=3600)}, refused("wake.not-authorized"))
     gv("registration-bad-signature", "A registration whose signature does not verify.",
        {**nos, "registration": {**registration(), "signature": registration(issued_at=NOW - 61)["signature"]}},
        refused("wake.not-authorized"))
-    gv("lifetime-cap-not-checked", "The gateway checks expiry only; the lifetime cap is the waker's (W§4.2).",
-       {**nos, "registration": registration(life=2_592_001 * 2)},
-       fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}))
+    gv("lifetime-cap-checked", "The lifetime cap is the gateway's as much as the waker's (spec-gap 243; this vector was "
+       "`gateway-lifetime-cap-not-checked` and accepted).",
+       {**nos, "registration": registration(life=2_592_001 * 2)}, refused("wake.not-authorized"))
     gv("deliver-by-passed", "`deliver_by` is now: the wake is useless.", {**nos, "deliver_by": NOW},
        refused("wake.expired"))
     gv("not-authorized-before-expired", "Authorization is checked before `deliver_by`.",
