@@ -7273,3 +7273,31 @@ endpoint; `context.delegation_until`, `close … delegation-expired` and the ste
 Vectors (hand-authored): `state/relay-binding-ends-with-its-delegation`, `-renewed-before-it-ends`,
 `-ends-at-a-revocation`; `state/first-contact-link-ends-with-the-delegation`, `-ends-at-a-revocation`;
 `messaging/mailbox-binding-ends-with-its-delegation`, `messaging/mailbox-delegation-ends-while-not-bound`.
+
+## 232. §7.4, Hints §2.1, §4 — how a `did:dsip` identity's revocation is presented
+
+**Found** 2026-12-20, reviewing §7.4 with the hints profile. **Decided (2026-12-22, user): (a).**
+
+§7.4: "`did:dsip` subjects have no document. Their revocations reach verifiers only by distribution — to the
+identity's own services, or presented alongside." Two carriages were defined, a frame to a bound relay (§13.2,
+spec-gap 113) and `mailbox-config` (M§5.7). "Presented alongside" had none: no header member, no bundle member.
+M§12.4's "other identities' mailboxes and group members then see the delegation fail too" held only for a subject
+with a document. Spec-gap 113 left its choice (c), a header member, open.
+
+Choices considered:
+
+- **(a)** the existing record, presented where credentials already are: a protected-header member `revocations`
+  (at most 4 envelope objects) and a bundle member `revocations` (at most 2); a node and a reader count the verified
+  revocations of every bundle they hold for the subject;
+- **(b)** a new subject-signed set credential with a `seq`: one signature whatever the count, and a second form of
+  revocation with its own rules;
+- **(c)** nothing on the wire: the delegation's lifetime (231) is the bound.
+
+**Chosen: (a).** §7.4 "Presented alongside"; hints profile §2.1, §4 steps 1–2; `credential-bundle` schema. A
+revocation is about 5,300 bytes encoded and a device bundle about 20,900, so two fit under the 32,768-byte cap, which
+does not change; an introduction carries none. An entry that does not verify is ignored in both places: the record
+can only remove authority, and nothing is gained by refusing its carrier. §8.1 is untouched: a node acts on a
+credential the subject signed, as it does on the delegation beside it.
+
+Vectors (hand-authored): `envelope/revocations-header-*` (11), `dht/bundle-revocation-*` (6),
+`dht/bundle-revocations-three`, `dht/header-carries-revocations`.

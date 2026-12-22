@@ -604,6 +604,44 @@ def key_record_vectors(inv: dict) -> list[dict]:
                           signed(inv, "alice-phone", kid=APH + ":radio#sig"), reject("kid-unresolvable")))
     inv_identity = {**inv, "from": ALICE}
     dlg = F.standard_delegations()[0]
+    # --- §7.4 (spec-gap 232): revocations presented in the protected header
+    def arev(device=APH, revoked_at=NOW - 60, signer="alice", label="arev"):
+        p = {"dsip": F.VERSION, "type": "delegation-revocation", "id": uid(label, revoked_at), "from": ALICE, "subject": ALICE,
+             "device": device, "revoked_at": revoked_at, "reason": "lost", "issued_at": revoked_at, "expires_at": revoked_at + 300}
+        return signed(p, signer)
+    RV = ["§7.4", "§7.2"]
+    with_revs = lambda *revs, **more: signed(inv_identity, "alice-phone", header_extra={"revocations": list(revs), **more})
+    as_alice = accept(type="invite", signer=APH, identity=ALICE)
+    out.append(env_vector("revocations-header-covers-the-signer", "The header presents a revocation by the subject that covers "
+                          "the signing device's delegation, which the receiver holds: the device does not bind to the identity.",
+                          RV, with_revs(arev()), reject("delegation-revoked")))
+    out.append(env_vector("revocations-header-other-device", "A presented revocation of a sibling changes nothing for the "
+                          "signer.", RV, with_revs(arev(device=F.did("alice-laptop"))), as_alice))
+    out.append(env_vector("revocations-header-before-the-delegation", "A revocation whose revoked_at is before the delegation "
+                          "was issued does not cover it.", RV, with_revs(arev(revoked_at=NOW - 86401)), as_alice))
+    out.append(env_vector("revocations-header-not-by-the-subject", "A record naming the subject and signed by another "
+                          "identity's key is ignored: it is not a failure, and it revokes nothing.", RV,
+                          with_revs(arev(signer="mallory"), dsip_keys=F.key_records("mallory")), as_alice))
+    out.append(env_vector("revocations-header-by-a-device", "Nor does one a device of the subject signed.", RV,
+                          with_revs(arev(signer="alice-laptop")), as_alice))
+    out.append(env_vector("revocations-header-four", "Four entries is the most a header may carry; the last one covers the "
+                          "signer.", RV, with_revs(*[arev(device=F.did("alice-laptop"), label=f"r{i}") for i in range(3)], arev()),
+                          reject("delegation-revoked")))
+    out.append(env_vector("revocations-header-five", "Five entries is a failure of the protected header, whatever they are.", RV,
+                          with_revs(*[arev(device=F.did("alice-laptop"), label=f"r{i}") for i in range(5)]), reject("header-invalid")))
+    out.append(env_vector("revocations-header-not-an-array", "`revocations` that is not an array.", RV,
+                          signed(inv_identity, "alice-phone", header_extra={"revocations": arev()}), reject("header-invalid")))
+    r0 = arev()
+    out.append(env_vector("revocations-header-compact-entry", "An entry is an envelope object: a compact string is a failure of "
+                          "the header.", RV, with_revs(f"{r0['protected']}.{r0['payload']}.{r0['signature']}"), reject("header-invalid")))
+    out.append(env_vector("revocations-header-with-presented-records", "A receiver that holds nothing verifies the revocation "
+                          "with the key records the envelope presents, like the delegation beside it.", RV,
+                          with_revs(arev(), delegations=[dlg], dsip_keys=[APH_REC, A_REC]), reject("delegation-revoked"),
+                          ctx=default_context(delegations=[], key_records=[])))
+    out.append(env_vector("revocations-header-subject-record-missing", "Without the subject's record the revocation cannot be "
+                          "verified and is ignored; the delegation cannot be verified either.", RV,
+                          with_revs(arev(), delegations=[dlg], dsip_keys=[APH_REC]), reject("delegation-invalid"),
+                          ctx=default_context(delegations=[], key_records=[])))
     out.append(env_vector("key-records-serve-the-delegation", "A device presents its delegation, its own record and its "
                           "subject's: the subject's record verifies the delegation.", R + ["§7.4"],
                           signed(inv_identity, "alice-phone", header_extra={"delegations": [dlg], "dsip_keys": [APH_REC, A_REC]}),

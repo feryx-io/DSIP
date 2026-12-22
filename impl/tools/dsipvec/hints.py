@@ -96,7 +96,7 @@ def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, 
     if not v.ok:
         return v, None
     header = json.loads(b64url_decode(envelope["protected"]).decode("utf-8"))
-    if "delegations" in header or "dsip_keys" in header:
+    if "delegations" in header or "dsip_keys" in header or "revocations" in header:
         return Verdict.reject("hint-header"), None
     v, p = parse_payload(b64url_decode(envelope["payload"]))
     if not v.ok:
@@ -114,4 +114,13 @@ def verify_hint(envelope: Any, ctx: E.Context, bundles: list) -> tuple[Verdict, 
         records = list(b["keys"])
         delegations = [b["delegation"]] if "delegation" in b else []
     at = p["issued_at"]
-    return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at)
+    # §4 step 2 (spec-gap 232): the revocations of every held bundle of this subject that passes its check, with the
+    # key records that bundle gives for them
+    revocations = []
+    for other in bundles:
+        v, ob = check_bundle(other, p.get("subject"), ctx)
+        if v.ok and ob.get("revocations"):
+            revocations += ob["revocations"]
+            records = records + [r for r in ob["keys"] if r not in records]
+    return E.verify(envelope, ctx, extra_records=records, extra_delegations=delegations, binding_now=at,
+                    extra_revocations=revocations)

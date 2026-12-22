@@ -24,6 +24,7 @@ PRESENCE_MAX_VALIDITY_S = 3600  # §12.9, Presence Profile P§3 (v0.17, spec-gap
 WS_MAX_ENVELOPE_BYTES = 524288  # §13.2, ws/2.0 (spec-gap 200)
 ALG = pq.ALG  # §10.2, the one algorithm
 MAX_DSIP_KEYS = 4  # §7.2
+MAX_HEADER_REVOCATIONS = 4  # §7.4 (spec-gap 232)
 SIGNALING_CAPABILITY = "dsip.signaling"
 
 
@@ -187,6 +188,10 @@ def verify_shape_and_header(envelope: Any) -> tuple[Verdict, tuple | None]:
                                   or not all(isinstance(k, str) for k in keys)):
         # §7.2: more than 4 entries is a schema failure; Impl: so is a dsip_keys that is not an array of strings
         return Verdict.reject("header-invalid"), None
+    revs = header.get("revocations")
+    if "revocations" in header and (not isinstance(revs, list) or len(revs) > MAX_HEADER_REVOCATIONS
+                                    or not all(isinstance(r, dict) for r in revs)):
+        return Verdict.reject("header-invalid"), None  # §7.4 (spec-gap 232)
     if header["alg"] != ALG:
         # §10.2: ML-DSA-65-Ed25519 is the one algorithm; everything else MUST be rejected.
         return Verdict.reject("alg-unsupported"), None
@@ -350,7 +355,8 @@ def _names(deleg: dict) -> tuple | None:
 # ---------------------------------------------------------------- full pipeline (stages 1–11)
 
 def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_records: list | None = None,
-           extra_delegations: list | None = None, binding_now: int | None = None) -> tuple[Verdict, Verified | None]:
+           extra_delegations: list | None = None, binding_now: int | None = None,
+           extra_revocations: list | None = None) -> tuple[Verdict, Verified | None]:
     """Stages 1–11. On accept, extra carries type/signer/identity.
 
     `extra_records` and `extra_delegations` are credentials presented beside the envelope and not in its header: a
@@ -371,6 +377,11 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
     presented_keys = [k for k in (ver.header.get("dsip_keys") or [])]
     if presented_keys:
         ctx = replace(ctx, key_records=list(ctx.key_records) + presented_keys)
+    # §7.4 (spec-gap 232): revocations presented in the header or beside the envelope count like any held; one that
+    # does not verify as its subject's revokes nothing
+    shown = list(ver.header.get("revocations") or []) + list(extra_revocations or [])
+    if shown:
+        ctx = replace(ctx, revocations=list(ctx.revocations) + shown)
     # Stage 7: bind kid → from (→ on_behalf_of on hello)
     presented = (list(ctx.delegations) + [d for d in (ver.header.get("delegations") or []) if isinstance(d, dict)]
                  + list(extra_delegations or []))

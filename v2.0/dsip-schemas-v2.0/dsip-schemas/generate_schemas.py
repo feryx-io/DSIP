@@ -831,6 +831,8 @@ carriage = {
                            "description": "The DeviceDelegation from the subject to the device that signs the hints (7.4)."},
             "key_agreement": {**copy.deepcopy(ENVELOPE_OBJECT),
                               "description": "The subject's current key agreement delegation (7.3)."},
+            "revocations": {"type": "array", "maxItems": 2, "items": copy.deepcopy(ENVELOPE_OBJECT),
+                            "description": "delegation-revocation records of the subject (7.4; spec-gap 232)."},
         },
         "required": ["subject", "keys"],
         "additionalProperties": True,
