@@ -47,6 +47,13 @@ export const PRESENCE_LIFETIME_MAX_S = 3600;
 /** Spec: P§8 — least interval between two accepted records of one device and audience, seconds. */
 export const PRESENCE_PUBLISH_INTERVAL_S = 5;
 
+/**
+ * The event classes this authority serves. Spec: §9.3 (2.0, spec-gap 238) — any other entry of `events`
+ * contributes nothing: it admits nothing, caps nothing and has no body.
+ */
+const SERVED_CLASSES = ["presence", "publication"] as const;
+type ServedClass = (typeof SERVED_CLASSES)[number];
+
 interface Subscription {
   id: string;
   device: string;
@@ -168,14 +175,25 @@ export class Authority {
     return this.ctx.identities?.[did] ?? did;
   }
 
-  private body(s: Subscription, event: string): JsonObject {
+  /**
+   * The class whose body a subscription's notifies carry.
+   * Spec: §9.3 (2.0, spec-gap 238) — the body of a `notify` is that of a named class the authority serves, never a
+   * default: the publication body when `publication` is named, else the presence body (an admitted subscription
+   * names at least one of the two). A class this authority does not serve has no body.
+   */
+  private bodyClass(s: Subscription): ServedClass {
+    return s.events.includes("publication") ? "publication" : "presence";
+  }
+
+  private body(s: Subscription, event: ServedClass): JsonObject {
     if (event === "presence") return this.presenceBody(s);
     const p = this.publications.get(s.target)!;
     return { event, state: p.state, publication: p.id, ...(p.provenance.length ? { provenance: p.provenance } : {}) };
   }
 
   /** §9.3: notifies are seq-ordered per subscription. */
-  private notify(s: Subscription, event: string, terminal?: string): void {
+  private notify(s: Subscription, terminal?: string): void {
+    const event = this.bodyClass(s);
     s.seq += 1;
     const body = this.body(s, event);
     if (event === "presence") s.lastBody = JSON.stringify(body);
@@ -223,18 +241,21 @@ export class Authority {
    * since its last notify gets one.
    * Impl: subjects in order (P§3), then subscription order within a subject, read as subscription-id code-point
    * order (the order `state/presence-audiences` expects).
+   * Impl: a subscription naming both `presence` and `publication` carries the publication body (§9.3, spec-gap
+   * 238), which no presence event changes, so it is not notified here; the texts give it one body and do not say
+   * what a presence change sends it.
    */
   private notifyChanged(): void {
     const order = this.subscriptions
-      .filter((s) => s.events.includes("presence"))
+      .filter((s) => this.bodyClass(s) === "presence")
       .sort((a, b) => byCodePoint(a.target, b.target) || byCodePoint(a.id, b.id));
     for (const s of order) {
-      if (s.lastBody !== JSON.stringify(this.presenceBody(s))) this.notify(s, "presence");
+      if (s.lastBody !== JSON.stringify(this.presenceBody(s))) this.notify(s);
     }
   }
 
-  private notifyAll(target: string, event: string): void {
-    for (const s of this.subscriptions) if (s.target === target && s.events.includes(event)) this.notify(s, event);
+  private notifyAll(target: string, event: ServedClass): void {
+    for (const s of this.subscriptions) if (s.target === target && s.events.includes(event)) this.notify(s);
   }
 
   private setState(stream: string, p: Publication, state: string): void {
@@ -246,7 +267,7 @@ export class Authority {
   /** Ends subscriptions with a terminal notify, in subscription (id) order. Spec: §9.3, P§7 */
   private terminate(ended: Subscription[], reason: string): void {
     for (const s of [...ended].sort((a, b) => byCodePoint(a.id, b.id))) {
-      this.notify(s, s.events[0]!, reason);
+      this.notify(s, reason);
       this.subscriptions = this.subscriptions.filter((x) => x !== s);
     }
   }
@@ -268,7 +289,7 @@ export class Authority {
       const reason = s.expires_at <= this.now ? "session.expired"
         : s.grant !== undefined && s.grant.valid_until <= this.now ? "policy.terminated" : undefined;
       if (reason === undefined) continue;
-      this.notify(s, s.events[0]!, reason);
+      this.notify(s, reason);
       this.subscriptions = this.subscriptions.filter((x) => x !== s);
     }
     // P§7: a revocation is kept until the grant's valid_until.
@@ -461,7 +482,10 @@ export class Authority {
    * Spec: §9.3 (spec-gap 149 (a)) — a target is "seen" when a policy or an issued capability names it, a device of it
    * has bound here, or it is an identity of `context.identities` (the identities the authority knows its devices by);
    * a publication target must also be published.
-   * Impl: a `subscribe` naming `presence` together with other events is admitted by the presence rules.
+   * Spec: §9.3 (2.0, spec-gap 238) — a class this authority does not serve (it serves `presence` and
+   * `publication`), an unregistered one included, admits nothing: a `subscribe` is admitted only when it names at
+   * least one served class and every served class it names admits it, each by its own rule and its own
+   * target-exists check. What the subscription records (own, grant, audience) is the presence rule's.
    */
   private admit(m: JsonObject, subscriber: string, target: string, events: string[]):
     Pick<Subscription, "own" | "grant" | "audience"> | undefined {
@@ -469,9 +493,15 @@ export class Authority {
     const capability = this.capabilities.get(m["capability"] as string) === target;
     const known = policy !== undefined || this.seen.has(target) || Object.values(this.ctx.identities ?? {}).includes(target)
       || [...this.capabilities.values()].includes(target);
-    if (!known || (events.includes("publication") && !this.publications.has(target))) return undefined;
     const byPolicy = policy !== undefined && (policy.mode === "public" || policy.allow.includes(subscriber));
-    if (!events.includes("presence")) return policy !== undefined && (byPolicy || capability) ? {} : undefined;
+    // §9.3 (spec-gap 238): an unserved class contributes nothing; with no served class named, nothing admits
+    if (!events.some((e) => (SERVED_CLASSES as readonly string[]).includes(e))) return undefined;
+    if (events.includes("publication")) {
+      // §22, §9.3: a publication target is seen while it is published; a policy or a capability under one admits
+      if (!this.publications.has(target) || policy === undefined || !(byPolicy || capability)) return undefined;
+    }
+    if (!events.includes("presence")) return {};
+    if (!known) return undefined;
     if (subscriber === target) return { own: true };
     const g = this.admittingGrant(m, subscriber, target);
     if (g) {
@@ -515,8 +545,8 @@ export class Authority {
       ...(Array.isArray(m["profiles"]) && m["profiles"].includes("presence/0.2") ? { sealed: true } : {}),
     };
     this.subscriptions.push(s);
-    // §9.3: the first notify carries current state
-    for (const event of events) this.notify(s, event);
+    // §9.3: the first notify carries current state; its body is that of a served class named (spec-gap 238)
+    this.notify(s);
   }
 }
 
