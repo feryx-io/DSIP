@@ -102,13 +102,6 @@ function clamp(v: number, [lo, hi]: [number, number]): number {
 export class Endpoint {
   private readonly sessions = new Map<string, Session>();
   private readonly timers: Timers;
-  /**
-   * The ids of the sessions a restart ended: a snapshot naming one is `null` (vectors README, "Restart").
-   * Spec: §12.9 (2.0, spec-gap 235)
-   * Impl: every session any restart of the trace ended, not only the latest one's, snapshots as `null`; the README
-   * says "a session it held" without saying how many restarts back.
-   */
-  private readonly lost = new Set<string>();
   private emit: Json[] = [];
   private readonly requests = new Map<string, { device: string; identity: string }>(); // by introduction id
   /** Introductions sent and not yet answered: id → the DID each was sent to (§19.4). */
@@ -193,16 +186,16 @@ export class Endpoint {
   }
 
   /**
-   * The endpoint stops and starts again: every session and every timer is gone, nothing is emitted (no `timer stop`,
-   * no message to a peer), the clock is not changed, and everything else is kept — the policy, grants issued, held
-   * and revoked, requests, the ids of introductions seen and sent, contact tokens, the links of
-   * `context.identities` with their ends, and presence keys (vectors README, "Restart").
+   * The endpoint stops and starts again: every session and every session timer is gone, nothing is emitted (no
+   * `timer stop`, no message to a peer), the clock is not changed, and everything else is kept — the policy, grants
+   * issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens, the links of
+   * `context.identities` with their ends, and presence keys with their epochs and the times their rotations are due
+   * (vectors README, "Restart"). The trace models neither the first-contact rate window nor the replay ids.
    * Spec: §12.9 (2.0, spec-gap 235) — "What this specification tells a component to hold in order to refuse
    * something later, it holds across a restart, for as long as it would have held it"; "sessions, attempts,
    * bindings and subscriptions end with the process".
    */
   private restart(): void {
-    for (const id of this.sessions.keys()) this.lost.add(id);
     this.sessions.clear();
     this.timers.clear();
   }
@@ -216,8 +209,10 @@ export class Endpoint {
         const s = this.sessions.get(id);
         if (s) {
           sessions[id] = { role: s.role, state: s.state, renegotiating: s.outstanding?.direction === "outbound", outstanding_update: s.outstanding };
-        } else if (this.lost.has(id)) {
-          sessions[id] = null; // §12.9 (2.0, spec-gap 235): a session a restart ended
+        } else {
+          // vectors README, "Restart" (§12.9, 2.0, spec-gap 235): a session id it does not hold snapshots as `null`,
+          // whether a restart ended it, now or earlier, or it never held it
+          sessions[id] = null;
         }
       }
       out["sessions"] = sessions;
