@@ -1468,6 +1468,42 @@ def vectors() -> list[dict]:
         sf({"recv": msg("answer", "a", BPH, sid_q, NOW + 8, answered_by="user")}, [{"forward": {"type": "answer", "from": BPH}}], {},
            **{sid_q: {"legs": {BPH: "answered"}, "outcome": "answered"}}),
     ], component="relay"))
+    sid_d = uid("after-end", NOW + 100)
+    ended = lambda why: {"unbound": {"device": BPH, "identity": BOB, "why": why}}
+    out.append(trace("relay-binding-ends-with-its-delegation",
+                     "A binding lasts as long as the delegation the hello presented (`until`): one second before its end nothing "
+                     "happens; at it the binding ends as an unbind does, an invite for the identity is queued, and a new hello "
+                     "with a delegation that verifies binds again and is handed it (§7.4, §13.2, spec-gap 234).",
+                     ["§7.4", "§13.2", "§13.3"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB, "until": NOW + 100}, [], {}),
+        sf({"advance": 99}, [], {}),
+        sf({"advance": 1}, [ended("delegation-expired")], {}),
+        sf({"recv": INV("after-end", at=NOW + 100)}, [{"queue": {"to": BOB, "type": "invite"}}], {BOB: 1}),
+        sf({"advance": 5}, [], {BOB: 1}),
+        sf({"relay": "bind", "device": BPH, "identity": BOB, "until": NOW + 2592000},
+           [{"deliver": {"leg": BPH, "type": "invite", "id": sid_d}}], {}, **{sid_d: {"legs": {BPH: "delivered"}, "outcome": None}}),
+    ], component="relay"))
+    out.append(trace("relay-binding-renewed-before-it-ends",
+                     "A hello on the established connection replaces the binding and its end: past the first delegation's end "
+                     "the device is still bound, and its laptop, bound without a delegation's end in this trace, never ends.",
+                     ["§7.4", "§13.2"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB, "until": NOW + 100}, [], {}),
+        sf({"relay": "bind", "device": BLA, "identity": BOB}, [], {}),
+        sf({"advance": 50}, [], {}),
+        sf({"relay": "bind", "device": BPH, "identity": BOB, "until": NOW + 1000}, [], {}),
+        sf({"advance": 60}, [], {}),
+        sf({"advance": 890}, [ended("delegation-expired")], {}),
+        sf({"advance": 5000000}, [], {}),
+    ], component="relay"))
+    out.append(trace("relay-binding-ends-at-a-revocation",
+                     "The relay is handed a revocation that covers a bound device: that binding ends at once, the other device "
+                     "of the identity stays, and a revocation for a device not bound changes nothing.", ["§7.4", "§13.2"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB, "until": NOW + 1000}, [], {}),
+        sf({"relay": "bind", "device": BLA, "identity": BOB, "until": NOW + 1000}, [], {}),
+        sf({"relay": "revoked", "device": BPH}, [ended("delegation-revoked")], {}),
+        sf({"relay": "revoked", "device": BPH}, [], {}),
+        sf({"advance": 1000}, [{"unbound": {"device": BLA, "identity": BOB, "why": "delegation-expired"}}], {}),
+    ], component="relay"))
     out.append(trace("relay-queued-invite-expires",
                      "A queued invite is held only until its expires_at; after that it is dequeued silently and a late binding gets nothing.",
                      ["§13.3", "§12.9"], None, [

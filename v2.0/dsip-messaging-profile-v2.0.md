@@ -258,7 +258,9 @@ A device, a hub, or another mailbox reaches a mailbox over `ws/2.0` with a verif
 (M§6.2), before serving any mailbox operation for that identity. (spec-gap 56) Binding itself requires
 `dsip.signaling` for every envelope (§7.4), so a messaging device's delegation carries **both**
 `dsip.signaling` and `dsip.messaging`; a device delegated for `dsip.messaging` alone can neither bind
-nor introduce nor grant. A revoked or expired delegation ends a device's access at its next binding.
+nor introduce nor grant. *(2.0, spec-gap 234)* A device's access lasts as long as the delegation it bound with (§7.4): at
+that delegation's `expires_at` the mailbox closes the device's live binding and refuses its owner operations
+(`policy.blocked`) until it binds again with one that verifies; its registration and its KeyPackages stay.
 (spec-gap 57) Revocation is the core's `delegation-revocation` record (§7.4): signed directly by a key
 of the subject identity, it revokes every delegation of one device issued at or before its `revoked_at`. Verifiers
 find it in the subject's DID document (`dsipDelegationRevocations`, authoritative) or in any store
