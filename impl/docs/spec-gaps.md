@@ -6959,3 +6959,28 @@ Vectors (hand-authored): `messaging/item-form-*` (17), `messaging/epoch-sender-*
 
 Not vectored: reading the wire format and content type from MLS bytes, and how long a device keeps the leaves of
 the epoch before; held by the implementations' own tests.
+
+## 225. M§7.1 — nothing says how a device recognises its personal group
+
+**Found** 2026-12-20, reviewing M§7.1 with M§8.1 and M§12. **Decided (2026-12-21, user): (a).**
+
+M§7.1 says the first device "creates its personal group (`kind: personal`)" and later devices join it. `kind` is a
+member of `dsip_conversation` that any group's creator sets, and nothing said what else makes a group *the*
+personal group, though archive keys, call history and private read marks are sent to it (M§12, M§13.3, M§10.5).
+
+Choices considered:
+
+- **(a)** by its leaves: every leaf is the identity's own; a device takes no second one; nothing in it is accepted
+  from another identity; its hub adds no one else.
+- **(b)** (a) and a group id derived from the identity, so there is exactly one: breaks the successor of a personal
+  group (M§7.5), which has a new id.
+
+**Chosen: (a).** M§7.1 "What makes a group the personal group". Decided with it: the successor of the held
+personal group is the one exception to "no second one"; the sender test covers every object in a personal group,
+not only those that travel only there.
+
+Vectors (hand-authored): `messaging/personal-group-*` (12), `messaging/personal-object-*` and
+`personal-call-event-*`, `personal-foreign-sender-*` (4, `object` checks with `context.self`),
+`messaging/hub-personal-group-adds-only-the-owner`.
+
+Not vectored: the successor's own M§7.5 test combined with this one; held by the implementations' tests.

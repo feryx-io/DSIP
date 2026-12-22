@@ -1,0 +1,27 @@
+{
+  "vector": "messaging/personal-group-welcome-from-another-identity-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A group of someone else's devices alone that says personal is not this identity's.",
+  "spec_ref": [
+    "M§7.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "personal-group",
+    "identity": "did:web:example.com:users:bob",
+    "kind": "personal",
+    "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+    "via": "welcome",
+    "leaves": [
+      {
+        "identity": "did:web:mallory.example",
+        "device": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "personal-foreign-leaf"
+  }
+}

@@ -7,7 +7,8 @@
  * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§6.2 (the leaves a commit brings
  * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§6.4 (an item is held to its class, spec-gap 223),
  * M§6.5 rule 3 (whose a message of the epoch before is, spec-gap 223), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
- * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53).
+ * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
+ * M§7.1 (what makes a group the personal group, spec-gap 225).
  */
 import type { JsonObject } from "../did.js";
 import { b64urlDecode, ulidSeconds, utf8Decode } from "../encoding.js";
@@ -136,6 +137,37 @@ export function successorCheck(predecessorRoster: string[], creator: string, ros
 interface Leaf {
   identity: string;
   device: string;
+}
+
+/**
+ * Whether a device takes a group as its personal group: by a Welcome, by a GroupInfo it would join from, or by
+ * merging a commit in the one it holds. A group of another kind is not judged. A group of `kind: personal` is the
+ * identity's only when every leaf, and every add whatever `via` is, is that identity's (`personal-foreign-leaf`; a
+ * group with no leaves has none foreign);
+ * then a device that holds its personal group takes no other by Welcome or GroupInfo, unless it is the held group
+ * itself or its successor (`personal-second-group`). A refused Welcome or GroupInfo is not joined; a refused commit
+ * is not merged.
+ *
+ * Spec: M§7.1 (2.0, spec-gap 225); M§7.5 (the successor); the vectors README's `personal-group` row for the order.
+ * A GroupInfo a device joins from is asked `externalJoinFrom` first, then this (same row).
+ */
+export function personalGroup(i: {
+  identity: string;
+  kind: string;
+  via: string;
+  group: string;
+  leaves: Leaf[];
+  adds?: Leaf[];
+  held?: string;
+  successor_of?: string;
+}): Verdict {
+  if (i.kind !== "personal") return { verdict: "accept" };
+  // M§7.1: "every leaf of which is that identity's" — the leaves first, whatever the group says of itself
+  if ([...i.leaves, ...(i.adds ?? [])].some((leaf) => leaf.identity !== i.identity)) return reject("personal-foreign-leaf");
+  // M§7.1: "A device that holds its personal group takes no other", "unless it is the held group's successor"
+  const joins = i.via === "welcome" || i.via === "group-info";
+  if (joins && i.held !== undefined && i.group !== i.held && i.successor_of !== i.held) return reject("personal-second-group");
+  return { verdict: "accept" };
 }
 
 /** Spec: M§6.8 (spec-gap 62) — an external commit adds exactly the joiner's device and may remove only its own identity's leaves. */

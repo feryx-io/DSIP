@@ -1,0 +1,28 @@
+{
+  "vector": "messaging/personal-object-from-own-device",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An archive key in the personal group, from one of the identity's own devices.",
+  "spec_ref": [
+    "M§7.1",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:example.com:users:bob",
+    "self": "did:web:example.com:users:bob"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "archive-key",
+      "akid": "01K742SG00A3MP5Y0G4AZ84W2D",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "created_at": 1760000000
+    }
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

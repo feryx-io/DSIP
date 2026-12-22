@@ -1,0 +1,27 @@
+{
+  "vector": "messaging/personal-unknown-object-from-another-identity-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An object this device does not know is refused there too: the rule is of the sender, not of the object.",
+  "spec_ref": [
+    "M§7.1",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:mallory.example",
+    "self": "did:web:example.com:users:bob"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "x-future",
+      "n": 1
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "personal-foreign-sender"
+  }
+}

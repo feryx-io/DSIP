@@ -198,10 +198,15 @@ def check_object(o: dict, ctx: dict) -> dict:
     if has_float(o):  # §10.3 applies to MLS plaintext too (M§8.1)
         return reject("payload-float")
     name = o.get("object") if isinstance(o, dict) else None
+    foreign = ctx.get("conversation_kind") == "personal" and "self" in ctx and ctx.get("leaf_identity") != ctx["self"]
     if name not in OBJECT_SCHEMAS:
+        if foreign:  # M§7.1 (spec-gap 225): of the sender, whatever the object
+            return reject("personal-foreign-sender")
         return accept(effective={"render": "ignore"})  # M§8.1: unknown object ignored
     if not schema_ok(name, o):
         return reject("schema-invalid")
+    if foreign:
+        return reject("personal-foreign-sender")  # M§7.1 (spec-gap 225): nothing in a personal group is another's
     if name in ("content", "receipt", "activity", "profile-card"):
         if o["sender"] != ctx.get("leaf_identity"):  # M§8.1: sender = MLS leaf identity
             return reject("sender-mismatch")
@@ -385,6 +390,20 @@ def check_roster_change(inp: dict) -> dict:
         lapsed = all(r.get("delegation_valid", True) is False for r in rs)
         if not (whole or lapsed):
             return reject("roster-removes-part-of-identity")
+    return accept()
+
+
+def check_personal_group(inp: dict) -> dict:
+    """M§7.1 (spec-gap 225): what makes a group an identity's personal group, asked of a Welcome, of a GroupInfo and
+    of every commit in one. `kind` is what the group says of itself; the test is its leaves."""
+    if inp["kind"] != "personal":
+        return accept()
+    me = inp["identity"]
+    if any(l["identity"] != me for l in inp.get("leaves", [])) or any(a["identity"] != me for a in inp.get("adds", [])):
+        return reject("personal-foreign-leaf")
+    held = inp.get("held")
+    if inp.get("via") in ("welcome", "group-info") and held is not None and inp["group"] != held and inp.get("successor_of") != held:
+        return reject("personal-second-group")
     return accept()
 
 
@@ -635,6 +654,8 @@ class Hub:
             return self._sequence(d, sorted(self.roster))
         if not commit.get("valid", True):
             return self._error(d, "policy.blocked")
+        if self.kind == "personal" and self.owner is not None and any(a["identity"] != self.owner for a in commit.get("adds", [])):
+            return self._error(d, "policy.blocked")  # M§7.1 (spec-gap 225): a personal group holds its owner's devices
         roster = [{"identity": i, "device": dev} for i, devs in self.roster.items() for dev in devs]
         if check_roster_change({"committer": ident, "roster": roster, "adds": commit.get("adds", []),
                                 "removes": commit.get("removes", [])})["verdict"] != "accept":
@@ -2648,6 +2669,8 @@ def run(v: dict) -> dict:
         return leave_proposals(inp)
     if check == "roster-change":
         return check_roster_change(inp)
+    if check == "personal-group":
+        return check_personal_group(inp)
     if check == "item-form":
         return check_item_form(inp)
     if check == "epoch-sender":

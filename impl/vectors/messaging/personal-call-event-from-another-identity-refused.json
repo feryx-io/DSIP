@@ -1,0 +1,31 @@
+{
+  "vector": "messaging/personal-call-event-from-another-identity-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Call history likewise.",
+  "spec_ref": [
+    "M§7.1",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:mallory.example",
+    "self": "did:web:example.com:users:bob"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "call-event",
+      "session": "01K742SG00VAY2YPEMCPFBB7A6",
+      "peer": "did:web:alice.example",
+      "direction": "inbound",
+      "outcome": "missed",
+      "at": 1760000000
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "personal-foreign-sender"
+  }
+}

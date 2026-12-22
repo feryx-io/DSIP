@@ -5,7 +5,8 @@
  * order, welcomes queued — spec-gaps 34, 50, 59, 66), M§6.8 (external joins, spec-gap 62), M§7.3
  * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
  * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
- * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored).
+ * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored), M§7.1 (a personal group gains no leaf
+ * of another identity than its owner, spec-gap 225).
  *
  * MLS is abstracted as the traces abstract it: the hub sees an epoch, a commit's adds and removes,
  * whether it validated, and a digest of the MLS bytes.
@@ -251,6 +252,9 @@ export class Hub implements Machine {
       // before anything of the epoch, the roster or the queues is touched
       if (d.epoch === this.epoch - 1) return this.refuse(d, "mailbox.commit-conflict");
       if (d.epoch !== this.epoch) return this.refuse(d, "mailbox.stale-epoch");
+      // M§7.1 (2.0, spec-gap 225): "The hub of a personal group MUST refuse such a commit (`policy.blocked`)" — one
+      // that adds a leaf of another identity than the owner, before M§7.3's roster rule (vectors README)
+      if (this.addsToPersonalGroupOfAnother(d.commit)) return this.refuse(d, "policy.blocked");
       if (!this.authorized(d, d.commit)) return this.refuse(d, "policy.blocked");
       // the view as the commit leaves it, worked out aside: a refusal below still changes nothing
       const roster = structuredClone(this.roster);
@@ -363,6 +367,19 @@ export class Hub implements Machine {
    */
   private listed(d: Deposit, roster: Record<string, string[]>): boolean {
     return (roster[d.identity] ?? []).includes(d.device);
+  }
+
+  /**
+   * Whether a commit would add a leaf of another identity than its owner to a personal group.
+   *
+   * Spec: M§7.1 (2.0, spec-gap 225); the vectors README's `personal-group` row: "the hub of a personal group refuses
+   * a commit that adds an identity other than `context.owner` `policy.blocked`, after the conflict and epoch tests
+   * and before M§7.3's roster rule (with no `context.owner` the test is not made; an external commit has M§6.8's
+   * check, which says the same)".
+   */
+  private addsToPersonalGroupOfAnother(c: Commit): boolean {
+    const owner = this.ctx.owner;
+    return this.ctx.kind === "personal" && owner !== undefined && c.adds.some((leaf) => leaf.identity !== owner);
   }
 
   /** M§7.3 device-ownership rule and M§6.8, on the public commit; MLS validity is the trace's `valid`. */

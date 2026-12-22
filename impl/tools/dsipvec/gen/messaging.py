@@ -104,6 +104,7 @@ def vectors() -> list[dict]:
     out += external_join_from_vectors()
     out += commit_leaves_vectors()
     out += item_form_vectors()
+    out += personal_group_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -4180,6 +4181,76 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def personal_group_vectors():
+    """M§7.1 (spec-gap 225): expectations authored from the rule's text."""
+    out = []
+    G2 = b64url_encode(uid("group-personal-2").encode())
+
+    def leaf(identity, device):
+        return {"identity": identity, "device": device}
+    mine = [leaf(BOB, BPH), leaf(BOB, BLA)]
+
+    def pg(vid, desc, expect, **inp):
+        out.append(mv(f"personal-group-{vid}", desc, ["M§7.1"], {"check": "personal-group", "identity": BOB, "kind": "personal",
+                                                                "group": GROUP, **inp}, expect))
+    pg("welcome-own-devices", "A Welcome to a group that says personal, whose every leaf is the identity's own.", accept(),
+       via="welcome", leaves=mine)
+    pg("welcome-foreign-leaf-refused", "One leaf of another identity and it is not this identity's personal group, whatever "
+       "it says of itself: the Welcome is refused.", reject("personal-foreign-leaf"), via="welcome", leaves=mine + [leaf(MALLORY, MPH)])
+    pg("welcome-from-another-identity-refused", "A group of someone else's devices alone that says personal is not this "
+       "identity's.", reject("personal-foreign-leaf"), via="welcome", leaves=[leaf(MALLORY, MPH)])
+    pg("welcome-second-group-refused", "A device that holds its personal group takes no other.", reject("personal-second-group"),
+       via="welcome", leaves=mine, group=G2, held=GROUP)
+    pg("welcome-same-group", "A Welcome to the one it holds is that group (a duplicate, M§8.5).", accept(), via="welcome",
+       leaves=mine, held=GROUP)
+    pg("welcome-successor", "Its successor (M§7.5) is the personal group's continuation.", accept(), via="welcome", leaves=mine,
+       group=G2, held=GROUP, successor_of=GROUP)
+    pg("welcome-successor-of-another-refused", "A successor of some other group is not.", reject("personal-second-group"),
+       via="welcome", leaves=mine, group=G2, held=GROUP, successor_of=b64url_encode(uid("group-other").encode()))
+    pg("group-info-foreign-leaf-refused", "The same of a GroupInfo a device would join from.", reject("personal-foreign-leaf"),
+       via="group-info", leaves=mine + [leaf(ALICE, APH)])
+    pg("commit-adds-own-device", "A commit in the personal group adds the identity's own device.", accept(), via="commit",
+       leaves=mine, adds=[leaf(BOB, BTAB)], held=GROUP)
+    pg("commit-adds-foreign-device-refused", "It adds no one else's: the commit is not merged.", reject("personal-foreign-leaf"),
+       via="commit", leaves=mine, adds=[leaf(MALLORY, MPH)], held=GROUP)
+    pg("order-foreign-leaf-before-second-group", "Refusal order: the leaves first.", reject("personal-foreign-leaf"), via="welcome",
+       leaves=[leaf(MALLORY, MPH)], group=G2, held=GROUP)
+    pg("other-kind-not-judged", "A group of another kind is not this rule's.", accept(), via="welcome", kind="direct",
+       leaves=[leaf(BOB, BPH), leaf(MALLORY, MPH)], group=G2, held=GROUP)
+
+    P = {**OBJ_CTX, "conversation_kind": "personal", "leaf_identity": BOB, "self": BOB}
+    ak = {"object": "archive-key", "akid": uid("akid-225"), "key": KEY32, "created_at": NOW}
+
+    def po(vid, desc, obj, expect, ctx):
+        out.append(mv(vid, desc, ["M§7.1", "M§8.1"], {"check": "object", "object": obj}, expect, ctx=ctx))
+    po("personal-object-from-own-device", "An archive key in the personal group, from one of the identity's own devices.", ak,
+       accept(), P)
+    po("personal-object-from-another-identity-refused", "From any other leaf it is refused: nothing in a personal group is "
+       "another's to send.", ak, reject("personal-foreign-sender"), {**P, "leaf_identity": MALLORY})
+    po("personal-call-event-from-another-identity-refused", "Call history likewise.",
+       {"object": "call-event", "session": uid("s-225"), "peer": ALICE, "direction": "inbound", "outcome": "missed", "at": NOW},
+       reject("personal-foreign-sender"), {**P, "leaf_identity": MALLORY})
+    po("personal-unknown-object-from-another-identity-refused", "An object this device does not know is refused there too: "
+       "the rule is of the sender, not of the object.", {"object": "x-future", "n": 1}, reject("personal-foreign-sender"),
+       {**P, "leaf_identity": MALLORY})
+    po("personal-foreign-sender-before-schema-order", "The sender is asked after the object's schema and before anything else of "
+       "it.", {**ak, "key": "short"}, reject("schema-invalid"), {**P, "leaf_identity": MALLORY})
+
+    PR = {BOB: [BPH]}
+    out.append(trace("hub-personal-group-adds-only-the-owner",
+                     "The hub of a personal group orders no commit that adds another identity, and still orders the owner's own "
+                     "device.", ["M§7.1", "M§6.5"], "hub-trace", hub_ctx(roster=PR, kind="personal", owner=BOB), [
+                         (dep("kx", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": MALLORY, "device": MPH}], "removes": []}),
+                          [err(BPH, "kx", "policy.blocked")], hs(1, 1, PR)),
+                         (dep("kx-stale", BPH, BOB, "handshake", 0, commit={"adds": [{"identity": MALLORY, "device": MPH}], "removes": []}),
+                          [err(BPH, "kx-stale", "mailbox.commit-conflict")], hs(1, 1, PR)),
+                         (dep("k", BPH, BOB, "handshake", 1, commit={"adds": [{"identity": BOB, "device": BTAB}], "removes": []}),
+                          [acc(BPH, "k", 1), fan(BOB, 1, "handshake"), {"fanout": {"to": BOB, "seq": 1, "class": "welcome"}}],
+                          hs(2, 2, {BOB: [BTAB, BPH]}, {BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
+    return out
+
 
 def item_form_vectors():
     """M§6.4, M§6.5 rule 3 (spec-gap 223): expectations authored from the rules' text."""
