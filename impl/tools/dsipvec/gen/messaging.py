@@ -3055,6 +3055,7 @@ def revocation_vectors():
                          ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "live": True}}, blocked("s2"), kp1),
                          ({"kp_upload": {"id": uid("u1"), "device": BLA, "count": 1}}, blocked("u1"), kp1),
                          ({"config": {"id": uid("cfg"), "device": BLA, "revoked_devices": [BPH]}}, blocked("cfg"), kp1),
+                         ({"forward": {"id": uid("fw"), "device": BLA, "identity": BOB, "group": GROUP, "to": HUB_A}}, blocked("fw"), kp1),
                          ({"sync": {"id": uid("s3"), "device": BPH, "since": None, "live": False}},
                           [{"items": {"to": BPH, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], kp1),
                          ({"delegation": {"device": BLA, "until": NOW + 5000}}, [], kp1),
