@@ -933,7 +933,10 @@ The hub MUST:
    own new device (M§6.7, M§12.3): that device is not in the group yet and learns of it only by the
    `welcome`. (v0.12, spec-gap 116) The member's mailbox is resolved per M§4.2 at each delivery
    attempt — its document, else its newest verified hint (§8.1, §8.3) — never taken from where the
-   member once bound; a hub whose own mailbox the resolution names delivers in-process.
+   member once bound; a hub whose own mailbox the resolution names delivers in-process. *(2.0, spec-gap 230)* A hub
+   MAY reuse a resolution for a short time (60 s at most is RECOMMENDED) for items with a `seq`, which the gap rule
+   recovers when one goes to a mailbox the member has left. A `welcome` and a `group-info` have no `seq` and nothing
+   recovers them: each is delivered on a resolution made for that attempt.
 6. **Keep only what ordering needs.** The hub retains the epoch, the public tree, the latest
    GroupInfo, and its retry queue. It is not a history store. A group's creator publishes the first
    GroupInfo before its first commit: that is what bootstraps the hub's public view, and every
@@ -2400,6 +2403,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
+| 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |
 | 224 | M§6.5, M§7.3 | the one standalone proposal is a leave (a Remove of a leaf of the proposer's own identity); every other change is a commit carrying its own proposals; pinned as `standalone-proposal` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
 | 222 | M§6.2, M§7.3 | the leaves a commit brings (Add, Update, the committer's path leaf) are authenticated and replace only a leaf of the same device and identity; the hub also refuses what is not live, and a commit from a lapsed leaf other than its renewal; lapsed leaves are removed; pinned as `commit-leaves` and `lapsed-leaf` |

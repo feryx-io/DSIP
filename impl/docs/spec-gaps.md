@@ -7106,3 +7106,21 @@ whose `welcome` carries `successor_of`. Text only: the late member's check is th
 Impl (dsip-rs): created once every member has granted, or 30 s after the first ask with at least one grant held.
 
 Not vectored: the wait is local policy.
+
+## 230. M§6.5 rule 5 — a reused resolution of a member's mailbox, and items nothing recovers
+
+**Found** 2026-12-21, in dsip-rs's browser suite after 226. **Decided (2026-12-21, user): fix now.**
+
+Rule 5 has the member's mailbox "resolved per M§4.2 at each delivery attempt". The reference hub reuses a resolution
+for 60 s (116). A member that moved to another mailbox inside that time, and is still enrolled at the old one, has
+its items delivered to the old one, which stores them; its devices no longer sync there. For an item with a `seq`
+the gap rule recovers. A `welcome` or a `group-info` has none: the member never learns of the group. Before 226 a
+successor's welcome to such a member was refused by the old mailbox and sent again; with the member's grant on it
+the old mailbox takes it.
+
+**Chosen:** reuse is allowed, briefly, for sequenced items only; a `welcome` and a `group-info` are delivered on a
+resolution made for that attempt. Text only. What a hub delivered to a mailbox the member left *before* it moved is
+still lost with that mailbox (M§4.1), as before.
+
+Not vectored: resolution is not in the trace model (it is pinned in dsip-rs's browser suite, as 116 is).
+
