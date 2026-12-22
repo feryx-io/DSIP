@@ -107,6 +107,7 @@ def vectors() -> list[dict]:
     out += personal_group_vectors()
     out += standalone_proposal_vectors()
     out += deposit_budget_vectors()
+    out += successor_introduction_vectors()
     out += leave_vectors()
     out += roster_change_vectors()
     out += call_history_vectors()
@@ -1046,9 +1047,14 @@ def mailbox_vectors():
                          (welcome(adder=BOB, device=BPH), [macc(BPH, "w1", c(1))], ms([c(1)], P)),
                      ]))
     out.append(trace("mailbox-welcome-successor-group-no-grant",
-                     "A successor group of a registered group is admitted without a grant.", ["M§7.5", "M§14.2"], T,
+                     "`successor_of` authorizes nothing at a mailbox (spec-gap 226): a successor's welcome with no grant is "
+                     "first contact like any other; with the grant the member's device gave its creator it is admitted.",
+                     ["M§7.5", "M§14.2"], T,
                      mbx_ctx(groups={GROUP: {"hub": "did:web:dead-hub.example", "state": "joined"}}), [
-                         (welcome(group=GROUP2, successor_of=GROUP), [macc(CPH, "w1", c(1))], ms([c(1)], {GROUP: "joined", GROUP2: "pending"})),
+                         (welcome(group=GROUP2, successor_of=GROUP), [err(CPH, "w1", "policy.first-contact-required")],
+                          ms(groups={GROUP: "joined"})),
+                         (welcome(label="w2", group=GROUP2, successor_of=GROUP, grant_=grant()), [macc(CPH, "w2", c(1))],
+                          ms([c(1)], {GROUP: "joined", GROUP2: "pending"})),
                      ]))
     out.append(trace("mailbox-welcome-unknown-recipient", "A mailbox refuses deposits for identities it does not serve.",
                      ["M§15.5", "§13.2"], T, mbx_ctx(), [
@@ -2614,6 +2620,12 @@ def first_contact_vectors():
         {"check": "sealed-introduction-open", "payload": p, "recipient_seed_hex": seed.hex()}, expect))
     so("sealed-introduction-opens", "A sealed introduction opens under the recipient's key agreement key to its purpose.", good,
        accept(purpose=purpose))
+    so("sealed-introduction-successor-of", "The sealed plaintext of a successor's creator names the dead group beside the "
+       "purpose (spec-gap 226).", sealed(intro(), json.dumps({"purpose": purpose, "successor_of": GROUP}).encode()),
+       accept(purpose=purpose, successor_of=GROUP), refs=R + ["M§7.5"])
+    so("sealed-introduction-successor-of-not-a-string-refused", "It is a string.",
+       sealed(intro(), json.dumps({"purpose": purpose, "successor_of": 7}).encode()), reject("sealed-plaintext-invalid"),
+       refs=R + ["M§7.5"])
     so("sealed-introduction-wrong-recipient", "Only the recipient's key opens it.", good, reject("sealed-open-failed"), seed=mallory_seed)
     so("sealed-introduction-spliced-to-other-recipient",
        "The AAD binds id, from and to: the same sealed body under another `to` does not open.", {**good, "to": CAROL},
@@ -4167,15 +4179,16 @@ def successor_vectors():
                                                               "grant": grant_, **({"successor_of": succ} if succ else {})}}
     KP = {BPH: {"one_time": 2, "last_resort": False}}
     out.append(trace("mailbox-key-packages-for-successor",
-                     "A KeyPackage fetch naming a group registered for the owner as successor_of is served without a grant (spec-gap 61), "
-                     "as the successor's welcome will be admitted; an unregistered one is not.", refs + ["M§5.5", "M§14.2"], M,
+                     "A KeyPackage fetch that names a predecessor is served on the same terms as any other (spec-gap 226): "
+                     "`successor_of` authorizes nothing, whether or not that group is registered for the owner.",
+                     refs + ["M§5.5", "M§14.2"], M,
                      mbx_ctx(key_packages=KP, groups={GROUP: {"hub": HUB_A, "state": "joined"}}), [
                          (fetch("f1"), [err(CPH, "f1", "policy.first-contact-required")],
                           ms(groups={GROUP: "joined"}, kps={BPH: {"one_time": 2, "last_resort": False}})),
                          (fetch("f2", succ=GROUP2), [err(CPH, "f2", "policy.first-contact-required")],
                           ms(groups={GROUP: "joined"}, kps={BPH: {"one_time": 2, "last_resort": False}})),
-                         (fetch("f3", succ=GROUP), [{"key_packages": {"to": CPH, "in_reply_to": uid("f3"), "devices": {BPH: "one-time"}}}],
-                          ms(groups={GROUP: "joined"}, kps={BPH: {"one_time": 1, "last_resort": False}})),
+                         (fetch("f3", succ=GROUP), [err(CPH, "f3", "policy.first-contact-required")],
+                          ms(groups={GROUP: "joined"}, kps={BPH: {"one_time": 2, "last_resort": False}})),
                      ]))
     out.append(mv("key-package-fetch-successor-valid", "A fetch for a successor names the dead group.", refs + ["M§5.5"],
                   {"check": "message", "payload": msg("key-package-fetch", "kps", CPH, MBX_B, target=BOB, successor_of=GROUP)}, accept()))
@@ -4183,6 +4196,34 @@ def successor_vectors():
 
 
 # ---------------------------------------------------------------- external joins (M§6.8; spec-gap 62)
+
+def successor_introduction_vectors():
+    """M§7.5 (spec-gap 226): expectations authored from the rule's text."""
+    out = []
+    held = {"roster": [ALICE, BOB, CAROL]}
+
+    def si(vid, desc, expect, **inp):
+        out.append(mv(f"successor-introduction-{vid}", desc, ["M§7.5", "M§14.1"],
+                      {"check": "successor-introduction", "identity": CAROL, "successor_of": GROUP, **inp}, expect))
+    si("member-vouched", "A member of the group this device holds re-forms it: the device answers with a grant, unasked.",
+       accept(), group=held)
+    si("not-a-member-refused", "Someone who was never in it gets no grant from the device: theirs is a message request "
+       "like any other.", reject("successor-not-a-member"), group=held, identity=MALLORY)
+    si("removed-member-refused", "Nor someone the group removed: the roster is the last the device holds.",
+       reject("successor-not-a-member"), group={"roster": [ALICE, BOB]})
+    si("unknown-group-refused", "A predecessor this device does not hold proves nothing.", reject("successor-unknown-group"))
+    si("already-vouched-refused", "One grant per predecessor per identity: a second introduction for the same group is a "
+       "request.", reject("successor-already-vouched"), group=held, vouched=[CAROL])
+    si("another-identity-vouched-before", "That another member was vouched for does not count against this one.", accept(),
+       group=held, vouched=[ALICE])
+    si("blocked-refused", "An identity the owner blocked is given nothing, member or not.", reject("successor-blocked"),
+       group=held, blocked=[CAROL])
+    si("order-blocked-first", "Refusal order: the block first.", reject("successor-blocked"), blocked=[CAROL])
+    si("order-group-before-member", "Then the group.", reject("successor-unknown-group"), identity=MALLORY, vouched=[MALLORY])
+    si("order-member-before-vouched", "Then membership.", reject("successor-not-a-member"), group=held, identity=MALLORY,
+       vouched=[MALLORY])
+    return out
+
 
 def deposit_budget_vectors():
     """M§5.1, M§6.5 rule 5 (spec-gap 227): expectations authored from the rule's text and its arithmetic."""

@@ -133,6 +133,37 @@ export function successorCheck(predecessorRoster: string[], creator: string, ros
   return ok ? { verdict: "accept" } : reject("successor-invalid");
 }
 
+/** Input of the `successor-introduction` check. Spec: M§7.5 (2.0, spec-gap 226). */
+export interface SuccessorIntroductionInput {
+  /** The introduction's sender, verified. */
+  identity: string;
+  /** The dead group's id, from the introduction's sealed plaintext. */
+  successor_of: string;
+  /** The group of that id this device holds, with its last roster by identity; absent when it holds none. */
+  group?: { roster: string[] };
+  /** Identities this device already granted for this predecessor. */
+  vouched?: string[];
+  /** The owner's block list. */
+  blocked?: string[];
+}
+
+/**
+ * Whether a device answers a sealed introduction naming a dead group with a `grant`, without asking its user: "the
+ * owner has not blocked the sender; the device holds the group named; the sender's identity is in the last roster the
+ * device holds for it; and the device has not already granted that identity for that predecessor". On `accept` the
+ * device sends the grant (scope `dsip.message`, `to` the creator's identity) and records the identity as vouched;
+ * on any refusal the introduction is an ordinary request (M§14.1).
+ *
+ * Spec: M§7.5 (2.0, spec-gap 226), M§14.1; the vectors README's `successor-introduction` row for the order.
+ */
+export function successorIntroduction(i: SuccessorIntroductionInput): Verdict {
+  if (i.blocked?.includes(i.identity)) return reject("successor-blocked");
+  if (i.group === undefined) return reject("successor-unknown-group");
+  if (!i.group.roster.includes(i.identity)) return reject("successor-not-a-member");
+  if (i.vouched?.includes(i.identity)) return reject("successor-already-vouched");
+  return { verdict: "accept" };
+}
+
 // ---- M§6.8 external joins
 
 interface Leaf {

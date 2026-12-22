@@ -190,8 +190,7 @@ operator closes, or the old mailbox is gone for good, the case M§7.5 exists for
 mailboxes; the old one may no longer answer. On its first binding at the new mailbox, a device of the identity:
 
 1. registers every group it is in with one `mailbox-config`, each entry `state: joined` with the group's `hub` and
-   `hub_uri` (M§5.7), so the new mailbox admits the hubs' fan-out (M§6.6) and can serve a successor's
-   `key-package-fetch` and `welcome` for those groups (M§7.5);
+   `hub_uri` (M§5.7), so the new mailbox admits the hubs' fan-out (M§6.6);
 2. syncs from `null` (M§5.4): its cursors were the old mailbox's;
 3. deposits again, through the new mailbox, whatever it had sent without an answer (M§9.3): the same MLS bytes, so a
    hub that ordered them already answers `duplicate`. A `mailbox-config` pending at the old mailbox is not re-sent; the
@@ -1310,8 +1309,19 @@ If a hub is permanently unreachable, no commit can be ordered. Any member MAY cr
 group**: same `conversation` ULID, new `group_id`, `successor_of` set to the dead group's id, its
 own primary mailbox as hub, the dead group's last known roster (by identity) added.
 
-- Member mailboxes accept the resulting `welcome` without a grant if `successor_of` names a group
-  registered for their owner (M§6.6).
+- *(2.0, spec-gap 226)* **The member's device vouches, not its mailbox.** A mailbox does not know who is in a
+  group, so `successor_of` authorizes nothing at one: the successor's creator needs a live grant from each member
+  it re-adds (M§14.2), as for any add. To a member it holds none from, the creator sends a **sealed** introduction
+  (M§14.1) whose sealed plaintext names the dead group: `{"purpose": …, "successor_of": "<group id>"}`. A device
+  that receives one answers with a `grant` (scope `dsip.message`, `to` the creator's identity) **without asking
+  its user** when all of this holds (`check: "successor-introduction"`): the owner has not blocked the sender; the
+  device holds the group named; the sender's identity is in the last roster the device holds for it; and the
+  device has not already granted that identity for that predecessor. Otherwise the device gives nothing of its
+  own accord and the introduction is treated as any other from that sender. The grant is an ordinary one
+  (M§14.2) valid for at most 7 days; the device records that it vouched when it sends it, each device for itself,
+  and a group the device has left or was removed from still counts as held while its state is kept (M§7.5: the dead
+  group stays readable). A `key-package-fetch` MAY still carry `successor_of`; it is inert. The creator then fetches KeyPackages and deposits the `welcome` with that grant. A member whose devices
+  are all away is re-added when one returns.
 - Receiving clients MUST verify that the successor's creator was a member of the predecessor and
   that every added identity was in the predecessor's last roster (a successor may omit members, never
   add them). Otherwise they MUST treat it as a new conversation subject to normal first contact (M§14).
@@ -1321,10 +1331,9 @@ own primary mailbox as hub, the dead group's last known roster (by identity) add
 
 (spec-gap 61) Precisely:
 
-- **KeyPackages.** The creator re-adds members it may hold no grant from. A `key-package-fetch` carrying
-  `successor_of` is served without a grant when that group is registered for the target (M§6.6), on the
-  same footing as the successor's `welcome`. A hub fanning out a successor's `welcome` carries the group's
-  `successor_of` on it.
+- **KeyPackages.** *(2.0, spec-gap 226)* A `key-package-fetch` carrying `successor_of` is served on the terms
+  of any other (M§14.2): the member's own grant is what admits it. A hub fanning out a successor's `welcome`
+  carries the group's `successor_of` on it, for the receiving device's check below.
 - **The check.** The creator is the identity of leaf 0 of the successor group, the leaf that created it.
   "The predecessor's last roster" is the roster the checking device last processed, by identity: the
   `subject` of every leaf's delegation, whether or not that delegation is still live (M§6.2; spec-gap 139).
@@ -1905,7 +1914,8 @@ A stranger who wants to message reuses §19.4 unchanged in structure:
 "sealed": { "alg": "hpke-base-xwing-sha256-aes256gcm", "enc": "<base64url, 1,120 bytes>", "ct": "<base64url>" }
 ```
 
-- The plaintext is `{"purpose": "…"}`. `purpose` is still ≤ 280 characters. To a recipient that supports
+- The plaintext is `{"purpose": "…"}`, with `successor_of` beside it when the sender re-forms a group
+  (M§7.5, spec-gap 226; it has no meaning on an introduction that is not sealed). `purpose` is still ≤ 280 characters. To a recipient that supports
   `profile-card/1.0` it MAY also hold `profile`, the introducer's profile card (§19.4).
 - HPKE `info` is `"dsip sealed introduction v1"`.
 - AAD is the UTF-8 of `id` ‖ 0x00 ‖ `from` ‖ 0x00 ‖ `to`, so a sealed body cannot be spliced into
@@ -1942,7 +1952,9 @@ membership for its owner, when **any** of the following holds:
    `dsip.invite`. The grant must have `valid_until` in the future and an id not listed in
    `revoked_grants`.
 3. The requester is the owner itself: a device of the same identity.
-4. For a `welcome`, `successor_of` names a group registered for the owner (M§7.5).
+
+*(2.0, spec-gap 226)* `successor_of` is not among them: a successor group's creator presents a grant, which the
+member's device gives it (M§7.5).
 
 For a hub-forwarded `welcome`, the mailbox MUST verify:
 
@@ -2364,6 +2376,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
+| 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
 | 224 | M§6.5, M§7.3 | the one standalone proposal is a leave (a Remove of a leaf of the proposer's own identity); every other change is a commit carrying its own proposals; pinned as `standalone-proposal` |
 | 223 | M§6.4, M§6.5 | a receiver holds an item to its class (`item-form`); the sender of a message of the epoch before is the leaf at its index in that epoch's tree, and only while its device still has a leaf (`epoch-sender`); the hub takes an application message only from a device with a leaf now and in the message's epoch |
