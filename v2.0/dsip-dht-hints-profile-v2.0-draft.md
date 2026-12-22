@@ -144,7 +144,8 @@ Before a node stores, forwards, or returns a record it MUST:
    that `from == subject == verified identity`. The delegation is live at the hint's own time. *(2.0, spec-gap 232)*
    Every revocation that verifies, from **every** bundle the node or reader holds for this subject that passes its
    check (not only the one this hint names), counts in that verification: a hint signed under a delegation one of
-   them covers is refused (`delegation-revoked`), whichever bundle it names. A record the subject signed can only
+   them covers is refused (`delegation-revoked`), whichever bundle it names; each is verified with the key records
+   the hint itself is verified with. A record the subject signed can only
    remove authority (core §7.4), so this gives a node and a hint none (§8.1). A node SHOULD keep the revocations it
    has verified for as long as it holds any hint of their subject.
 3. Validate the payload against the hint schema.

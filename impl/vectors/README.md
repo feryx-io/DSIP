@@ -1056,9 +1056,10 @@ not a bundle check). Capability, expiry and revocation of the delegation are jud
 `revocations` (spec-gap 232) is held to the schema alone (at most 2 envelope objects): an entry that does not verify is
 ignored. When the hint binds, the revocations presented are those of **every** bundle in `context.bundles` that
 passes this check for the hint's `subject`, whichever bundle the hint names and also when it names none. They are
-verified with every key record at hand: the node's own and the `keys` of every such bundle (a record counts for
-the DID it hashes to, wherever it came from), so a revocation in a bundle that carries no record of the subject is
-verified with the record another bundle gives.
+verified with the key records the hint itself is verified with, the node's own and the `keys` of the bundle the hint
+names, and no others: a delegation one of them could cover was verified with the subject's record, so that record is
+always among these, and a revocation in a bundle that carries no record of the subject is verified all the same. The
+node's own held revocations are verified with the same records.
 
 Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
 | "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
