@@ -631,6 +631,10 @@ def key_record_vectors(inv: dict) -> list[dict]:
                           with_revs(*[arev(device=F.did("alice-laptop"), label=f"r{i}") for i in range(5)]), reject("header-invalid")))
     out.append(env_vector("revocations-header-not-an-array", "`revocations` that is not an array.", RV,
                           signed(inv_identity, "alice-phone", header_extra={"revocations": arev()}), reject("header-invalid")))
+    out.append(env_vector("revocations-header-null-entry", "An entry that is `null` is no object.", RV,
+                          with_revs(None), reject("header-invalid")))
+    out.append(env_vector("revocations-header-empty-object-entry", "An object that is no envelope is ignored, not a failure.", RV,
+                          with_revs({}), as_alice))
     r0 = arev()
     out.append(env_vector("revocations-header-compact-entry", "An entry is an envelope object: a compact string is a failure of "
                           "the header.", RV, with_revs(f"{r0['protected']}.{r0['payload']}.{r0['signature']}"), reject("header-invalid")))
