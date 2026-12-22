@@ -399,12 +399,16 @@ attempt — through a scripted event sequence with a mock clock.
 ```
 
 **Restart (§12.9, spec-gap 235).** `{"restart": true}` is the component stopping and starting again; it emits nothing.
-At an **endpoint** every session and timer is gone (a snapshot of a session it held is `null`) and everything else is
+At an **endpoint** every session and session timer is gone (a session id it does not hold snapshots as `null`, whether
+a restart ended it, now or earlier, or it never held it) and everything else is
 kept: the policy, grants issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens,
-the links of `context.identities` with their ends, and presence keys. At an **authority** every subscription is gone
-with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (they
-are held through the grace, P§3). Policies, capabilities, publications, grant revocations and each device's last
-accepted record time are kept. The clock is not changed. (A mailbox has its own `restart` step; the relay component
+the links of `context.identities` with their ends, and presence keys with their epochs and the times their
+rotations are due. The trace does not model the first-contact rate window or the replay ids, which §12.9 also keeps. At an **authority** every subscription is gone
+with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (the
+records are held through the grace, P§3; a grace of 0 drops them at the restart; a grace already running runs on).
+Policies, capabilities, publications, grant revocations and the last accepted record times (as P§8 keeps them, per
+device and audience) are kept. After it no device is bound, so a target that was known only through a bound
+device (§9.3) is known no longer. The clock is not changed. (A mailbox has its own `restart` step; the relay component
 has none: nothing its trace holds is kept.)
 
 **How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
