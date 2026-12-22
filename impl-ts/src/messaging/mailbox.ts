@@ -8,7 +8,8 @@
  * (archive: first wins), M§14.1 / §19.4 (introductions and grants held for the owner — spec-gap 54),
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
  * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
- * lasts as long as the delegation it bound with — 2.0, spec-gap 234).
+ * lasts as long as the delegation it bound with — 2.0, spec-gap 234), M§5.7 (2.0, spec-gap 241) / M§14.1 (a grant
+ * that follows a grant the owner listed in `grants_held` is solicited and takes its place).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
  */
@@ -102,6 +103,12 @@ export class Mailbox implements Machine {
    * Spec: M§5.7 (2.0, spec-gap 239) — durable like `introductions_sent`; an id listed both ways is held to its `to`.
    */
   private readonly introductions = new Map<string, string>();
+  /**
+   * Grants the owner holds, each with the identity that issued it (mailbox-config `grants_held`): id → `from`.
+   * Spec: M§5.7 (2.0, spec-gap 241) — durable like the introductions, added to what is held; a later entry for the
+   * same id replaces the earlier. No bound is modelled (the trace holds every entry).
+   */
+  private readonly grantsHeld = new Map<string, string>();
   private readonly introTimes: { sender: string; recipient: string; at: number }[] = [];
   /**
    * Owner device → the `expires_at` of the delegation it bound with. Durable: it survives a `restart`.
@@ -372,6 +379,23 @@ export class Mailbox implements Machine {
     return true;
   }
 
+  /**
+   * Whether a grant `id` naming `session`, signed for `sender`, follows a grant the owner listed as held; it then
+   * takes the listed entry's place.
+   * Spec: M§5.7 (2.0, spec-gap 241) — an id is looked for among the introductions first: an id that has an
+   * introduction entry of either kind is never judged here. The follower is solicited only from the identity that
+   * issued the listed grant (the two strings compared); from anyone else it is unsolicited and the entry stays.
+   * Spec: M§5.7, M§14.1 (2.0, spec-gap 241) — its own id takes the entry's place, so the grant that follows it is
+   * solicited in turn, whether or not the deposit is then stored.
+   */
+  private follows(id: string, session: string, sender: string): boolean {
+    if (this.introductions.has(session) || this.introductionsSent.has(session)) return false;
+    if (this.grantsHeld.get(session) !== sender) return false;
+    this.grantsHeld.delete(session);
+    this.grantsHeld.set(id, sender);
+    return true;
+  }
+
   /** Spec: M§14.1 (spec-gap 54) — §19.4's relay rules, applied by the mailbox. */
   private firstContact(f: JsonObject): void {
     const [id, from, sender] = [f["id"] as string, f["from"] as string, f["sender_identity"] as string];
@@ -380,7 +404,10 @@ export class Mailbox implements Machine {
     const limit = this.ctx.intro_limit ?? Infinity;
     // M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for —
     // not metered, and the entry is consumed: one introduction, one answer
-    const solicited = f["kind"] === "grant" && typeof f["session"] === "string" && this.answers(f["session"], sender);
+    // M§14.1 (2.0, spec-gap 241): so is a grant that follows a grant the owner holds, from the identity that issued it;
+    // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one
+    const session = f["kind"] === "grant" && typeof f["session"] === "string" ? f["session"] : null;
+    const solicited = session !== null && (this.follows(id, session, sender) || this.answers(session, sender));
     if (!solicited) {
       // rate limits are mandatory, per sender identity and per recipient inbox; an unsolicited grant
       // is an unmetered write into someone's mailbox otherwise, so it takes the introduction budget
@@ -453,6 +480,8 @@ export class Mailbox implements Machine {
     for (const intro of (c["introductions_sent"] ?? []) as string[]) this.introductionsSent.add(intro);
     // M§5.7 (2.0, spec-gap 239): each with the identity it was sent to; added to what the mailbox holds
     for (const intro of (c["introductions"] ?? []) as JsonObject[]) this.introductions.set(intro["id"] as string, intro["to"] as string);
+    // M§5.7 (2.0, spec-gap 241): grants the owner holds, each with the identity that issued it
+    for (const grant of (c["grants_held"] ?? []) as JsonObject[]) this.grantsHeld.set(grant["id"] as string, grant["from"] as string);
     this.accepted(device, id);
     for (const revoked of (c["revoked_devices"] ?? []) as string[]) {
       // spec-gap 57: refuse the device from then on, forget its registration and KeyPackages, close its binding
