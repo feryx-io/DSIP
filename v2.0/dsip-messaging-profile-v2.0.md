@@ -790,7 +790,7 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     `commit-leaf-unauthenticated`), a commit sent from a leaf whose delegation its subject did not sign
     (`commit-sender-unauthenticated`), and a commit sent from a leaf whose delegation is no longer live
     (`commit-sender-lapsed`) — except one that does nothing but replace that leaf with a live one, which is the
-    renewal below arriving late. No delegation of a revoked device (§7.5) is live, so a revoked device renews
+    renewal below arriving late. No delegation of a revoked device (§7.4) is live, so a revoked device renews
     nothing.
   - **A member** MUST NOT merge a commit that brings a leaf whose delegation was not signed by its subject for that
     device and key, or that replaces a leaf with another's, or that is sent from such a leaf
@@ -811,7 +811,7 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     such a delegation from one the subject never signed: it does not merge the commit, and follows the group again
     by re-joining (M§6.8). A device therefore SHOULD keep the keys it verified for the identities of its groups
     for as long as it holds a group they are in.
-  - A member's device proposes and commits the removal (M§7.3) of a leaf whose device has been revoked (§7.5), at
+  - A member's device proposes and commits the removal (M§7.3) of a leaf whose device has been revoked (§7.4), at
     once, and SHOULD of a leaf whose delegation expired 7 days ago or more (`check: "lapsed-leaf"`): a leaf that
     cannot authenticate still holds the group's keys. *(2.0, spec-gap 228)* Of a leaf whose delegation is under a key
     its subject retired, a device MUST propose the removal at once when the rotation's reason is `compromised` or

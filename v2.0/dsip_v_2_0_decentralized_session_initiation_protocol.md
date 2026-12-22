@@ -538,7 +538,7 @@ This is optional in Core 2.0 but recommended for organizational and broadcast id
 
 ### 8.1 Discovery Must Have Authority Rules
 
-DSIP v1.0 defines a strict order:
+DSIP defines a strict order:
 
 1. **Input identifier is normalized.**
 2. **If the input is a DID, resolve it using the DID method.**
@@ -897,7 +897,7 @@ Message `id` values are **ULIDs** (26-character Crockford base32). ULIDs are tim
 
 **Receiving.** An addressee that implements the extension opens the seal after the version check (§11.2) and before schema validation, rejecting the message on the first failing condition (a payload whose `sealed` is not an object of three strings `alg`, `enc`, `ct`, or whose clear `type`, `id`, `from` or `to` is not a string, is not opened — schema validation rejects it): `sealed` present without `sealed-body/1.0` in `dsip.critical` (a `critical` that is not an array lists nothing); an unknown `alg`; a ciphertext that does not open; a plaintext that is not a §10.3 JSON object with at least one key, or whose length is not a positive multiple of 256; a key outside the type's sealable fields (a type with no sealable fields admits none); a key present both sealed and in clear. The opened fields then join the clear ones, `sealed` is removed, and schema and semantic validation run on the result. An addressee that does not implement the extension rejects the message with `session.unsupported-critical-extension` (§11.3). A sender MUST NOT send in clear, because a message was refused, what it would have sealed (spec-gap 218): the refusal ends the attempt like any other `reject`, an `error` with that reason is an `error` like any other (§12.2), and neither changes what the sender seals in any later message, to that peer or another. No 2.0 endpoint lacks the extension, so a refusal of it is a fault or a forgery, and a clear message would give the party that produced it the bodies and classical media keys (B§7.1) the seal withheld.
 
-**Limits.** HPKE base mode to a static key gives no forward secrecy, quantum-resistant KEM or not: whoever later obtains the addressee's key agreement key can open captured sealed bodies, so key agreement keys SHOULD be rotated (§7.5). Every device acting for an identity holds that identity's key agreement private key, as for sealed introductions; a message addressed to one device opens only on that device. Relays can no longer screen sealed content; rate limits still apply.
+**Limits.** HPKE base mode to a static key gives no forward secrecy, quantum-resistant KEM or not: whoever later obtains the addressee's key agreement key can open captured sealed bodies, so key agreement keys SHOULD be rotated (§7.3). Every device acting for an identity holds that identity's key agreement private key, as for sealed introductions; a message addressed to one device opens only on that device. Relays can no longer screen sealed content; rate limits still apply.
 
 ---
 
@@ -1397,7 +1397,7 @@ Rules:
 - The relay's `hello` MUST include `in_reply_to` set to the `id` of the client's `hello`, binding the exchange cryptographically. The client MUST verify the match and MUST close the connection on mismatch. This forecloses connection-splicing attacks in which a signed relay `hello` captured from one connection is replayed onto another; TLS channel properties alone are not relied upon for this binding (§20.5).
 - The relay's `hello` MUST include a `capabilities` object. `max_envelope_bytes` MUST be present and MUST equal the binding constant. All other fields are OPTIONAL; unknown capability fields MUST be ignored. Capability values are informative for client behavior tuning; enforcement remains server-side, and a relay MAY apply stricter limits per identity or trust tier than the advertised connection-level values.
 - A connection with no verified `hello` MUST NOT receive inbound session traffic and SHOULD be closed after a short timeout (RECOMMENDED: 10 seconds).
-- `hello` is subject to the standard replay window (§12.9). Re-sending `hello` on an established connection replaces the prior binding (e.g., after key rotation). Binding multiple device DIDs to one connection is NOT supported in v1.0.
+- `hello` is subject to the standard replay window (§12.9). Re-sending `hello` on an established connection replaces the prior binding (e.g., after key rotation). Binding multiple device DIDs to one connection is NOT supported in 2.0.
 - Direct peer-to-peer connections (no relay) follow the same rule: each side sends `hello` before session traffic.
 
 `hello` is a transport-binding message: session-scoped to nothing, carrying no `session` field, and outside the core session message set.
