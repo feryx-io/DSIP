@@ -7299,5 +7299,5 @@ does not change; an introduction carries none. An entry that does not verify is 
 can only remove authority, and nothing is gained by refusing its carrier. §8.1 is untouched: a node acts on a
 credential the subject signed, as it does on the delegation beside it.
 
-Vectors (hand-authored): `envelope/revocations-header-*` (11), `dht/bundle-revocation-*` (6),
+Vectors (hand-authored): `envelope/revocations-header-*` (13), `dht/bundle-revocation-*` (7),
 `dht/bundle-revocations-three`, `dht/header-carries-revocations`.
