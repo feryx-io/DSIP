@@ -7581,5 +7581,11 @@ order of deployment: a node that does not do it yet stores such a hint as any ot
 renewed delegation makes a new bundle at other nodes; the old one's nodes keep it until the hint they hold expires. The
 derivation of the two keys, which no vector pinned, is pinned with it.
 
+With (a) go three things the text did not say, found by impl-ts's reading. 245's full store sheds what is farthest by the
+hint's own key, which is the copy beside a bundle: distance is now to the nearer of the two keys. Putting a hint is a MUST
+in all its parts for whoever does it, and a failed put does not stop the others. A node SHOULD put again what it holds at
+least every 1,200 s (dsip-rs's default; the profile gave no interval). None of these has a vector: the overlay is not
+modelled.
+
 Vectors (hand-authored): `dht/puts-hint-beside-its-bundle`, `dht/puts-hint-without-a-bundle`,
 `dht/puts-subject-id-untouched`.
