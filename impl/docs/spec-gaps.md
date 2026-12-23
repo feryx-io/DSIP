@@ -7690,3 +7690,25 @@ Vectors (hand-authored): `state/relay-newer-binding-replaces-another-identitys`,
 `state/presence-newer-binding-replaces-another-identitys`, `state/presence-newer-binding-notifies-the-identity-it-left`,
 `state/presence-unbind-of-a-replaced-binding-does-nothing`, `state/relay-leg-that-rebinds-stays-a-leg` (the last two from
 impl-ts's probes).
+
+## 251. M§8.1, M§12.4 — the object that carries a replaced key agreement key
+
+**Found** 2026-12-22, implementing 236 in dsip-rs. **Decided (2026-12-22, user): (a).**
+
+M§12.4 says the identity's new key agreement key can reach the remaining messaging devices as the archive key does, and
+registered no object for it. An unknown object is ignored (M§8.1), so devices of two implementations would each wait
+for a key the other had sent.
+
+Choices considered:
+
+- **(a)** an object of its own, `key-agreement-key`, in the personal group;
+- **(b)** more members in `archive-key`: a device replaces its archive key at every removal and its key agreement key at
+  some, and a receiver that knows only the first would drop the second without a word;
+- **(c)** leave it to implementations.
+
+**Chosen: (a).** M§12.4. The object carries the identity's delegation, so the receiver chooses the current key by the
+rule every sender uses, and `withheld`, so that two devices that revoke at the same time find out that neither key
+excludes both devices. Without it the later key would stand, and one revoked device might hold it. An entry of
+`withheld` ends with the last delegation its revocation can cover.
+
+Vectors (hand-authored): `key-agreement/own-key-*` (15), `own-key-send-*` (4), `messaging/key-agreement-key-*` (7).

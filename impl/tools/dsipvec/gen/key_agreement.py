@@ -181,4 +181,69 @@ def vectors() -> list[dict]:
                           + (", which the registry does not hold" if reason == "stolen" else "")
                           + f": it {want.upper()} replace its key agreement key (spec-gap 236).", ["§7.3", "§7.4"], ctx,
                           {"check": "after-revocation", "reason": reason}, {"verdict": "accept", "new_key": want}))
+
+    # ---- the key-agreement-key object at a device of the identity (M§12.4, spec-gap 251)
+    OK = ["M§12.4", "§7.3"]
+    LAPTOP, OTHER = F.did("alice-laptop"), F.did("bob-phone")   # two device DIDs; nothing here is signed by them
+    D30 = 2_592_000
+
+    def seed(name: str) -> str:
+        return b64url_encode(keypair_from_seed_name(f"key-agreement-{name}").ka_seed)
+
+    def own(name: str, at: int, withheld: dict | None = None, signer: str = "alice", life: int = 86_400 * 30, **over) -> dict:
+        o = {"key": seed(name), "delegation": cred(ka(ALICE, xwing(name), issued_at=at, life=life, **over), signer)}
+        if withheld is not None:
+            o["withheld"] = withheld
+        return o
+
+    def ov(vid, desc, held, offered, expect, refs=None):
+        inp = {"check": "own-key", "identity": ALICE, "offered": offered}
+        if held is not None:
+            inp["held"] = held
+        out.append(vector(f"key-agreement/own-key-{vid}", "key-agreement", desc + " (spec-gap 251)", refs or OK, ctx, inp, expect))
+
+    def have(current: str, older=(), unaccounted=()) -> dict:
+        return {"verdict": "accept", "current": seed(current), "older": [seed(n) for n in older], "unaccounted": sorted(unaccounted)}
+
+    old, at = own("one", NOW - 1000), NOW - 100
+    ov("newer", "A sibling revoked the laptop and made a new key: it is this device's now, and the one before is kept.",
+       old, own("two", NOW - 60, {LAPTOP: at}), have("two", ["one"]))
+    ov("none-held", "A device that holds no delegated key takes it.", None, own("two", NOW - 60, {LAPTOP: at}), have("two"))
+    ov("same", "The key it holds already: nothing changes.", own("two", NOW - 60, {LAPTOP: at}), own("two", NOW - 60, {LAPTOP: at}), have("two"))
+    ov("older", "An older key that arrives late does not come back: it is kept to open what was sealed to it.",
+       own("two", NOW - 60, {LAPTOP: at}), old, have("two", ["one"]))
+    ov("tie-smaller-key", "Two of the same `issued_at`: the smaller encapsulation key, as every sender chooses.",
+       own(sorted(["two", "three"], key=lambda n: mb(xwing(n)))[1], NOW - 60), own(sorted(["two", "three"], key=lambda n: mb(xwing(n)))[0], NOW - 60),
+       have(*(lambda s: (s[0], [s[1]]))(sorted(["two", "three"], key=lambda n: mb(xwing(n))))))
+    ov("expired", "Expiry is not asked: an expired delegation still replaces the older key.", old,
+       own("two", NOW - 60, life=50), have("two", ["one"]))
+    ov("two-revocations", "Two devices revoked at once, each another device. The later key was made without knowing of the "
+       "laptop's revocation: it does not account for it.", own("two", NOW - 60, {LAPTOP: at}), own("three", NOW - 50, {OTHER: at}),
+       have("three", ["two"], [LAPTOP]))
+    ov("two-revocations-older-arrives", "The same, seen from the other device: its key stays, and does not account for the "
+       "laptop.", own("three", NOW - 50, {OTHER: at}), own("two", NOW - 60, {LAPTOP: at}), have("three", ["two"], [LAPTOP]))
+    ov("accounts-for-both", "The key made after that excludes both: nothing is left.", own("two", NOW - 60, {LAPTOP: at}),
+       own("three", NOW - 50, {LAPTOP: at, OTHER: at}), have("three", ["two"]))
+    ov("revoked-again-later", "The current key excludes an earlier revocation of the laptop, not the one after it was enrolled "
+       "again.", own("two", NOW - 60, {LAPTOP: at}), own("three", NOW - 50, {LAPTOP: at - 500}), have("three", ["two"], [LAPTOP]))
+    ov("withheld-ended", "D-Delegation after its revocation an entry counts no longer.", own("two", NOW - 60, {LAPTOP: NOW - D30}),
+       own("three", NOW - 50), have("three", ["two"]))
+    ov("withheld-last-second", "One second before that it counts.", own("two", NOW - 60, {LAPTOP: NOW - D30 + 1}),
+       own("three", NOW - 50), have("three", ["two"], [LAPTOP]))
+    ov("device-signed", "A delegation signed by a device of the identity is not the identity's: ignored, and the key held stays.",
+       old, own("two", NOW - 60, signer="alice-phone"), {"verdict": "reject", "code": "not-subject-signed"})
+    ov("other-identity", "Another identity's key.", old, {"key": seed("two"), "delegation": cred(ka(BOB, K2), "bob")},
+       {"verdict": "reject", "code": "subject-mismatch"})
+    ov("key-mismatch", "The delegation names another key than the one carried.", old, {**own("two", NOW - 60), "key": seed("three")},
+       {"verdict": "reject", "code": "key-mismatch"})
+
+    def sv(vid, desc, withheld, leaves, send):
+        out.append(vector(f"key-agreement/own-key-send-{vid}", "key-agreement", desc + " (spec-gap 251)", ["M§12.4"], ctx,
+                          {"check": "own-key-send", "withheld": withheld, "leaves": [{"device": d, "delegated_at": t} for d, t in leaves]},
+                          {"verdict": "accept", "send": send}))
+    sv("excluded-device-gone", "The revoked device has no leaf in the personal group.", {LAPTOP: at}, [(APH, NOW - 9000)], True)
+    sv("excluded-device-there", "It still has one: the key waits for the commit that removes it.", {LAPTOP: at},
+       [(APH, NOW - 9000), (LAPTOP, NOW - 5000)], False)
+    sv("delegated-at-the-revocation", "A delegation issued in the second of the revocation is covered by it.", {LAPTOP: at}, [(LAPTOP, at)], False)
+    sv("enrolled-again", "Delegated anew after the revocation: it is a device of the identity again.", {LAPTOP: at}, [(LAPTOP, at + 1)], True)
     return out
