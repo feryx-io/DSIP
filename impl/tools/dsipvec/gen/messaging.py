@@ -3084,6 +3084,15 @@ def first_contact_vectors():
                          (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
                          (grant_ev("g1", session=SENT), limited("g1"), ms([c(1), c(2)])),
                      ]))
+    out.append(trace("mailbox-dropped-contact-introduction-listed-both-ways",
+                     "The introduction to the dropped identity was listed both ways: both entries go, so the id admits nobody's "
+                     "grant.", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(introductions_sent=[SENT]), [macc(BPH, "cfg-in")], ms()),
+                         (drop(ALICE), [macc(BPH, "cfg-dc")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (carol_grant("g1", session=SENT), limited_c("g1"), ms([c(1), c(2)])),
+                     ]))
     out.append(trace("mailbox-dropped-contact-listed-in-the-same-message",
                      "What a message drops goes before what it lists is added: one that drops Alice and lists a grant held from "
                      "her leaves that entry alone.", grefs + ["M§5.7"], T, ctx, [
@@ -3105,6 +3114,17 @@ def first_contact_vectors():
                          (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 4)], ms([c(1), c(2), c(3), c(4)])),
                          (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 5)], ms([c(1), c(2), c(3), c(4), c(5)])),
                          (grant_ev("g1", session=HELD), limited("g1"), ms([c(1), c(2), c(3), c(4), c(5)])),
+                     ]))
+    out.append(trace("mailbox-held-grant-deposited-again-naming-anothers-introduction",
+                     "Alice deposits a grant the owner has listed as held from her. Its `session` names an introduction sent to "
+                     "Carol, which makes it no answer; its own id makes it one deposited again. Carol's answer is still awaited.",
+                     grefs + ["M§5.7"], T, ctx, [
+                         ({"config": {"id": uid("cfg-gh"), "device": BPH, "introductions": [{"id": SENT, "to": CAROL}],
+                                      "grants_held": [{"id": uid("g1"), "from": ALICE}]}}, [macc(BPH, "cfg-gh")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                         (carol_grant("g2", session=SENT), [acc_c(CPH, "g2", 4)], ms([c(1), c(2), c(3), c(4)])),
                      ]))
     out.append(trace("mailbox-introductions-answer-deposited-again",
                      "The grant that answers a listed introduction, deposited twice: its entry is the mailbox's own, and the "

@@ -7480,4 +7480,5 @@ Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without
 `mailbox-grant-following-an-introductions-answer`, `mailbox-grant-following-an-answer-from-nobody-named`,
 `mailbox-config-dropped-contacts-valid`, `-not-did-refused`, `mailbox-dropped-contact-is-first-contact-again`,
 `-introduction-entry-goes`, `-listed-in-the-same-message`, `mailbox-solicited-grant-deposited-again`,
-`mailbox-introductions-answer-deposited-again`.
+`mailbox-introductions-answer-deposited-again`, `mailbox-dropped-contact-introduction-listed-both-ways`,
+`mailbox-held-grant-deposited-again-naming-anothers-introduction`.

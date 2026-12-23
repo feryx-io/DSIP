@@ -730,17 +730,19 @@ An owner device configures its own mailbox:
   mailbox, and one that came through this mailbox unsolicited and that the device kept). It need not list one the
   mailbox has entered: an id listed again has one entry, with the `from` listed last, and an id whose entry a
   follower has replaced is entered anew. A device need not unlist one that has ended. A `grant` deposit that is solicited by
-  neither rule and whose own `id` is entered with its signer's identity as `from` is one deposited again (its first
+  neither rule (whatever its `session` names) and whose own `id` is entered with its signer's identity as `from` is one deposited again (its first
   `accepted` was lost): it is solicited too, changes no entry, and is stored as any other; a device that holds the
-  grant already ignores the copy. An id that has an introduction
+  grant already ignores the copy. The answer to an entry of `introductions_sent` alone, not being entered, is counted when
+  deposited again. An id that has an introduction
   entry is an introduction's and is not looked for among the grants held. The mailbox does not judge whether a listed grant is still live: the device does, when the follower reaches it (core §19.4). A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
 - `dropped_contacts` *(2.0, spec-gap 241)* lists identities the owner no longer keeps as contacts (at most 256 per
   message). The mailbox removes every entry of `grants_held` whose `from`, and every entry of `introductions` whose
-  `to`, is one of them (compared as strings), and only then adds what the same message lists. What such an identity
-  deposits next is unsolicited, whatever id it names. It is by identity and not by grant because the entry moves on
+  `to`, is one of them (compared as strings), with the entry of `introductions_sent` for the same id if there is one, and only then
+  adds what the same message lists. What such an identity deposits next is unsolicited, unless it names an id listed in
+  `introductions_sent` alone, which says nothing of whom it is for and is not reached. It is by identity and not by grant because the entry moves on
   with each follower, and the owner may not have seen the latest. A device sends it when its user blocks an identity,
   and lists nothing of an identity its user has blocked. It is not a block list: the mailbox keeps no record of it, items
-  already stored stay, and an identity listed again later is a contact again. An entry of `introductions_sent` names nobody and is not reached.
+  already stored stay, and an identity listed again later is a contact again.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).

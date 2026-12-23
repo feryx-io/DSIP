@@ -981,8 +981,8 @@ class Mailbox:
             del self.grants_held[e["session"]]
             self.grants_held[e["id"]] = e["sender_identity"]
             keys = []
-        elif e["kind"] == "grant" and self.grants_held.get(e["id"]) == e["sender_identity"]:
-            keys = []  # M§5.7 (spec-gap 241): the same grant deposited again, its first `accepted` lost
+        if keys and e["kind"] == "grant" and self.grants_held.get(e["id"]) == e["sender_identity"]:
+            keys = []  # M§5.7 (spec-gap 241): the same grant deposited again, whatever its `session` names by now
         for k in keys:  # §19.4: rate-limited per sender identity and per recipient inbox
             log = [t for t in self.intro_log.get(k, []) if t > self.now - self.intro_window]
             self.intro_log[k] = log
@@ -1176,7 +1176,9 @@ class Mailbox:
         self.revoked |= set(e.get("revoked_grants", []))
         dropped = set(e.get("dropped_contacts", []))  # M§5.7 (spec-gap 241): removed before this message's lists are added
         self.grants_held = {g: frm for g, frm in self.grants_held.items() if frm not in dropped}
-        self.introductions = {i: to for i, to in self.introductions.items() if to not in dropped}
+        gone = {i for i, to in self.introductions.items() if to in dropped}
+        self.introductions = {i: to for i, to in self.introductions.items() if i not in gone}
+        self.introductions_sent = [i for i in self.introductions_sent if i not in gone]
         self.introductions_sent += [i for i in e.get("introductions_sent", []) if i not in self.introductions_sent]
         self.introductions.update({i["id"]: i["to"] for i in e.get("introductions", [])})
         self.grants_held.update({g["id"]: g["from"] for g in e.get("grants_held", [])})
