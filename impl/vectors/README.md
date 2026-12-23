@@ -2444,7 +2444,8 @@ message payload has already passed the envelope pipeline; these vectors start af
 | `schema` | `schema` (a name in the wake set), `value` | `accept`, or `schema-invalid` |
 | `enrol` | `enrol` (a `wake-enrol` payload); `context.apps` (the `{provider, app}` pairs the gateway pushes for) | `accept {enrolment}`, or in order `schema-invalid` → `unsupported-app` |
 | `register` | `register` (a `wake-register` payload), `device` (its verified signer); `context.waker`, `context.now`, `context.gateways?` | `accept {registration}` or `accept {removed: true}`, or in order `schema-invalid` → `registration-invalid` → `waker-mismatch` → `registration-invalid` → `gateway-unknown` |
-| `gateway` | `wake` (a `wake` payload), `signer` (its verified `from`); `context.gateway`, `context.now`, `context.handles` | `accept {forward}`, or in order `schema-invalid` → `not-authorized` → `expired` |
+| `gateway` | `wake` (a `wake` payload), `signer` (its verified `from`); `context.gateway`, `context.now`, `context.handles` | `accept {forward}`, or in order `schema-invalid` → `not-authorized` → `registration-ended` → `expired` |
+| `gateway-revoke` | `revoke` (a `wake-revoke` payload, its `from` verified and its `to` this gateway, by the envelope pipeline); `context.now`, `context.handles` | `accept {revocation: {handle, waker, until}}`, or in order `schema-invalid` → `not-authorized` (W§5.3, spec-gap 243) |
 | `open-hint` | `sealed`, `session`, `secret_hex` | `accept {hint}`, or in order `sealed-alg-unsupported` → `sealed-open-failed` → `sealed-plaintext-invalid` |
 | `schedule` | `schedule` (a `hint-schedule` payload), `device` (its verified signer); `context.identity`, `context.now`, `context.held?`, `context.bundles` (the bundles the waker holds for the device) and what a `dht` vector's context has | `accept {schedule}` (`schedule.credentials` is the name of the bundle the message carried, when it carried one), or in order `schema-invalid` → `schedule-invalid` → `schedule-too-long` |
 | `schedule-trace` | `steps`, each `{event}` | per step `{emit, held}` |
@@ -2471,11 +2472,17 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
 - `gateway` (W§5.3): `context.handles` maps each handle the gateway issued to `{key, provider, app, token,
   environment?}`. `not-authorized` unless all hold: the registration verifies, its `handle` is in `handles`, its
   `key` is that entry's `key`, its `waker` is `input.signer`, its `gateway` is `context.gateway`, its `expires_at` >
-  `now` (the lifetime cap is not checked here). Then `expired` when `deliver_by` ≤ `now`. `forward` is `{provider,
+  `now`, and (spec-gap 243) `issued_at` < `expires_at` ≤ `issued_at` + 2,592,000 and `issued_at` ≤ `now` + 300. Then
+  `registration-ended` (`wake.registration-ended`) when `context.revoked` (optional; a list of `{handle, waker?, until}`,
+  what `gateway-revoke` results hold) has an entry with the registration's `handle`, with `until` > `now`, and with no
+  `waker` (or `waker: null`) or `waker` equal to `input.signer`; when the registration was signed plays no part. Then `expired` when `deliver_by` ≤ `now`. `forward` is `{provider,
   app, token, class, deliver_by, data}` from the handle's entry and the wake, plus `environment` (the entry's, default
   `production`) when the provider is `apns`. `class` is `call` for kind `call` or `call-ended` and `message` for any
   other kind. `data` is `{"dsip-wake": {kind, waker, session?, sealed?}}`: the wake's `kind` as sent, `waker` the
   signer, and `session` and `sealed` copied when the wake has them.
+- `gateway-revoke` (W§5.3, spec-gap 243): `schema-invalid` unless `input.revoke` matches `wake-revoke`; `not-authorized`
+  unless `handle` is in `context.handles` and that entry's `key` is the payload's `from`. `revocation` is `{handle,
+  waker, until}`: `waker` the payload's, `null` when it has none, and `until` = `now` + 2,592,300 (W-Registration, and the 300 s a registration may be issued ahead).
 - `open-hint` (W§6): `sealed-alg-unsupported` unless `sealed.alg` is `hpke-base-xwing-sha256-aes256gcm`;
   `sealed-open-failed` when `enc` or `ct` is not unpadded base64url, or HPKE base mode (§10.4's suite; RFC 9180) with
   the X-Wing seed `secret_hex`, `info` `dsip wake hint v1` and AAD the UTF-8 of `session` does not open;

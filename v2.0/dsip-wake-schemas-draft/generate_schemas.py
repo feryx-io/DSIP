@@ -98,6 +98,11 @@ SCHEMAS = {
         "environment": {"enum": ["production", "sandbox"]},
         "token": {"type": "string", "minLength": 1, "maxLength": 4096},
     }, ["provider", "app", "token"], "A device enrols a platform push token with a push gateway, signed by its wake key (W§3)."),
+    "wake-revoke": envelope_payload("wake-revoke", {
+        "from": {"$ref": "#/$defs/wakeKey"},
+        "handle": {"$ref": "#/$defs/handle"},
+        "waker": {"$ref": "#/$defs/did"},
+    }, ["handle"], "A device ends a waker's permission at the gateway, signed by the handle's wake key (W§5.3, spec-gap 243)."),
     "wake-accepted": envelope_payload("wake-accepted", {
         "in_reply_to": {"$ref": "#/$defs/ulid"},
         "handle": {"$ref": "#/$defs/handle"},

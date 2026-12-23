@@ -7392,3 +7392,31 @@ does not ask. Callers a device admits without a grant are not woken for under `g
 
 Vectors (hand-authored): `wake/trace-callers-*` (5), `wake/caller-*` (11), `wake/schema-register-callers-*` (3),
 `payload/invite-claims-presented-grant`, `payload/invite-claims-five`.
+
+## 243. W§5.3, W§4.3, W§9 — ending a waker's permission at the gateway
+
+**Found** 2026-12-20, reviewing W§5.3 with W§9. **Decided (2026-12-22, user): (a).**
+
+W§9: "A waker that misuses its registration is bounded by the gateway's rate limits and ended by the device's
+`remove`." `remove` is a `wake-register` sent to the waker (W§4.2); the gateway is never told and honours the
+registration it is shown until its `expires_at`. Separately, W§5.3 step 1 asked that the registration verify and
+that "its `expires_at` is after now", while W§4.2 step 3's bound (at most W-Registration, not issued ahead) was asked
+of the waker only, and `wake/gateway-lifetime-cap-not-checked` pinned that reading.
+
+Choices considered:
+
+- **(a)** a revocation to the gateway: `wake-revoke {handle, waker?}`, signed by the handle's wake key; the gateway
+  answers later wakes under it `wake.registration-ended` until W-Registration + 300 s after it came;
+- **(b)** a shorter W-Registration: bounds, does not end;
+- **(c)** re-enrolment ends older handles: the same state at the gateway, and every waker at once.
+
+**Chosen: (a)**, and the gateway holds a registration to W§4.2 step 3's bound. W§5.3 (steps 1–3, `wake-revoke`), W§9;
+`wake-revoke` schema; checks `gateway` (with `context.revoked`) and `gateway-revoke`. This changes one vector by
+hand: `wake/gateway-lifetime-cap-not-checked` (accept) is now `wake/gateway-lifetime-cap-checked`
+(`wake.not-authorized`). A device that returns to a revoked waker enrols again for a new handle. The 300 s are because
+a registration may be issued that far ahead (user, 2026-12-23): with W-Registration alone, one signed just before the
+revocation could outlive it.
+
+Vectors (hand-authored): `wake/gateway-registration-31-days`, `-30-days`, `-issued-ahead`, `-zero-life`,
+`wake/gateway-lifetime-cap-checked`, `wake/gateway-revoked-*` (5), `wake/gateway-revocation-over`,
+`wake/gateway-revoke-*` (6).

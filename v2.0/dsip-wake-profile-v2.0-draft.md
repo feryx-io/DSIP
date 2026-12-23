@@ -359,8 +359,21 @@ The gateway verifies the envelope (W§2.1), then refuses in this order:
 
 1. `wake.not-authorized` unless every one holds: `handle` is one it issued; the registration verifies (W§4.2 step 1)
    and its `key` is the handle's wake key; its `waker` is the `wake`'s `from`; its `gateway` is the gateway's own
-   DID; its `expires_at` is after now;
-2. `wake.expired` when `deliver_by` ≤ now.
+   DID; its times are those W§4.2 step 3 asks of a waker (`issued_at` < `expires_at` ≤ `issued_at` + W-Registration,
+   `expires_at` after now, `issued_at` ≤ now + 300 s; 2.0, spec-gap 243: the bound was asked of the waker only);
+2. `wake.registration-ended` when the device has revoked the waker at this gateway (below);
+3. `wake.expired` when `deliver_by` ≤ now.
+
+**`wake-revoke` (2.0, spec-gap 243).** A device ends a waker's permission at the gateway itself, whatever the waker
+does with a `remove`. It sends the gateway, as it sends `wake-enrol` (W§2.1) and signed by the same wake key, a
+`wake-revoke` with `handle` and, optionally, `waker` (a DID). The gateway refuses it with `wake.not-authorized` unless
+`handle` is one it issued and `from` is that handle's wake key, and otherwise answers `wake-accepted`. From then,
+and until W-Registration + 300 s after it received the revocation (a registration may be issued up to 300 s ahead,
+W§4.2 step 3, so by then none that could have been accepted when the revocation came is still live), it answers every `wake` under that handle from that waker, or from any waker when `waker` is absent, with
+`wake.registration-ended`, which a waker already acts on (W§4.3). A wake under a registration the device signs afterwards for
+the same handle and waker is answered the same until then: a device that returns to a waker enrols again and uses
+the new handle. A device SHOULD send `wake-revoke` when it sends `remove`, when it stops using a waker, and when a
+`remove` is not acknowledged. The gateway keeps the revocation across a restart (core §12.9).
 
 Otherwise it forwards to the handle's provider and answers `wake-accepted` with no `handle`. "Accepted" means
 handed to the provider, never delivered: neither APNs nor FCM reports delivery. The push's **class** is `call` for
@@ -433,7 +446,7 @@ the device registers again on its next binding.
 | `wake.unsupported-app` | the gateway does not push for this provider and app | error |
 | `wake.not-authorized` | the registration does not authorize this waker at this gateway | error |
 | `wake.expired` | `deliver_by` has passed | error |
-| `wake.registration-ended` | the provider no longer knows the platform token | error |
+| `wake.registration-ended` | the provider no longer knows the platform token, or the device revoked this waker at the gateway (W§5.3) | error |
 | `wake.schedule-invalid` | a scheduled hint does not verify, is not the device's identity's, or is out of order (W§4.5) | error |
 | `wake.schedule-too-long` | a scheduled hint is more than W-Schedule ahead, or the device would hold more than 256 | error |
 
@@ -442,7 +455,7 @@ the device registers again on its next binding.
 - `dsip-wake-provider`: shape `[a-z][a-z0-9-]*`; `apns`, `fcm`. A gateway refuses one it does not push through
   (`wake.unsupported-app`).
 - `dsip-wake-kind`: shape `[a-z][a-z0-9-]*`; `call`, `call-ended`, `message`; fallback `message`.
-- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `hint-schedule`.
+- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `wake-revoke`, `hint-schedule`.
 - `dsip-profile`: `wake/0.1`.
 - DID service type `DSIPWake`.
 
@@ -453,7 +466,7 @@ the device registers again on its next binding.
   (W§6), or any content. This is the platform dependency §13.3 states, for delivery latency and not for trust.
 - **The waker learns** the gateway, so which app the device runs; it already holds the traffic.
 - **A handle alone wakes nothing**: the gateway needs a registration, signed by the handle's wake key, naming the
-  waker that signed the wake. A waker that misuses its registration is bounded by the gateway's rate limits and
+  waker that signed the wake. A waker that misuses its registration is bounded by the gateway's rate limits, ended at the gateway by the device's `wake-revoke` (W§5.3), and
   ended by the device's `remove`.
 - **A false wake** (one with nothing held) costs battery and, on iOS, a call shown and ended. Rate limits bound it.
 - **No authority** (§8.1): a wake and its hint prove nothing; only verified DSIP traffic does.
