@@ -245,7 +245,7 @@ The waker verifies the envelope as any message on the binding, then, in this ord
    otherwise `wake.schedule-too-long`.
 
 The checks of 1 and 2 are made of every hint before 3 is looked at. A waker checks nothing else of a hint: any device
-of the identity may have signed it, and its `seq` need not be its `issued_at`.
+of the identity may have signed it. (That its `seq` is its `issued_at` is part of verifying it: Hints Profile §2, spec-gap 233.)
 
 It answers `wake-accepted` and keeps the hints for the device, by `seq`: one it already holds with the same `seq` is
 replaced. A mailbox treats `hint-schedule` as an owner operation (M§4.1), as it does `wake-register`.

@@ -419,6 +419,9 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
         # decides a re-observed hint.
         if ea - ia > HINT_MAX_VALIDITY_S:
             return Verdict.reject("hint-validity"), None
+        seq = p.get("seq")
+        if isinstance(seq, int) and not isinstance(seq, bool) and seq != ia:
+            return Verdict.reject("hint-seq"), None  # Hints §2 (spec-gap 233): a hint's seq is its issued_at
         if ia > ctx.now + REPLAY_WINDOW_S:
             return Verdict.reject("replay-window"), None
     elif msg_type == "presence":

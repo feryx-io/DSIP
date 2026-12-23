@@ -7307,3 +7307,29 @@ the sender's identity, its own, and those it holds links for; a relay: the sende
 device; a mailbox: those it serves, the sender's identity, and those with a bound device), and how many presented
 revocations it keeps per subject (dsip-rs: 8, the earliest `revoked_at` giving way). A reader sees a revocation in a
 bundle only while a hint naming that bundle is live, since a node returns only the bundles its returned hints name.
+
+## 233. Hints §2, §4, W§4.5 — the range of a hint's `seq`
+
+**Found** 2026-12-20, reviewing the hints profile. **Decided (2026-12-22, user): (a).**
+
+Hints §2: "`seq` MUST be strictly increasing per subject across publications. Using `issued_at` as `seq` satisfies
+this". §4 step 4: "higher `seq` replaces". The schema asks an integer ≥ 0, and W§4.5 said of a scheduled hint that
+"its `seq` need not be its `issued_at`". Nothing tied `seq` to a clock, while `issued_at` is held to now + 300 s:
+among a subject's devices the profile's only order was "the latest clock wins", and `seq` was not held to it.
+
+Choices considered:
+
+- **(a)** `seq` is `issued_at`: another integer is refused (`hint-seq`, after `hint-validity`) by nodes, readers and
+  wakers. The member stays on the wire and §8.3 reads unchanged;
+- **(b)** a window, `issued_at ≤ seq ≤ issued_at + 300`: room to order two hints of one second, a case §8.3 already
+  answers;
+- **(c)** `seq ≤ now + 300` at the verifier: a stored hint's validity would depend on when it is read.
+
+**Chosen: (a).** Hints §2; W§4.5; vectors README (`hint-seq`, stage 9). Every `dht/` and `wake/` hint in the suite
+now has `seq` = `issued_at` (their expectations are unchanged; the three ordering vectors order by time).
+`wake/schedule-accepted-seq-not-issued-at` is gone: its input is now `wake/schedule-seq-not-issued-at`, refused.
+Publishers move first: a node that enforces refuses a hint numbered any other way.
+
+Vectors (hand-authored): `dht/seq-above-issued-at`, `-below-issued-at`, `-small-counter`, `-far-above`,
+`-of-a-future-hint`, `dht/seq-is-issued-at-ahead`, `dht/seq-wrong-and-validity-over-cap`,
+`dht/seq-wrong-and-too-far-ahead`, `wake/schedule-seq-not-issued-at`.
