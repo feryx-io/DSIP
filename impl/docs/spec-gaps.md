@@ -7468,11 +7468,27 @@ Choices considered:
 
 **Chosen: (a).** M§5.7 (`grants_held`), M§14.1; `mailbox-config` schema; vectors README (kind `messaging`, mailbox
 trace). An id is looked for among the introductions first. The mailbox learns nothing it does not see already.
+The mailbox enters the grant that answers an introduction listed with its `to` (user, 2026-12-23): as first written neither
+it nor the device did, and the first grant after an introduction's answer was still counted. An answer to an entry of
+`introductions_sent` alone is not entered, since anyone's grant consumes that one; the device lists it.
+Two more (user, 2026-12-23). `mailbox-config` `dropped_contacts: [identity]` takes an identity's entries out, for a contact
+the owner has since blocked, whose followers were otherwise solicited for good; by identity, since the owner may not have
+seen the id of the latest entry. And a solicited grant deposited again after a lost `accepted` is solicited while its own id
+is entered from that identity: its first deposit had consumed or replaced the entry it names, so the retry was counted.
+And (user, 2026-12-23) M§4.4: such followers and repeats count toward the owner's quota and are refused at it. Spec-gap 99
+exempted grants because the §19.4 inbox bounds them, which these are outside of. The one answer to an introduction and
+anything unsolicited stay exempt, so a full mailbox still tells a stranger nothing.
 Order of deployment: mailboxes before clients (the schema must admit the member).
 
 Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
 `messaging/mailbox-grant-following-a-held-grant`, `-from-another-identity`, `mailbox-grant-following-an-unlisted-grant`,
-`mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`.
+`mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`,
+`mailbox-grant-following-an-introductions-answer`, `mailbox-grant-following-an-answer-from-nobody-named`,
+`mailbox-config-dropped-contacts-valid`, `-not-did-refused`, `mailbox-dropped-contact-is-first-contact-again`,
+`-introduction-entry-goes`, `-listed-in-the-same-message`, `mailbox-solicited-grant-deposited-again`,
+`mailbox-introductions-answer-deposited-again`, `mailbox-dropped-contact-introduction-listed-both-ways`,
+`mailbox-held-grant-deposited-again-naming-anothers-introduction`, `mailbox-quota-counts-a-contacts-grants`,
+`mailbox-quota-does-not-apply-to-an-introductions-answer`.
 
 ## 240. §19.4, §13.3, M§14.1 — the per-inbox limit on introductions
 
@@ -7501,15 +7517,27 @@ by tier is a MAY and is not modelled; an unsolicited grant is held in the same b
 introduction; when nothing is held, the inbox's rate limit holds the new one (there is nothing it would bound). No
 wire change. The relay trace models no introduction limits, before or after: the rule is pinned at the mailbox.
 
+Added (user, 2026-12-23), §13.3: at a relay's per-recipient bound an envelope of any other type takes the place of the
+oldest introduction held for that recipient. As first written introductions gave way only to each other, so enough of
+them still had a contact's `invite` refused, and told its sender that the store was full. The relay trace models no
+bound, so this is prose and each relay's own tests.
+And M§14.1: first contact `to` a device registered for a served identity is held in the identity's inbox, as at a relay,
+and a device takes a delivered one addressed to its identity or to any device of it (it named identities only, so such a
+deposit was held and then read by nobody); and the `accepted` for first contact carries no `cursor`, which only a held
+deposit had. A mailbox trace keeps the cursor in its emission, as the trace's way to say what was held.
+
 This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-per-inbox` →
 `mailbox-introduction-inbox-limit-oldest-gives-way`, `mailbox-introduction-inbox-bound-silent` →
 `mailbox-introduction-inbox-bound-oldest-gives-way`, and the last step of
 `mailbox-grant-from-another-identity-is-unsolicited` and of
-`mailbox-grant-following-a-held-grant-from-another-identity`.
+`mailbox-grant-following-a-held-grant-from-another-identity`. Spec-gap 241's later vectors are written for this rule here:
+`mailbox-grant-following-an-introductions-answer`, `mailbox-introductions-answer-deposited-again` and
+`mailbox-dropped-contact-introduction-listed-both-ways` end with another identity's grant held in the oldest one's place.
 
 Vectors (hand-authored): those four, `messaging/mailbox-introduction-with-a-token-is-outside-the-bounds`,
 `mailbox-introduction-inbox-limit-passes-with-its-window`, `mailbox-unsolicited-grant-is-held-in-the-same-bound`,
-`mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`.
+`mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`,
+`mailbox-introduction-inboxes-apart`.
 
 ## 245. Hints §4, §7 — what a node does when its store is full
 
