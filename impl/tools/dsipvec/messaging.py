@@ -990,21 +990,33 @@ class Mailbox:
             if e["recipient"] in self.serves and self._over_quota(e):
                 return self._error(e["from"], e["id"], "mailbox.quota-exceeded")
             contacts, keys = True, []
-        for k in keys:  # §19.4: rate-limited per sender identity and per recipient inbox
-            log = [t for t in self.intro_log.get(k, []) if t > self.now - self.intro_window]
-            self.intro_log[k] = log
+        # §19.4 (spec-gap 240): an introduction bearing a valid contact token is outside the limit and the bounds
+        counted = bool(keys) and not (e["kind"] == "introduction" and e.get("token") is True)
+
+        def window(k: str) -> list:
+            self.intro_log[k] = [t for t in self.intro_log.get(k, []) if t > self.now - self.intro_window]
+            return self.intro_log[k]
+        if counted:  # §19.4: the sender's own limit is the only one answered
+            log = window("sender:" + e["sender_identity"])
             if len(log) >= self.intro_limit:
                 return [{"error": {"to": e["from"], "in_reply_to": e["id"], "reason": "policy.rate-limited",
                                    "retry_after": log[0] + self.intro_window - self.now}}]
-        for k in keys:
-            self.intro_log[k].append(self.now)
+            log.append(self.now)
         accepted = [{"accepted": {"to": e["from"], "in_reply_to": e["id"]}}]
         if e["recipient"] not in self.serves:
             return accepted  # §19.4 anti-enumeration: accepted and dropped, indistinguishable from delivery
-        pending = sum(1 for it in self.items if it["class"] == e["kind"])
-        if e["kind"] == "introduction" and pending >= self.inbox_cap:
-            return accepted  # §19.4 bounded inbox: held no further, silently
-        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"size": e.get("size", 0)} if contacts else {}))
+        if counted:
+            # §19.4 (spec-gap 240): the inbox bounds what is held and never answers. At its rate or its hold bound
+            # the oldest counted item held gives way to the new one.
+            log = window("inbox:" + e["recipient"])
+            held = [it for it in self.items if it.get("counted") == e["recipient"]]  # the inbox is the recipient's
+            if held and (len(log) >= self.intro_limit or len(held) >= self.inbox_cap):
+                self.items.remove(held[0])
+            elif len(held) >= self.inbox_cap:
+                return accepted  # a bound of 0 holds nothing
+            log.append(self.now)
+        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"counted": e["recipient"]} if counted else {}),
+                                **({"size": e.get("size", 0)} if contacts else {}))
         return [{"accepted": {"to": e["from"], "in_reply_to": e["id"], "cursor": c}}] + pushes
 
     def _advance(self, n: int) -> list:

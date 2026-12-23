@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-dropped-contact-introduction-listed-both-ways",
   "format": 1,
   "kind": "messaging",
-  "description": "The introduction to the dropped identity was listed both ways: both entries go, so the id admits nobody's grant.",
+  "description": "The introduction to the dropped identity was listed both ways: both entries go, so a grant that names it is unsolicited: it is counted, and the oldest counted item gives way to it.",
   "spec_ref": [
     "§19.4",
     "M§14.1",
@@ -173,18 +173,17 @@
       {
         "emit": [
           {
-            "error": {
+            "accepted": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00J1XCHR8G1856E6KZ",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
+              "cursor": "c:0000000000000003"
             }
           }
         ],
         "state": {
           "items": [
-            "c:0000000000000001",
-            "c:0000000000000002"
+            "c:0000000000000002",
+            "c:0000000000000003"
           ],
           "groups": {},
           "key_packages": {}

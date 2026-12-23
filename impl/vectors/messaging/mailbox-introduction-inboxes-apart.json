@@ -1,18 +1,18 @@
 {
-  "vector": "messaging/mailbox-introduction-rate-limited-per-inbox",
+  "vector": "messaging/mailbox-introduction-inboxes-apart",
   "format": 1,
   "kind": "messaging",
-  "description": "And per recipient inbox, whoever sends them.",
+  "description": "The inbox is the recipient's: with a bound of one, an introduction for another identity the mailbox serves is held beside Bob's, and the next one for Bob takes the place of Bob's.",
   "spec_ref": [
-    "§19.4",
-    "M§14.3"
+    "§19.4"
   ],
   "context": {
     "component": "mailbox",
     "mailbox": "did:web:mbx.bob.example",
     "owner": "did:web:example.com:users:bob",
     "serves": [
-      "did:web:example.com:users:bob"
+      "did:web:example.com:users:bob",
+      "did:web:carol.example"
     ],
     "devices": [
       "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
@@ -25,9 +25,8 @@
     "pending_group_max_items": 2,
     "groups": {},
     "key_packages": {},
-    "intro_limit": 2,
-    "intro_window": 3600,
-    "inbox_cap": 3
+    "intro_limit": 10,
+    "inbox_cap": 1
   },
   "input": {
     "check": "mailbox-trace",
@@ -36,8 +35,8 @@
         "event": {
           "first_contact": {
             "id": "01K742SG003WS0123XMAGGPR03",
-            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
-            "sender_identity": "did:web:carol.example",
+            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "sender_identity": "did:web:alice.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "introduction",
             "expires_at": 1760604800
@@ -50,7 +49,7 @@
             "id": "01K742SG0055MGNM3TPHV17TCE",
             "from": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
             "sender_identity": "did:web:mallory.example",
-            "recipient": "did:web:example.com:users:bob",
+            "recipient": "did:web:carol.example",
             "kind": "introduction",
             "expires_at": 1760604800
           }
@@ -60,8 +59,8 @@
         "event": {
           "first_contact": {
             "id": "01K742SG00S34SVRJ50T8PEQES",
-            "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
-            "sender_identity": "did:web:alice.example",
+            "from": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
+            "sender_identity": "did:web:mallory.example",
             "recipient": "did:web:example.com:users:bob",
             "kind": "introduction",
             "expires_at": 1760604800
@@ -76,7 +75,7 @@
         "emit": [
           {
             "accepted": {
-              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
               "in_reply_to": "01K742SG003WS0123XMAGGPR03",
               "cursor": "c:0000000000000001"
             }
@@ -112,18 +111,17 @@
       {
         "emit": [
           {
-            "error": {
-              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+            "accepted": {
+              "to": "did:dsip:frvz3au36of2vt624zpy6ud4ch7pd3g4dm4uks4zqlmhp4kwik5a",
               "in_reply_to": "01K742SG00S34SVRJ50T8PEQES",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
+              "cursor": "c:0000000000000003"
             }
           }
         ],
         "state": {
           "items": [
-            "c:0000000000000001",
-            "c:0000000000000002"
+            "c:0000000000000002",
+            "c:0000000000000003"
           ],
           "groups": {},
           "key_packages": {}

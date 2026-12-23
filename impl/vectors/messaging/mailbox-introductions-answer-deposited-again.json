@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-introductions-answer-deposited-again",
   "format": 1,
   "kind": "messaging",
-  "description": "The grant that answers a listed introduction, deposited twice: its entry is the mailbox's own, and the second is solicited. Carol's grant under the same id is not hers to repeat, and is counted.",
+  "description": "The grant that answers a listed introduction, deposited twice: its entry is the mailbox's own, and the second is solicited. Carol's grant under the same id is not hers to repeat: it is counted, and the oldest counted item gives way to it.",
   "spec_ref": [
     "§19.4",
     "M§14.1",
@@ -211,20 +211,19 @@
       {
         "emit": [
           {
-            "error": {
+            "accepted": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00J1XCHR8G1856E6KZ",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
+              "cursor": "c:0000000000000005"
             }
           }
         ],
         "state": {
           "items": [
-            "c:0000000000000001",
             "c:0000000000000002",
             "c:0000000000000003",
-            "c:0000000000000004"
+            "c:0000000000000004",
+            "c:0000000000000005"
           ],
           "groups": {},
           "key_packages": {}

@@ -1007,11 +1007,11 @@ identity with no registration yet was waiting — and an acknowledgement from on
 nothing (spec-gap 87).
 An external joiner's identity is not sent its own commit unless it was already a member.
 
-**Mailbox events the table leaves out**: `first_contact {id, from, sender_identity, recipient, kind: introduction|grant,
-expires_at}` (spec-gap 54) — rate-limited per sender identity and per recipient inbox at `context.intro_limit` (at least 1) per
-`intro_window` (`error policy.rate-limited {retry_after}`, the seconds until the oldest counted deposit leaves the window;
-both kinds count and both are limited, except a solicited grant — below), then accepted **without a cursor** for an unserved recipient or an inbox already
-holding `inbox_cap` introductions, else stored until `expires_at` (kept a second before it, dropped at it, spec-gap 141); `forward {id, device,
+**Mailbox events the table leaves out**: `first_contact {id, from, sender_identity, recipient, kind: introduction|grant, expires_at, token?}` (spec-gap 54; spec-gap 240). A deposit is *counted* unless it is a solicited grant (below) or an introduction with `token: true` (it bears a contact token the mailbox found valid; `token` on a grant means nothing). In order:
+(1) a counted deposit whose sender identity has `context.intro_limit` (at least 1) counted deposits in the last `intro_window` seconds (a deposit made at `t` is in the window while `t` > now − `intro_window`) is answered `error policy.rate-limited {retry_after}`, the seconds until the oldest of them leaves the window, and nothing else happens; otherwise it is added to the sender's count;
+(2) for a recipient the mailbox does not serve: accepted **without a cursor**, nothing held;
+(3) a counted deposit, with *held* the counted items the mailbox holds for this recipient (introductions and grants alike) and *recent* the counted deposits stored for this recipient in the window (a deposit counts for its window whether or not its item is still held): when held is not empty and (recent ≥ `intro_limit` or held ≥ `inbox_cap`), the oldest held item (the lowest cursor) is removed, silently; else when `inbox_cap` is 0 the deposit is accepted **without a cursor** and not held (with nothing held and a bound above 0 it goes on to step 4, whatever recent is);
+(4) the deposit is stored until `expires_at` (kept a second before it, dropped at it, spec-gap 141), counted for the inbox when it is a counted one, and accepted with its cursor (in the trace only: on the wire the `accepted` for first contact carries none, M§14.1). The inbox's limit is never answered. `recipient` is an identity; `forward {id, device,
 identity, group, to}` (spec-gap 45) → `{"forward": {to, id}}`, or `policy.blocked` (not the owner's device) /
 `mailbox.unknown-group` (unregistered group, or `to` is not its hub); `forward_failed {id, device, to}` → `error
 mailbox.hub-unreachable` (spec-gap 72). Other emissions: `{"handover_expired": {group, hub: the OLD hub, missing}}`

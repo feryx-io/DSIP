@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-grant-from-another-identity-is-unsolicited",
   "format": 1,
   "kind": "messaging",
-  "description": "The introduction went to Carol. A grant naming it from Alice is not its answer: it takes the introduction budget like any unsolicited grant, twice stored and then limited, and the entry stays, so Carol's grant, which is the answer, is stored whatever the inbox has taken (spec-gap 239).",
+  "description": "The introduction went to Carol. A grant naming it from Alice is not its answer: it takes the introduction budget like any unsolicited grant, twice stored and then limited, and the entry stays, so Carol's grant, which is the answer, is stored whatever the inbox has taken (spec-gap 239). Her second grant naming it finds no entry and is unsolicited: stored at the inbox's limit, the oldest counted item giving way (spec-gap 240; it was answered policy.rate-limited).",
   "spec_ref": [
     "§19.4",
     "M§14.1",
@@ -212,19 +212,18 @@
       {
         "emit": [
           {
-            "error": {
+            "accepted": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00ZFSCJRKBQV3TB55W",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
+              "cursor": "c:0000000000000004"
             }
           }
         ],
         "state": {
           "items": [
-            "c:0000000000000001",
             "c:0000000000000002",
-            "c:0000000000000003"
+            "c:0000000000000003",
+            "c:0000000000000004"
           ],
           "groups": {},
           "key_packages": {}

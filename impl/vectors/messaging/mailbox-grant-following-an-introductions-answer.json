@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-grant-following-an-introductions-answer",
   "format": 1,
   "kind": "messaging",
-  "description": "Alice answers the introduction the owner sent her: the mailbox enters her grant as one the owner holds. What she sends next follows it and is stored though the inbox is over its budget; Carol's grant naming it is unsolicited (spec-gap 241).",
+  "description": "Alice answers the introduction the owner sent her: the mailbox enters her grant as one the owner holds. What she sends next follows it and is stored though she is over her budget; Carol's grant naming it is unsolicited, and the oldest counted item gives way to it (spec-gaps 240, 241).",
   "spec_ref": [
     "§19.4",
     "M§14.1",
@@ -220,30 +220,9 @@
       {
         "emit": [
           {
-            "error": {
+            "accepted": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00BMB1BK2WZ11D7HJ9",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
-            }
-          }
-        ],
-        "state": {
-          "items": [
-            "c:0000000000000001",
-            "c:0000000000000002",
-            "c:0000000000000003"
-          ],
-          "groups": {},
-          "key_packages": {}
-        }
-      },
-      {
-        "emit": [
-          {
-            "accepted": {
-              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
-              "in_reply_to": "01K742SG00EYB5G17TPCWHV63F",
               "cursor": "c:0000000000000004"
             }
           }
@@ -251,7 +230,6 @@
         "state": {
           "items": [
             "c:0000000000000001",
-            "c:0000000000000002",
             "c:0000000000000003",
             "c:0000000000000004"
           ],
@@ -264,7 +242,7 @@
           {
             "accepted": {
               "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
-              "in_reply_to": "01K742SG0077VK8EY0AFQXN5TC",
+              "in_reply_to": "01K742SG00EYB5G17TPCWHV63F",
               "cursor": "c:0000000000000005"
             }
           }
@@ -272,10 +250,31 @@
         "state": {
           "items": [
             "c:0000000000000001",
-            "c:0000000000000002",
             "c:0000000000000003",
             "c:0000000000000004",
             "c:0000000000000005"
+          ],
+          "groups": {},
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+              "in_reply_to": "01K742SG0077VK8EY0AFQXN5TC",
+              "cursor": "c:0000000000000006"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006"
           ],
           "groups": {},
           "key_packages": {}

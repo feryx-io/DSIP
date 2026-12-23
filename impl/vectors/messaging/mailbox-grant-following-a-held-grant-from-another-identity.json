@@ -2,7 +2,7 @@
   "vector": "messaging/mailbox-grant-following-a-held-grant-from-another-identity",
   "format": 1,
   "kind": "messaging",
-  "description": "The held grant is Carol's. Alice's grants naming it are unsolicited: two stored, the third limited, and the entry stays, so Carol's follower is stored whatever the inbox has taken. Carol's next grant naming the first one again finds no entry and is limited (spec-gap 241).",
+  "description": "The held grant is Carol's. Alice's grants naming it are unsolicited: two stored, the third limited, and the entry stays, so Carol's follower is stored whatever the inbox has taken. Carol's next grant naming the first one again finds no entry and is unsolicited: stored at the inbox's limit, the oldest counted item giving way (spec-gaps 241, 240).",
   "spec_ref": [
     "§19.4",
     "M§14.1",
@@ -212,19 +212,18 @@
       {
         "emit": [
           {
-            "error": {
+            "accepted": {
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00ZFSCJRKBQV3TB55W",
-              "reason": "policy.rate-limited",
-              "retry_after": 3600
+              "cursor": "c:0000000000000004"
             }
           }
         ],
         "state": {
           "items": [
-            "c:0000000000000001",
             "c:0000000000000002",
-            "c:0000000000000003"
+            "c:0000000000000003",
+            "c:0000000000000004"
           ],
           "groups": {},
           "key_packages": {}
