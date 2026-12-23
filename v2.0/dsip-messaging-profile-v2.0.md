@@ -322,7 +322,11 @@ leaves no pending group. A redelivery of an item already held (M§9.3) stores no
 for quota. A `group-info` deposit is checked with the GroupInfo it would replace still counted: nothing is
 removed unless the deposit is accepted. Introductions and grants held for first contact (M§14.1) are
 neither counted nor refused for quota; they stay bounded by the §19.4 inbox, so a full mailbox reveals
-nothing about its owner to a stranger.
+nothing about its owner to a stranger. *(2.0, spec-gap 241)* The §19.4 inbox does not bound what an existing contact
+sends, so the quota does: a `grant` that is solicited because it follows a grant the owner holds, or because it is
+deposited again (M§5.7), is counted, and is refused `mailbox.quota-exceeded` like a message when it would take the owner
+past the quota. A deposit so refused changes no entry of `grants_held`, so the same grant is solicited when it is tried
+again. The first deposit of the grant that answers an introduction is neither counted nor refused.
 
 ## M§5 Messages
 
@@ -728,9 +732,26 @@ An owner device configures its own mailbox:
   `from` is what an existing contact sends (a renewal, a changed share or card, a re-grant for a rotated key), not
   a request: it is solicited (M§14.1), and its own `id` takes the listed entry's place, so the grant that follows
   it is solicited in turn without the device listing anything. From anyone else it is an unsolicited grant and
-  the entry stays. A device lists a grant when it comes to hold it by any other way than through this mailbox
-  (over a relay, or at another mailbox), and need not unlist one. An id that has an introduction
+  the entry stays. The mailbox enters one grant itself: when a grant answers an entry of `introductions`, the grant's
+  own `id` is entered with the answering identity as its `from`, so what a contact made by introduction sends next is
+  solicited too. A grant that answers an entry of `introductions_sent` alone is not entered: that entry does not say whose
+  answer was expected. A device lists every other grant it comes to hold (one that came over a relay or at another
+  mailbox, and one that came through this mailbox unsolicited and that the device kept). It need not list one the
+  mailbox has entered: an id listed again has one entry, with the `from` listed last, and an id whose entry a
+  follower has replaced is entered anew. A device need not unlist one that has ended. A `grant` deposit that is solicited by
+  neither rule (whatever its `session` names) and whose own `id` is entered with its signer's identity as `from` is one deposited again (its first
+  `accepted` was lost): it is solicited too, changes no entry, and is stored as any other; a device that holds the
+  grant already ignores the copy. The answer to an entry of `introductions_sent` alone, not being entered, is counted when
+  deposited again. An id that has an introduction
   entry is an introduction's and is not looked for among the grants held. The mailbox does not judge whether a listed grant is still live: the device does, when the follower reaches it (core §19.4). A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
+- `dropped_contacts` *(2.0, spec-gap 241)* lists identities the owner no longer keeps as contacts (at most 256 per
+  message). The mailbox removes every entry of `grants_held` whose `from`, and every entry of `introductions` whose
+  `to`, is one of them (compared as strings), with the entry of `introductions_sent` for the same id if there is one, and only then
+  adds what the same message lists. What such an identity deposits next is unsolicited, unless it names an id listed in
+  `introductions_sent` alone, which says nothing of whom it is for and is not reached. It is by identity and not by grant because the entry moves on
+  with each follower, and the owner may not have seen the latest. A device sends it when its user blocks an identity,
+  and lists nothing of an identity its user has blocked. It is not a block list: the mailbox keeps no record of it, items
+  already stored stay, and an identity listed again later is a contact again.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).
@@ -1990,7 +2011,7 @@ when deposited (signature, delegation, the 32,768-byte cap, or 45,056 bytes for 
 and lists `profile-card/1.0` when the mailbox's `hello` advertises `introduction_max_bytes`, §19.4; validity), rate-limits per sender identity (`policy.rate-limited` with `retry_after`) and per recipient inbox (never answered: at that limit, and at its bounded inbox, the oldest counted item held gives way to the new one; core §19.4, spec-gap 240), accepts an introduction for an identity it does not serve exactly as it accepts a held one and then drops it, and holds what it keeps only until the envelope's `expires_at`. (spec-gap 81) The rate limits cover whatever
 is deposited this way, with one exception: a `grant` whose `session` names an introduction the owner sent
 (`mailbox-config` `introductions` or `introductions_sent`, M§5.7) is solicited — it is not counted and not limited, and it consumes the
-entry, so one introduction admits one answer; *(2.0, spec-gap 239)* for an entry that names whom the introduction went to, only a grant signed for that identity is. *(2.0, spec-gap 241)* A `grant` that follows a grant the owner holds (`grants_held`, M§5.7), signed for the identity that issued that grant, is solicited likewise, and takes its place in the list. Any other `grant` is an unsolicited write into the mailbox and takes the introduction budget, per sender identity and per recipient inbox, exactly like an introduction, is held in the same bound, and gives way like one; a solicited grant is in neither count and does not give way. A device renders a delivered
+entry, so one introduction admits one answer; *(2.0, spec-gap 239)* for an entry that names whom the introduction went to, only a grant signed for that identity is. *(2.0, spec-gap 241)* A `grant` that follows a grant the owner holds (`grants_held`, M§5.7), signed for the identity that issued that grant, is solicited likewise, and takes its place in the list; the grant that answers an introduction listed with whom it went to is entered there by the mailbox. One deposited again is solicited while its own `id` is entered there. Any other `grant` is an unsolicited write into the mailbox and takes the introduction budget, per sender identity and per recipient inbox, exactly like an introduction, is held in the same bound, and gives way like one; a solicited grant is in neither count and does not give way. *(2.0, spec-gap 240)* The `accepted` that answers a first-contact deposit carries no `cursor`, whether or not the deposit is held: a cursor would tell the two apart, and counts what the owner receives. The inbox is the recipient identity's (core §19.4): first contact `to` a device registered here for a served identity is held in that identity's inbox, and a device takes a delivered one that is `to` its identity, `to` itself, or `to` another device it can verify as its identity's. A device renders a delivered
 introduction as a request, never as a message, and verifies a delivered grant as a credential: its
 signature and the binding of its signer to `from`, not its delivery window, which has passed.
 
@@ -2075,8 +2096,8 @@ The §19.2 hooks apply to messaging as follows:
   `mailbox.admission-refused` per binding, so codes cannot be found by trying.
 - Hubs MUST rate-limit per member identity.
 - Quota is `mailbox.quota-exceeded` with `retry_after` where meaningful.
-- Blocking an identity locally ends rendering, and the client SHOULD revoke that identity's grants
-  (M§5.7) and leave shared direct conversations.
+- Blocking an identity locally ends rendering, and the client SHOULD revoke that identity's grants, drop it from
+  the mailbox's lists of contacts (`dropped_contacts`, M§5.7) and leave shared direct conversations.
 - Because every sender is a persistent cryptographic identity (§5.2), reputation and blocklists
   attach to something that cannot be spoofed like a telephone number. Minting new identities is
   still cheap; see §19 on Sybil resistance.
