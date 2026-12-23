@@ -533,7 +533,8 @@ export class Mailbox implements Machine {
     // accepted whether or not the item is still held
     if (typeof s["ack_through"] === "string" && !this.known(s["ack_through"])) return this.error(device, id, "mailbox.cursor-invalid");
     if (typeof s["ack_through"] === "string") {
-      this.acks.set(device, s["ack_through"]);
+      // M§4.4: what a device has acknowledged stays so; a later, lower `ack_through` takes nothing back
+      if (s["ack_through"] > (this.acks.get(device) ?? "")) this.acks.set(device, s["ack_through"]);
       // M§4.4 queue mode: an item is deleted once every registered device has acknowledged it
       if (this.mode === "queue") {
         this.items = this.items.filter((i) => !this.devices.every((d) => (this.acks.get(d) ?? "") >= i.cursor));
