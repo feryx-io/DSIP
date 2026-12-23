@@ -264,6 +264,10 @@ MESSAGES = {
             "required": ["id", "from"], "additionalProperties": False},
             "description": "Grants the owner holds, each with the identity that issued it (M§5.7, spec-gap 241): a "
                            "grant deposit from that identity that follows one is solicited."},
+        "dropped_contacts": {"type": "array", "maxItems": 256, "items": {"$ref": "#/$defs/did"},
+                             "description": "Identities the owner no longer keeps as contacts (M§5.7, spec-gap 241): the "
+                                            "entries of introductions sent to them and of grants held from them are "
+                                            "removed, before this message's own lists are added."},
         "release": {"type": "boolean",
                     "description": "true ends the identity's enrolment at this mailbox (M§4.1, spec-gap 130); the "
                                    "other fields are not applied. false is the same as absent."},
