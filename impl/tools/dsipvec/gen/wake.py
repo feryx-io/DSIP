@@ -364,7 +364,7 @@ def gateway_vectors() -> list[dict]:
         out.append(wv(f"gateway-{vid}", desc, ["W§5.3"], {"check": "gateway", "wake": p, "signer": signer}, expect,
                       {**ctx, "revoked": revoked}))
     ended = refused("wake.registration-ended")
-    until = NOW + 2_592_000
+    until = NOW + 2_592_300  # W-Registration, and the 300 s a registration may be issued ahead
     rgv("revoked-waker", "The device revoked this waker under this handle: its wake is answered "
         "wake.registration-ended (spec-gap 243).", nos, ended, [{"handle": HANDLE, "waker": RELAY, "until": until}])
     rgv("revoked-another-waker", "A revocation naming another waker of the handle changes nothing for this one.", nos,
@@ -374,7 +374,7 @@ def gateway_vectors() -> list[dict]:
         [{"handle": HANDLE, "waker": None, "until": until}])
     rgv("revoked-another-handle", "A revocation of another handle.", nos,
         fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}), [{"handle": HANDLE2, "waker": None, "until": until}])
-    rgv("revocation-over", "A revocation is kept until W-Registration after it came: at `until` it no longer refuses.", nos,
+    rgv("revocation-over", "A revocation is kept until W-Registration + 300 s after it came: at `until` it no longer refuses.", nos,
         fwd("call", {"kind": "call", "waker": RELAY, "session": SESSION}), [{"handle": HANDLE, "waker": RELAY, "until": NOW}])
     rgv("revoked-and-unauthorized", "not-authorized comes first.", nos, refused("wake.not-authorized"),
         [{"handle": HANDLE, "waker": None, "until": until}], MAILBOX)
