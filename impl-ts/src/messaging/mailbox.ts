@@ -9,7 +9,8 @@
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
  * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
  * lasts as long as the delegation it bound with — 2.0, spec-gap 234), M§5.7 (2.0, spec-gap 241) / M§14.1 (a grant
- * that follows a grant the owner listed in `grants_held` is solicited and takes its place).
+ * that follows a grant the owner listed in `grants_held` is solicited and takes its place; a grant that answers an entry
+ * of `introductions` is entered there by the mailbox itself).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
  */
@@ -104,7 +105,8 @@ export class Mailbox implements Machine {
    */
   private readonly introductions = new Map<string, string>();
   /**
-   * Grants the owner holds, each with the identity that issued it (mailbox-config `grants_held`): id → `from`.
+   * Grants the owner holds, each with the identity that issued it (mailbox-config `grants_held`, and those the
+   * mailbox entered itself: an answer to an entry of `introductions`, a follower of a held grant): id → `from`.
    * Spec: M§5.7 (2.0, spec-gap 241) — durable like the introductions, added to what is held; a later entry for the
    * same id replaces the earlier. No bound is modelled (the trace holds every entry).
    */
@@ -363,19 +365,23 @@ export class Mailbox implements Machine {
   }
 
   /**
-   * Whether a grant naming `session`, signed for `sender`, is the answer to an introduction the owner listed; the
+   * Whether a grant `id` naming `session`, signed for `sender`, is the answer to an introduction the owner listed; the
    * entry it answers is consumed.
    * Spec: M§5.7, M§14.1 (2.0, spec-gap 239) — an entry that names whom the introduction went to is answered only by
    * a grant signed for that identity; from anyone else the grant is unsolicited and the entry stays. An id listed
    * both ways is held to its `to`, so the bare entry is consulted only when the id has no `to`.
    * Spec: M§5.7 (2.0, spec-gap 239) — the answer to an id listed both ways consumes both entries.
+   * Spec: M§5.7 (2.0, spec-gap 241) — an answer to an entry of `introductions` is entered among the grants held, with
+   * the answering identity as its `from`, whether or not the deposit is then stored; an answer to an entry of
+   * `introductions_sent` alone is not, since that entry does not say whose answer was expected.
    */
-  private answers(session: string, sender: string): boolean {
+  private answers(id: string, session: string, sender: string): boolean {
     const to = this.introductions.get(session);
     if (to === undefined) return this.introductionsSent.delete(session);
     if (to !== sender) return false;
     this.introductions.delete(session);
     this.introductionsSent.delete(session);
+    this.grantsHeld.set(id, sender);
     return true;
   }
 
@@ -407,14 +413,19 @@ export class Mailbox implements Machine {
     // M§14.1 (2.0, spec-gap 241): so is a grant that follows a grant the owner holds, from the identity that issued it;
     // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one
     const session = f["kind"] === "grant" && typeof f["session"] === "string" ? f["session"] : null;
-    const solicited = session !== null && (this.follows(id, session, sender) || this.answers(session, sender));
+    const solicited = session !== null && (this.follows(id, session, sender) || this.answers(id, session, sender));
     if (!solicited) {
       // rate limits are mandatory, per sender identity and per recipient inbox; an unsolicited grant
       // is an unmetered write into someone's mailbox otherwise, so it takes the introduction budget
       const bySender = recent.filter((t) => t.sender === sender);
       const byInbox = recent.filter((t) => t.recipient === f["recipient"]);
       const over = bySender.length >= limit ? bySender : byInbox.length >= limit ? byInbox : null;
-      if (over) return this.error(from, id, "policy.rate-limited", { retry_after: over[0]!.at + window - this.now });
+      if (over) {
+        // Impl: with an `intro_limit` of 0 nothing is ever counted, so no counted deposit leaves the window, and neither
+        // the vectors README nor M§14.1 says what `retry_after` is; it is 0, "retrying will not help" (§15.2).
+        const retry = over.length > 0 ? over[0]!.at + window - this.now : 0;
+        return this.error(from, id, "policy.rate-limited", { retry_after: retry });
+      }
       this.introTimes.push({ sender, recipient: f["recipient"] as string, at: this.now });
     }
     // anti-enumeration: an unserved recipient, or a full inbox, is accepted exactly like a held one, then dropped
