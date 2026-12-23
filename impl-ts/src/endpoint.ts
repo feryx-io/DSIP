@@ -888,7 +888,11 @@ export class Endpoint {
     const intro = m["session"] as string;
     const by = this.identityOf(m["from"] as string);
     const followed = this.grantsHeld.get(intro);
-    if (this.pendingSent.has(intro)) {
+    const sentTo = this.pendingSent.get(intro);
+    // Spec: §19.4 (2.0, spec-gap 239) — the answer to an introduction is the introduced identity's: it answers only
+    // when its signer acts for the identity the introduction was sent to (its `to`, or the identity that device acts
+    // for); from anyone else it is handled as one that names nothing, and the request stays pending
+    if (sentTo !== undefined && this.identityOf(sentTo) === by) {
       this.pendingSent.delete(intro);
     } else if (m["type"] === "grant" && followed !== undefined && followed.by === by && followed.valid_until > this.now) {
       // §19.4 (spec-gap 150): a grant following a live grant we hold from the same identity replaces it

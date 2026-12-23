@@ -252,6 +252,11 @@ MESSAGES = {
         "introductions_sent": {"type": "array", "items": {"$ref": "#/$defs/ulid"}, "maxItems": 256,
                                "description": "Ids of introductions the owner has sent (M§14.1, spec-gap 81): a grant "
                                               "deposit answering one is not rate-limited."},
+        "introductions": {"type": "array", "maxItems": 256, "items": {
+            "type": "object", "properties": {"id": {"$ref": "#/$defs/ulid"}, "to": {"$ref": "#/$defs/did"}},
+            "required": ["id", "to"], "additionalProperties": False},
+            "description": "Introductions the owner has sent, each with the identity it was sent to (M§5.7, "
+                           "spec-gap 239): a grant deposit answering one is solicited only from that identity."},
         "release": {"type": "boolean",
                     "description": "true ends the identity's enrolment at this mailbox (M§4.1, spec-gap 130); the "
                                    "other fields are not applied. false is the same as absent."},

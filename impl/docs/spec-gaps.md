@@ -7189,3 +7189,30 @@ Choices considered:
 Vectors (hand-authored): `state/subscribe-unserved-class-admits-nothing`, `-beside-presence`,
 `state/subscribe-each-served-class-by-its-own-rule`, `state/broadcast-authority-unserved-class`, `state/broadcast-authority-both-classes-one-body`,
 `semantic/subscribe-unregistered-class*` (4).
+
+## 239. §19.4, M§5.7, vectors README — whose answer to an introduction counts
+
+**Found** 2026-12-20, reviewing §19.4 (seen again with 217). **Decided (2026-12-22, user): (a) and (b).**
+
+§19.4 "Outcomes" had "the recipient (or their authority, per policy) issues a signed contact grant" whose `session` is
+the introduction's `id`. For a grant that follows a grant the text was exact ("from the same grantor identity"); for
+the first grant it gave no test of the signer, and the README held a grant "when its `session` names an introduction
+we sent". 217 settled it for a `reject`. M§5.7's `introductions_sent` had the same shape at a mailbox: a list of ids,
+consumed by whichever grant names one.
+
+Choices considered:
+
+- **(a)** the answer is the introduced identity's: a `grant` whose `session` names an introduction we sent answers it
+  only when its signer acts for the identity it was sent to; otherwise it names nothing and the request stays pending;
+- **(b)** the same at the mailbox: `mailbox-config` lists `{id, to}`, and a grant deposit is solicited only from `to`;
+- **(c)** an authority may answer in its own name: the introducer has no authoritative way to know which authority
+  speaks for a `did:dsip` recipient (§8.1).
+
+**Chosen: (a) and (b).** §19.4 "Outcomes"; M§5.7 `introductions`, M§14.1. `introductions_sent` stays for devices
+that do not yet send the new member.
+
+Vectors (hand-authored): `state/first-contact-initiator-answer-from-another-identity`, `-from-another-device`;
+`messaging/mailbox-config-introductions-*` (3), `messaging/mailbox-solicited-grant-from-the-identity-introduced-to`,
+`messaging/mailbox-grant-from-another-identity-is-unsolicited`,
+`messaging/mailbox-introductions-survive-restart-and-win-over-the-bare-list`,
+`messaging/mailbox-introduction-listed-both-ways-one-answer`.

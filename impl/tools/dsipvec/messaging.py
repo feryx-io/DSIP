@@ -912,6 +912,7 @@ class Mailbox:
         self.inbox_cap = ctx.get("inbox_cap", 16)
         self.intro_log: dict[str, list] = {}
         self.introductions_sent: list = []  # mailbox-config introductions_sent (spec-gap 81), durable
+        self.introductions: dict = {}  # mailbox-config introductions (spec-gap 239): id → the identity introduced to
 
     # --- helpers
     @staticmethod
@@ -946,7 +947,16 @@ class Mailbox:
     def _first_contact(self, e: dict) -> list:
         """M§14.1 (spec-gap 54): an introduction or grant deposited for an identity, under §19.4's relay rules."""
         keys = ["sender:" + e["sender_identity"], "inbox:" + e["recipient"]]
-        if e["kind"] == "grant" and e.get("session") in self.introductions_sent:
+        expected = self.introductions.get(e.get("session")) if e["kind"] == "grant" else None
+        if expected is not None:
+            # M§5.7 (spec-gap 239): the answer to an introduction is the introduced identity's; another's is
+            # unsolicited and leaves the entry for the real one
+            if expected == e["sender_identity"]:
+                del self.introductions[e["session"]]
+                if e["session"] in self.introductions_sent:
+                    self.introductions_sent.remove(e["session"])
+                keys = []
+        elif e["kind"] == "grant" and e.get("session") in self.introductions_sent:
             # M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for — not
             # metered, and the entry is consumed: one introduction, one answer. Any other grant is an unsolicited write
             # into the mailbox and takes the introduction budget below.
@@ -1140,6 +1150,7 @@ class Mailbox:
                 self.groups[g["group"]] = {"hub": g["hub"], "state": "joined", "since": self.now, "items": 0}
         self.revoked |= set(e.get("revoked_grants", []))
         self.introductions_sent += [i for i in e.get("introductions_sent", []) if i not in self.introductions_sent]
+        self.introductions.update({i["id"]: i["to"] for i in e.get("introductions", [])})
         out = [{"accepted": {"to": dev, "in_reply_to": e["id"]}}]
         for d in e.get("revoked_devices", []):
             # spec-gap 57: a revoked device loses its binding now, its registration and its KeyPackages
@@ -1201,10 +1212,10 @@ class Mailbox:
             "kp": self.kp, "revoked": sorted(self.revoked), "items": self.items, "counter": self.counter, "acks": self.acks,
             "archived": [[g, s, c] for (g, s), c in self.archived.items()], "intro_limit": self.intro_limit,
             "intro_window": self.intro_window, "inbox_cap": self.inbox_cap, "intro_log": self.intro_log,
-            "introductions_sent": self.introductions_sent, "quota": self.quota}))
+            "introductions_sent": self.introductions_sent, "introductions": self.introductions, "quota": self.quota}))
         for k in ("now", "owner", "devices", "mode", "admit", "pending_ttl", "pending_max", "handover_wait", "groups", "kp",
                   "items", "counter", "acks", "intro_limit", "intro_window", "inbox_cap", "intro_log", "introductions_sent",
-                  "quota"):
+                  "introductions", "quota"):
             setattr(self, k, state[k])
         self.serves, self.revoked = set(state["serves"]), set(state["revoked"])
         self.archived = {(g, s): c for g, s, c in state["archived"]}

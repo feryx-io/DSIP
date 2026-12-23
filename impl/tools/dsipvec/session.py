@@ -577,7 +577,9 @@ class Endpoint:
         intro = m.get("session")
         by = self.identity_of(m["from"])
         followed = self.grants_held.get(intro)
-        if intro in self.pending_sent:
+        if intro in self.pending_sent and self.identity_of(self.pending_sent[intro]) == by:
+            # §19.4 (spec-gap 239): the answer to an introduction is the introduced identity's; anyone else's
+            # names nothing, and the request stays pending
             self.pending_sent.pop(intro)
         elif followed is not None and followed["by"] == by and followed["valid_until"] > self.now:
             del self.grants_held[intro]  # §19.4 (spec-gap 150): it follows a live grant we hold from them, and replaces it

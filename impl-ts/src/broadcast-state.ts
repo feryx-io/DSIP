@@ -242,8 +242,7 @@ export class Authority {
    * Impl: subjects in order (P§3), then subscription order within a subject, read as subscription-id code-point
    * order (the order `state/presence-audiences` expects).
    * Spec: vectors README, "Classes" (one body) — a subscription naming both `presence` and `publication` carries the publication body (§9.3, spec-gap
-   * 238), which no presence event changes, so it is not notified here; the texts give it one body and do not say
-   * what a presence change sends it.
+   * 238): it is notified when the publication changes and not when presence does, so it is not notified here.
    */
   private notifyChanged(): void {
     const order = this.subscriptions
