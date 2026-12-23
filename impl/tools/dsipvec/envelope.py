@@ -18,6 +18,7 @@ from . import ulid as ulid_mod
 
 REPLAY_WINDOW_S = 300          # §12.9
 ULID_TOLERANCE_S = 300         # §20.6, Impl: tolerance = replay window (spec-gap 6)
+GRANT_MAX_VALIDITY_S = 604800  # §19.4 (2.0, spec-gap 254)
 INTRODUCTION_MAX_VALIDITY_S = 604800  # §19.4; Impl: enforced at stage 9 (spec-gap 31)
 HINT_MAX_VALIDITY_S = 3600  # §12.9, DHT profile §2 (v0.8, spec-gap 96)
 PRESENCE_MAX_VALIDITY_S = 3600  # §12.9, Presence Profile P§3 (v0.17, spec-gap 134)
@@ -413,6 +414,13 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
         # future bound stays, and receivers track the id until expires_at.
         if ea - ia > INTRODUCTION_MAX_VALIDITY_S:
             return Verdict.reject("introduction-validity"), None
+        if ia > ctx.now + REPLAY_WINDOW_S:
+            return Verdict.reject("replay-window"), None
+    elif msg_type == "grant":
+        # §12.9, §19.4 (2.0, spec-gap 254): a grant is held for a grantee who is offline, so its age is bounded as an
+        # introduction's is; its id is deduplicated until expires_at.
+        if ea - ia > GRANT_MAX_VALIDITY_S:
+            return Verdict.reject("grant-validity"), None
         if ia > ctx.now + REPLAY_WINDOW_S:
             return Verdict.reject("replay-window"), None
     elif msg_type == "reachability-hint":

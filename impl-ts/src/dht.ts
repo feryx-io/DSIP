@@ -5,6 +5,7 @@
  * Spec: §8.3 (conflict rules), §8.5 (DHT status), §8.1 (hints sit last in the authority order),
  * DHT Hints Profile §2 (the record), §2.1 (the credential bundle; 2.0, spec-gap 205), §4 (verification).
  * Which bundles a node keeps: §8.3 / §8.5 (Hints Profile §4; 2.0, spec-gap 244), `BundleStore`.
+ * Where a record is put: §8.3 / §8.5 (Hints Profile §3; 2.0, spec-gap 252), `hintPuts`.
  * The order of the checks is the conformance suite's (`impl/vectors/README.md`, "Kind: `dht`").
  */
 import { createHash } from "node:crypto";
@@ -356,4 +357,73 @@ export function runBundleStore(context: JsonObject, input: JsonObject): Json {
     steps.push({ held: store.held(), ...entry });
   }
   return { verdict: "accept", steps };
+}
+
+/** The multihash prefix of a SHA-256 digest: `sha2-256`, 32 bytes. Spec: DHT Hints Profile §3 */
+const SHA2_256_MULTIHASH = Buffer.from([0x12, 0x20]);
+
+/**
+ * The normalized form of a subject DID: `did:` and the method lower-cased, the method-specific id untouched.
+ *
+ * Spec: DHT Hints Profile §3.
+ * Impl: no case folding, percent-decoding or port handling of the id, so two spellings of one `did:web` have two
+ * keys. A hint that passed its schema has a lower-case scheme and method already.
+ */
+export function normalizedDid(did: string): string {
+  const idAt = did.indexOf(":", did.indexOf(":") + 1) + 1;
+  return did.slice(0, idAt).toLowerCase() + did.slice(idAt);
+}
+
+/** The key a subject's hints are stored under: the multihash of its normalized DID. Spec: DHT Hints Profile §3 */
+export function hintKey(subject: string): Buffer {
+  return Buffer.concat([SHA2_256_MULTIHASH, createHash("sha256").update(normalizedDid(subject), "utf8").digest()]);
+}
+
+/**
+ * The key a bundle is stored under, from its name (`credentials`): the multihash of its bytes. The name is the
+ * same digest in base64url, so the bytes are not needed.
+ *
+ * Spec: DHT Hints Profile §3, §2.1 ("A bundle is its bytes").
+ * Impl: throws on a name that is not base64url of 32 bytes; the hint schema admits none.
+ */
+export function bundleKey(name: string): Buffer {
+  const digest = b64urlDecode(name);
+  if (digest?.length !== 32) throw new RangeError("a bundle's name is the base64url of a SHA-256 digest");
+  return Buffer.concat([SHA2_256_MULTIHASH, digest]);
+}
+
+/** One put on the overlay: what is stored, under which key, and the key whose closest nodes store it. */
+export interface Put {
+  record: "bundle" | "hint";
+  key: Buffer;
+  near: Buffer;
+}
+
+/**
+ * The puts, in order, that place a hint on the overlay.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §3; 2.0, spec-gap 252) — the bundle first, near its own key; then the hint,
+ * always under its subject's key, near that key and near the key of the bundle it names. A hint that names no
+ * bundle goes to its own key's nodes only.
+ */
+export function hintPuts(subject: string, credentials?: string): Put[] {
+  const key = hintKey(subject);
+  const own: Put = { record: "hint", key, near: key };
+  if (credentials === undefined) return [own];
+  const bundle = bundleKey(credentials);
+  return [{ record: "bundle", key: bundle, near: bundle }, own, { record: "hint", key, near: bundle }];
+}
+
+/**
+ * Runner for a `dht` vector with `input.check: "puts"`: no envelope, keys in lower-case hex.
+ *
+ * Spec: §8.3 / §8.5 (Hints Profile §3; 2.0, spec-gap 252). Result: `impl/vectors/README.md`, "Where a record is put".
+ */
+export function runPuts(input: JsonObject): Json {
+  const hint = input["hint"] as JsonObject;
+  const puts = hintPuts(hint["subject"] as string, hint["credentials"] as string | undefined);
+  return {
+    verdict: "accept",
+    puts: puts.map(({ record, key, near }) => ({ record, key: key.toString("hex"), near: near.toString("hex") })),
+  };
 }
