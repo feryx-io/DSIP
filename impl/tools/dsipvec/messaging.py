@@ -954,6 +954,7 @@ class Mailbox:
         """M§14.1 (spec-gap 54): an introduction or grant deposited for an identity, under §19.4's relay rules."""
         keys = ["sender:" + e["sender_identity"], "inbox:" + e["recipient"]]
         expected = self.introductions.get(e.get("session")) if e["kind"] == "grant" else None
+        contacts = False  # M§4.4 (spec-gap 241): a follower or a repeat, which the quota bounds in the inbox's place
         if expected is not None:
             # M§5.7 (spec-gap 239): the answer to an introduction is the introduced identity's; another's is
             # unsolicited and leaves the entry for the real one
@@ -961,6 +962,7 @@ class Mailbox:
                 del self.introductions[e["session"]]
                 if e["session"] in self.introductions_sent:
                     self.introductions_sent.remove(e["session"])
+                self.grants_held[e["id"]] = e["sender_identity"]  # spec-gap 241: the owner holds it from here
                 keys = []
         elif e["kind"] == "grant" and e.get("session") in self.introductions_sent:
             # M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for — not
@@ -971,9 +973,17 @@ class Mailbox:
         elif e["kind"] == "grant" and self.grants_held.get(e.get("session")) == e["sender_identity"]:
             # M§5.7 (spec-gap 241): a grant that follows a grant the owner holds, from the identity that issued it,
             # is an existing contact's; it takes the entry's place, so its own follower is solicited in turn
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")  # the entry stays for the retry
+            contacts = True
             del self.grants_held[e["session"]]
             self.grants_held[e["id"]] = e["sender_identity"]
             keys = []
+        if keys and e["kind"] == "grant" and self.grants_held.get(e["id"]) == e["sender_identity"]:
+            # M§5.7 (spec-gap 241): the same grant deposited again, whatever its `session` names by now
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")
+            contacts, keys = True, []
         # §19.4 (spec-gap 240): an introduction bearing a valid contact token is outside the limit and the bounds
         counted = bool(keys) and not (e["kind"] == "introduction" and e.get("token") is True)
 
@@ -999,7 +1009,8 @@ class Mailbox:
             elif len(held) >= self.inbox_cap:
                 return accepted  # a bound of 0 holds nothing
             log.append(self.now)
-        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"counted": e["recipient"]} if counted else {}))
+        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"counted": e["recipient"]} if counted else {}),
+                                **({"size": e.get("size", 0)} if contacts else {}))
         return [{"accepted": {"to": e["from"], "in_reply_to": e["id"], "cursor": c}}] + pushes
 
     def _advance(self, n: int) -> list:
@@ -1176,6 +1187,11 @@ class Mailbox:
             elif "hub" in g:
                 self.groups[g["group"]] = {"hub": g["hub"], "state": "joined", "since": self.now, "items": 0}
         self.revoked |= set(e.get("revoked_grants", []))
+        dropped = set(e.get("dropped_contacts", []))  # M§5.7 (spec-gap 241): removed before this message's lists are added
+        self.grants_held = {g: frm for g, frm in self.grants_held.items() if frm not in dropped}
+        gone = {i for i, to in self.introductions.items() if to in dropped}
+        self.introductions = {i: to for i, to in self.introductions.items() if i not in gone}
+        self.introductions_sent = [i for i in self.introductions_sent if i not in gone]
         self.introductions_sent += [i for i in e.get("introductions_sent", []) if i not in self.introductions_sent]
         self.introductions.update({i["id"]: i["to"] for i in e.get("introductions", [])})
         self.grants_held.update({g["id"]: g["from"] for g in e.get("grants_held", [])})
