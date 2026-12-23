@@ -7591,3 +7591,28 @@ modelled.
 
 Vectors (hand-authored): `dht/puts-hint-beside-its-bundle`, `dht/puts-hint-without-a-bundle`,
 `dht/puts-subject-id-untouched`.
+
+## 254. §19.4, §12.9, M§14.1 — how long a grant may wait for its grantee
+
+**Found** 2026-12-23, writing the Rust for spec-gap 241. **Decided (2026-12-23, user): (a).**
+
+An introduction may be valid for 604,800 s because its recipient may be offline (§19.4), and §12.9 exempts it from the
+300 s age bound. A `grant` that answers one is held for the requester by the same services (§19.4 "Other holders"), but
+no longer than its `expires_at` (M§14.1), and nothing said that it may live longer than any other message: §19.4's own
+example gives it 30 s, and so did the implementation. A requester who was offline for longer than that never got it.
+
+Choices considered:
+
+- **(a)** a grant's delivery is bounded as an introduction's is: up to 604,800 s, its age bounded by `expires_at`, its
+  id tracked until then;
+- **(b)** a mailbox keeps a grant until its `valid_until`, whatever `expires_at` says: the one envelope a holder may
+  keep past its expiry, and up to a year of them;
+- **(c)** the grantor keeps the grant and deposits it again until it is fetched: it cannot tell when that is.
+
+**Chosen: (a).** §12.9 (replay window, "What survives a restart"), §19.4 "Validity of a grant's delivery", M§14.1; vectors
+README (`grant-validity`, pipeline stage 9). `valid_until` bounds the permission as before. Order of deployment: none is
+needed. An earlier mailbox holds such a grant for as long as it says; an earlier endpoint refuses one that is older than
+300 s, which it would have lost before.
+
+Vectors (hand-authored): `envelope/grant-valid-7-day`, `-held-accepted`, `-held-replayed`, `-held-at-expiry`,
+`-short-lived-expired`, `-future-rejected`, `-validity-over-cap`.

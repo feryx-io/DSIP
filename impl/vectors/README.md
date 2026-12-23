@@ -165,8 +165,9 @@ implementation under test MUST emit that token when it signals the failure.
 | `delegation-capability` | delegation lacks `dsip.signaling` (every envelope binds under it; spec-gap 56) | `transport.hello-rejected` on `hello` |
 | `delegation-revoked` | a `delegation-revocation` signed by the subject covers the delegation (held, in the subject's document, or — spec-gap 232 — presented: an entry of the protected header's `revocations`, verified with the key records the receiver holds and the envelope presents; an entry that is not a `delegation-revocation` signed by its subject is ignored) (§7.4, v0.8) | `transport.hello-rejected` on `hello` |
 | `expiry-order` | `expires_at ≤ issued_at` (check 1) | |
-| `replay-window` | `issued_at` outside `[now − 300, now + 300]` (§12.9, check 1); for `introduction` (spec-gap 31), `reachability-hint` (spec-gap 96) and `presence` (spec-gap 134, v0.17) only the future bound applies — their age is bounded by `expires_at` (§12.9) | |
+| `replay-window` | `issued_at` outside `[now − 300, now + 300]` (§12.9, check 1); for `introduction` (spec-gap 31), `grant` (spec-gap 254), `reachability-hint` (spec-gap 96) and `presence` (spec-gap 134, v0.17) only the future bound applies — their age is bounded by `expires_at` (§12.9) | |
 | `introduction-validity` | `introduction` with `expires_at − issued_at` > 604,800 s (§12.9, §19.4; spec-gap 31) | |
+| `grant-validity` | `grant` with `expires_at − issued_at` > 604,800 s (§12.9, §19.4; spec-gap 254) | |
 | `hint-validity` | `reachability-hint` with `expires_at − issued_at` > 3,600 s (§12.9, DHT profile §2; spec-gap 96) | |
 | `hint-seq` | `reachability-hint` whose `seq` is an integer other than its `issued_at` (DHT profile §2; spec-gap 233). A `seq` that is absent or no integer is left to the schema | |
 | `presence-validity` | `presence` with `expires_at − issued_at` > 3,600 s (§12.9, P§3, P§8; v0.17, spec-gap 134) | |
@@ -242,7 +243,7 @@ runs 13 only; `kind: semantic` runs 12–14).
 7. `signer-mismatch` / `delegation-*` (binding `kid` to `from`; on `hello` with `on_behalf_of`, additionally binding `from` to `on_behalf_of`)
 7b. `misdirected` (only when `context.addressed_as` is present and `context.router` is not `true`)
 8. `expiry-order`
-9. `introduction-validity` (introductions only) / `hint-validity` then `hint-seq` (reachability hints only) / `presence-validity` (presence records only) → `replay-window` → `expired`
+9. `introduction-validity` (introductions only) / `grant-validity` (grants only) / `hint-validity` then `hint-seq` (reachability hints only) / `presence-validity` (presence records only) → `replay-window` → `expired`
 10. `duplicate-id` (not for `reachability-hint` or `presence`)
 11. `ulid-issued-at-mismatch`
 11b. `hello-required` (transport binding state: `context.hello_verified` is `false` and the type is not `hello`)
