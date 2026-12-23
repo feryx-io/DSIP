@@ -3033,6 +3033,28 @@ def first_contact_vectors():
                          ({"restart": {}}, [], ms([c(1), c(2), c(3)])),
                          (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 4)], ms([c(1), c(2), c(3), c(4)])),
                      ]))
+    out.append(trace("mailbox-grant-following-an-introductions-answer",
+                     "Alice answers the introduction the owner sent her: the mailbox enters her grant as one the owner holds. "
+                     "What she sends next follows it and is stored though the inbox is over its budget; Carol's grant naming it "
+                     "is unsolicited (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(), [macc(BPH, "cfg-in")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         ({"restart": {}}, [], ms([c(1), c(2), c(3)])),
+                         (carol_grant("g2", session=uid("g1")), limited_c("g2"), ms([c(1), c(2), c(3)])),
+                         (grant_ev("g3", session=uid("g1")), [acc_c(APH, "g3", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (grant_ev("g4", session=uid("g3")), [acc_c(APH, "g4", 5)], ms([c(1), c(2), c(3), c(4), c(5)])),
+                     ]))
+    out.append(trace("mailbox-grant-following-an-answer-from-nobody-named",
+                     "An introduction listed by its id alone does not say whose answer is expected: the grant that answers it is "
+                     "solicited and is not entered, so the one that follows it is counted.", grefs + ["M§5.7"], T, ctx, [
+                         ({"config": {"id": uid("cfg-in"), "device": BPH, "introductions_sent": [SENT]}}, [macc(BPH, "cfg-in")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g2", session=uid("g1")), limited("g2"), ms([c(1), c(2), c(3)])),
+                     ]))
     out.append(trace("mailbox-grants-held-introduction-entry-first",
                      "An id is looked for among the introductions first: listed as an introduction sent to Carol and as a grant "
                      "held from Alice, it is an introduction, and Alice's grant naming it is unsolicited.", grefs + ["M§5.7"], T, ctx, [

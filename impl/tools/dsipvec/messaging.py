@@ -967,6 +967,7 @@ class Mailbox:
                 del self.introductions[e["session"]]
                 if e["session"] in self.introductions_sent:
                     self.introductions_sent.remove(e["session"])
+                self.grants_held[e["id"]] = e["sender_identity"]  # spec-gap 241: the owner holds it from here
                 keys = []
         elif e["kind"] == "grant" and e.get("session") in self.introductions_sent:
             # M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for — not

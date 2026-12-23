@@ -723,8 +723,12 @@ An owner device configures its own mailbox:
   `from` is what an existing contact sends (a renewal, a changed share or card, a re-grant for a rotated key), not
   a request: it is solicited (M§14.1), and its own `id` takes the listed entry's place, so the grant that follows
   it is solicited in turn without the device listing anything. From anyone else it is an unsolicited grant and
-  the entry stays. A device lists a grant when it comes to hold it by any other way than through this mailbox
-  (over a relay, or at another mailbox), and need not unlist one. An id that has an introduction
+  the entry stays. The mailbox enters one grant itself: when a grant answers an entry of `introductions`, the grant's
+  own `id` is entered with the answering identity as its `from`, so what a contact made by introduction sends next is
+  solicited too. A grant that answers an entry of `introductions_sent` alone is not entered: that entry does not say whose
+  answer was expected. A device lists every other grant it comes to hold (one that came over a relay or at another
+  mailbox, and one that came through this mailbox unsolicited and that the device kept); listing one the mailbox has
+  entered changes nothing, and a device need not unlist one. An id that has an introduction
   entry is an introduction's and is not looked for among the grants held. The mailbox does not judge whether a listed grant is still live: the device does, when the follower reaches it (core §19.4). A mailbox MAY bound the entries it holds for an identity at no fewer than 256, dropping the oldest.
 - `revoked_grants` lists grant ids the owner has revoked; the mailbox MUST refuse authorization by
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its

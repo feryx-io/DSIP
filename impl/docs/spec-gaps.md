@@ -7465,8 +7465,12 @@ Choices considered:
 
 **Chosen: (a).** M§5.7 (`grants_held`), M§14.1; `mailbox-config` schema; vectors README (kind `messaging`, mailbox
 trace). An id is looked for among the introductions first. The mailbox learns nothing it does not see already.
+The mailbox enters the grant that answers an introduction listed with its `to` (user, 2026-12-23): as first written neither
+it nor the device did, and the first grant after an introduction's answer was still counted. An answer to an entry of
+`introductions_sent` alone is not entered, since anyone's grant consumes that one; the device lists it.
 Order of deployment: mailboxes before clients (the schema must admit the member).
 
 Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
 `messaging/mailbox-grant-following-a-held-grant`, `-from-another-identity`, `mailbox-grant-following-an-unlisted-grant`,
-`mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`.
+`mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`,
+`mailbox-grant-following-an-introductions-answer`, `mailbox-grant-following-an-answer-from-nobody-named`.
