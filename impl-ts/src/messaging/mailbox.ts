@@ -9,7 +9,9 @@
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
  * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
  * lasts as long as the delegation it bound with — 2.0, spec-gap 234), M§5.7 (2.0, spec-gap 241) / M§14.1 (a grant
- * that follows a grant the owner listed in `grants_held` is solicited and takes its place), §19.4 (2.0, spec-gap 240)
+ * that follows a grant the owner listed in `grants_held` is solicited and takes its place; a grant that answers an entry
+ * of `introductions` is entered there by the mailbox itself; one deposited again is solicited while its own id is
+ * entered; `dropped_contacts` takes an identity's entries out), §19.4 (2.0, spec-gap 240)
  * / M§14.1 (the inbox's limit is never answered: at it, and at the hold bound, the oldest counted item held gives way).
  *
  * Envelope verification has already happened; a trace presents grants and origins as verified facts.
@@ -111,7 +113,8 @@ export class Mailbox implements Machine {
    */
   private readonly introductions = new Map<string, string>();
   /**
-   * Grants the owner holds, each with the identity that issued it (mailbox-config `grants_held`): id → `from`.
+   * Grants the owner holds, each with the identity that issued it (mailbox-config `grants_held`, and those the
+   * mailbox entered itself: an answer to an entry of `introductions`, a follower of a held grant): id → `from`.
    * Spec: M§5.7 (2.0, spec-gap 241) — durable like the introductions, added to what is held; a later entry for the
    * same id replaces the earlier. No bound is modelled (the trace holds every entry).
    */
@@ -379,19 +382,23 @@ export class Mailbox implements Machine {
   }
 
   /**
-   * Whether a grant naming `session`, signed for `sender`, is the answer to an introduction the owner listed; the
+   * Whether a grant `id` naming `session`, signed for `sender`, is the answer to an introduction the owner listed; the
    * entry it answers is consumed.
    * Spec: M§5.7, M§14.1 (2.0, spec-gap 239) — an entry that names whom the introduction went to is answered only by
    * a grant signed for that identity; from anyone else the grant is unsolicited and the entry stays. An id listed
    * both ways is held to its `to`, so the bare entry is consulted only when the id has no `to`.
    * Spec: M§5.7 (2.0, spec-gap 239) — the answer to an id listed both ways consumes both entries.
+   * Spec: M§5.7 (2.0, spec-gap 241) — an answer to an entry of `introductions` is entered among the grants held, with
+   * the answering identity as its `from`, whether or not the deposit is then stored; an answer to an entry of
+   * `introductions_sent` alone is not, since that entry does not say whose answer was expected.
    */
-  private answers(session: string, sender: string): boolean {
+  private answers(id: string, session: string, sender: string): boolean {
     const to = this.introductions.get(session);
     if (to === undefined) return this.introductionsSent.delete(session);
     if (to !== sender) return false;
     this.introductions.delete(session);
     this.introductionsSent.delete(session);
+    this.grantsHeld.set(id, sender);
     return true;
   }
 
@@ -410,6 +417,33 @@ export class Mailbox implements Machine {
     this.grantsHeld.delete(session);
     this.grantsHeld.set(id, sender);
     return true;
+  }
+
+  /**
+   * Whether a grant `id`, signed for `sender`, is a solicited one deposited again (its first `accepted` was lost): its
+   * own id is entered among the grants held with that identity as `from`. No entry changes.
+   * Spec: M§5.7, M§14.1 (2.0, spec-gap 241) — asked only of a grant that neither answers an introduction nor follows a
+   * held grant, whatever its `session`; it is then stored as any other, a further item.
+   */
+  private depositedAgain(id: string, sender: string): boolean {
+    return this.grantsHeld.get(id) === sender;
+  }
+
+  /**
+   * Take out the entries of identities the owner no longer keeps as contacts.
+   * Spec: M§5.7 (2.0, spec-gap 241) — every grant held `from` one of them and every introduction sent `to` one of them,
+   * compared as strings; with an entry of `introductions` goes the entry of `introductions_sent` with the same id, which
+   * would otherwise admit anyone's answer. Another entry of `introductions_sent` names nobody and stays. The drop is not
+   * remembered.
+   */
+  private dropContacts(identities: string[]): void {
+    const dropped = new Set(identities);
+    for (const [id, from] of this.grantsHeld) if (dropped.has(from)) this.grantsHeld.delete(id);
+    for (const [id, to] of this.introductions) {
+      if (!dropped.has(to)) continue;
+      this.introductions.delete(id);
+      this.introductionsSent.delete(id);
+    }
   }
 
   /**
@@ -435,14 +469,21 @@ export class Mailbox implements Machine {
     // M§14.1 (2.0, spec-gap 241): so is a grant that follows a grant the owner holds, from the identity that issued it;
     // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one
     const session = f["kind"] === "grant" && typeof f["session"] === "string" ? f["session"] : null;
-    const solicited = session !== null && (this.follows(id, session, sender) || this.answers(session, sender));
+    const solicited =
+      (session !== null && (this.follows(id, session, sender) || this.answers(id, session, sender))) ||
+      (f["kind"] === "grant" && this.depositedAgain(id, sender));
     // §19.4 (2.0, spec-gap 240): an introduction with a token the mailbox found valid is outside both limits and the bound
     const counted = !solicited && !(f["kind"] === "introduction" && f["token"] === true);
     if (counted) {
       // §19.4: the sender's own limit is the one that is answered, with the seconds until its oldest counted
       // deposit leaves the window; nothing else happens
       const bySender = this.senderTimes.filter((t) => t.sender === sender && inWindow(t));
-      if (bySender.length >= limit) return this.error(from, id, "policy.rate-limited", { retry_after: bySender[0]!.at + window - this.now });
+      if (bySender.length >= limit) {
+        // Impl: `intro_limit` is at least 1 (vectors README), so a deposit over it has a counted one before it; a trace
+        // with 0 is not valid, and gets "retrying will not help" (§15.2) rather than an exception.
+        const retry = bySender.length > 0 ? bySender[0]!.at + window - this.now : 0;
+        return this.error(from, id, "policy.rate-limited", { retry_after: retry });
+      }
       this.senderTimes.push({ sender, at: this.now });
     }
     // anti-enumeration: an unserved recipient is accepted exactly like a held one, and nothing is held
@@ -517,6 +558,8 @@ export class Mailbox implements Machine {
       }
     }
     for (const grant of (c["revoked_grants"] ?? []) as string[]) this.revokedGrants.add(grant);
+    // M§5.7 (2.0, spec-gap 241): what the message drops goes before what it lists is added
+    this.dropContacts((c["dropped_contacts"] ?? []) as string[]);
     for (const intro of (c["introductions_sent"] ?? []) as string[]) this.introductionsSent.add(intro);
     // M§5.7 (2.0, spec-gap 239): each with the identity it was sent to; added to what the mailbox holds
     for (const intro of (c["introductions"] ?? []) as JsonObject[]) this.introductions.set(intro["id"] as string, intro["to"] as string);
