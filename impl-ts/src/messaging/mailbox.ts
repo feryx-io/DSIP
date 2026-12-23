@@ -7,7 +7,8 @@
  * (`mailbox.hub-unreachable`, spec-gap 72), M§11.2 (ephemeral is pushed, never stored), M§12.2
  * (archive: first wins), M§14.1 / §19.4 (introductions and grants held for the owner — spec-gap 54),
  * M§14.2 (authorization of welcomes and KeyPackage fetches — spec-gap 46; `successor_of` authorizes nothing — spec-gap 226), M§4.3 / M§14.3 (`quota_bytes` —
- * spec-gap 99; introductions and grants are never counted or refused for quota), M§4.3 / §7.4 (a device's access
+ * spec-gap 99; introductions and grants are not counted or refused for quota, except a grant that follows a held one or
+ * is deposited again — M§4.4, 2.0, spec-gap 241), M§4.3 / §7.4 (a device's access
  * lasts as long as the delegation it bound with — 2.0, spec-gap 234), M§5.7 (2.0, spec-gap 241) / M§14.1 (a grant
  * that follows a grant the owner listed in `grants_held` is solicited and takes its place; a grant that answers an entry
  * of `introductions` is entered there by the mailbox itself; one deposited again is solicited while its own id is
@@ -403,20 +404,25 @@ export class Mailbox implements Machine {
   }
 
   /**
-   * Whether a grant `id` naming `session`, signed for `sender`, follows a grant the owner listed as held; it then
-   * takes the listed entry's place.
+   * Whether a grant naming `session`, signed for `sender`, follows a grant held for the owner. Nothing changes here:
+   * it takes the entry's place (`takesPlace`) once the quota has not refused it.
    * Spec: M§5.7 (2.0, spec-gap 241) — an id is looked for among the introductions first: an id that has an
    * introduction entry of either kind is never judged here. The follower is solicited only from the identity that
    * issued the listed grant (the two strings compared); from anyone else it is unsolicited and the entry stays.
-   * Spec: M§5.7, M§14.1 (2.0, spec-gap 241) — its own id takes the entry's place, so the grant that follows it is
-   * solicited in turn, whether or not the deposit is then stored.
    */
-  private follows(id: string, session: string, sender: string): boolean {
+  private follows(session: string, sender: string): boolean {
     if (this.introductions.has(session) || this.introductionsSent.has(session)) return false;
-    if (this.grantsHeld.get(session) !== sender) return false;
+    return this.grantsHeld.get(session) === sender;
+  }
+
+  /**
+   * A follower `id` takes the place of the held grant `session` it follows.
+   * Spec: M§5.7, M§14.1 (2.0, spec-gap 241) — so the grant that follows it is solicited in turn; also when its
+   * recipient is not served and nothing is stored, but not when the quota refused it (M§4.4).
+   */
+  private takesPlace(id: string, session: string, sender: string): void {
     this.grantsHeld.delete(session);
     this.grantsHeld.set(id, sender);
-    return true;
   }
 
   /**
@@ -467,11 +473,20 @@ export class Mailbox implements Machine {
     // M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for —
     // not metered, and the entry is consumed: one introduction, one answer
     // M§14.1 (2.0, spec-gap 241): so is a grant that follows a grant the owner holds, from the identity that issued it;
-    // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one
+    // the held grants are consulted before the introduction entry is consumed, which decides whether the id had one.
+    // One that does neither may be a solicited grant deposited again
     const session = f["kind"] === "grant" && typeof f["session"] === "string" ? f["session"] : null;
-    const solicited =
-      (session !== null && (this.follows(id, session, sender) || this.answers(id, session, sender))) ||
-      (f["kind"] === "grant" && this.depositedAgain(id, sender));
+    const follows = session !== null && this.follows(session, sender);
+    const answers = !follows && session !== null && this.answers(id, session, sender);
+    const again = !follows && !answers && f["kind"] === "grant" && this.depositedAgain(id, sender);
+    const solicited = follows || answers || again;
+    // M§4.4 (2.0, spec-gap 241): the inbox does not bound what an existing contact sends, so the quota does; refused
+    // before any entry changes. A recipient that is not served is accepted like any other, below, and stores nothing
+    const size = follows || again ? ((f["size"] as number | undefined) ?? 0) : 0;
+    if ((follows || again) && this.ctx.serves.includes(recipient) && this.overQuota(size)) {
+      return this.error(from, id, "mailbox.quota-exceeded");
+    }
+    if (follows) this.takesPlace(id, session, sender);
     // §19.4 (2.0, spec-gap 240): an introduction with a token the mailbox found valid is outside both limits and the bound
     const counted = !solicited && !(f["kind"] === "introduction" && f["token"] === true);
     if (counted) {
@@ -503,7 +518,7 @@ export class Mailbox implements Machine {
       }
       this.inboxTimes.push({ recipient, at: this.now });
     }
-    const cursor = this.store({ class: f["kind"] as string, until: f["expires_at"] as number, ...(counted ? { inbox: recipient } : {}) });
+    const cursor = this.store({ class: f["kind"] as string, until: f["expires_at"] as number, ...(counted ? { inbox: recipient } : {}) }, size);
     this.accepted(from, id, { cursor });
     this.push(cursor);
   }
