@@ -7522,6 +7522,8 @@ And M§14.1: first contact `to` a device registered for a served identity is hel
 and a device takes a delivered one addressed to its identity or to any device of it (it named identities only, so such a
 deposit was held and then read by nobody); and the `accepted` for first contact carries no `cursor`, which only a held
 deposit had. A mailbox trace keeps the cursor in its emission, as the trace's way to say what was held.
+And M§5.7: a device does not list in `grants_held` an unsolicited grant from an identity its user has not dealt with, or
+strangers' grants could displace the contacts' entries in that bounded list. A SHOULD about the device; no vector.
 
 This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-per-inbox` →
 `mailbox-introduction-inbox-limit-oldest-gives-way`, `mailbox-introduction-inbox-bound-silent` →
