@@ -7468,9 +7468,16 @@ trace). An id is looked for among the introductions first. The mailbox learns no
 The mailbox enters the grant that answers an introduction listed with its `to` (user, 2026-12-23): as first written neither
 it nor the device did, and the first grant after an introduction's answer was still counted. An answer to an entry of
 `introductions_sent` alone is not entered, since anyone's grant consumes that one; the device lists it.
+Two more (user, 2026-12-23). `mailbox-config` `dropped_contacts: [identity]` takes an identity's entries out, for a contact
+the owner has since blocked, whose followers were otherwise solicited for good; by identity, since the owner may not have
+seen the id of the latest entry. And a solicited grant deposited again after a lost `accepted` is solicited while its own id
+is entered from that identity: its first deposit had consumed or replaced the entry it names, so the retry was counted.
 Order of deployment: mailboxes before clients (the schema must admit the member).
 
 Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
 `messaging/mailbox-grant-following-a-held-grant`, `-from-another-identity`, `mailbox-grant-following-an-unlisted-grant`,
 `mailbox-grants-held-survive-restart`, `mailbox-grants-held-introduction-entry-first`,
-`mailbox-grant-following-an-introductions-answer`, `mailbox-grant-following-an-answer-from-nobody-named`.
+`mailbox-grant-following-an-introductions-answer`, `mailbox-grant-following-an-answer-from-nobody-named`,
+`mailbox-config-dropped-contacts-valid`, `-not-did-refused`, `mailbox-dropped-contact-is-first-contact-again`,
+`-introduction-entry-goes`, `-listed-in-the-same-message`, `mailbox-solicited-grant-deposited-again`,
+`mailbox-introductions-answer-deposited-again`.
