@@ -46,6 +46,7 @@ class Relay:
         self.retention: int = ctx.get("offline_retention_s", 86400)
         self.invites: dict[str, dict] = {}             # session → invite message (for legs added mid-attempt)
         self.last_bound: dict[str, int] = {}           # identity or device → when its last binding ended (spec-gap 131)
+        self.until: dict[str, int] = {}                # bound device → its delegation's expires_at (§7.4, spec-gap 234)
 
     def emit(self, e: dict) -> None:
         self.out.append(e)
@@ -54,6 +55,8 @@ class Relay:
         self.out = []
         if "advance" in event:
             self.now += event["advance"]
+            for device in sorted(d for d, t in self.until.items() if t <= self.now):
+                self.end_binding(device, "delegation-expired")  # §7.4 (spec-gap 234): the binding lasts as long as it
             self.expire_queues()
             self.expire_silent_legs()
             self.forget()
@@ -76,6 +79,9 @@ class Relay:
             device, identity = ev["device"], ev["identity"]
             self.bindings.setdefault(identity, set()).add(device)
             self.devices[device] = identity
+            self.until.pop(device, None)  # a `hello` replaces the prior binding, and its end
+            if "until" in ev:
+                self.until[device] = ev["until"]
             self.last_bound.pop(identity, None)
             self.last_bound.pop(device, None)
             # §13.3: flush the store-and-forward queues for the identity and the device together, in the order the
@@ -93,10 +99,9 @@ class Relay:
                         a.last = self.now
                         self.emit({"deliver": {"leg": device, "type": "invite", "id": sid}})
         elif ev["relay"] == "unbind":
-            self.bindings.get(ev["identity"], set()).discard(ev["device"])
-            self.last_bound[ev["device"]] = self.now
-            if not self.bindings.get(ev["identity"]):
-                self.last_bound[ev["identity"]] = self.now
+            self.unbind(ev["device"], ev["identity"])
+        elif ev["relay"] == "revoked":
+            self.end_binding(ev["device"], "delegation-revoked")  # §7.4 (spec-gap 234): at once
         elif ev["relay"] == "leg_expired":
             a = self.attempts.get(ev["session"])  # an expiry for an attempt no longer held changes nothing
             if a is not None and a.legs.get(ev["leg"]) == "delivered":
@@ -104,6 +109,21 @@ class Relay:
                 self.check_complete(a)
         else:
             raise ValueError(ev)
+
+    def unbind(self, device: str, identity: str) -> None:
+        self.bindings.get(identity, set()).discard(device)
+        self.until.pop(device, None)
+        self.last_bound[device] = self.now
+        if not self.bindings.get(identity):
+            self.last_bound[identity] = self.now
+
+    def end_binding(self, device: str, why: str) -> None:
+        """§7.4 (spec-gap 234): a binding ends with the delegation behind it; nothing happens to a device not bound."""
+        identity = self.devices.get(device)
+        if identity is None or device not in self.bindings.get(identity, set()):
+            return
+        self.unbind(device, identity)
+        self.emit({"unbound": {"device": device, "identity": identity, "why": why}})
 
     def legs_for(self, to: str) -> list[str]:
         if to in self.devices:

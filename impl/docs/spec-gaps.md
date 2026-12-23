@@ -7244,3 +7244,32 @@ case.
 Vectors (hand-authored): `envelope/did-case-insensitive` (now `kid-invalid`), `envelope/did-spelling-*` (8),
 `payload/invite-to-did-dsip-*` (6), `payload/invite-to-did-web-upper-case`,
 `messaging/mailbox-config-subject-upper-case-refused`, `wake/enrol-from-upper-case`.
+
+## 234. §7.4, §13.2, M§4.3, vectors README — how long a device's link to its identity lasts
+
+**Found** 2026-12-20, reviewing §7.4 with §13.2 and M§4.3. **Decided (2026-12-22, user): (a).**
+
+§7.4: presented delegations "are verified … before they bind a `kid` to a `from`". §13.2: the relay verifies "a valid
+device delegation (§7.4) before routing any traffic for that identity to this connection". M§4.3: "A revoked or expired
+delegation ends a device's access at its next binding." Nothing said what becomes of a binding already made when the
+delegation behind it ends, nor of what an endpoint remembered (device → identity) from a delegation it once verified;
+§7.4 had one SHOULD, for a revocation handed to a service. An envelope whose `from` is the device carries no
+delegation, so everything after the first verification rested on what the verifier kept.
+
+Choices considered:
+
+- **(a)** what a delegation made lasts as long as the delegation: a verifier keeps the `expires_at` with the link, and
+  the link ends then, or when a revocation covering it is held (MUST for a service's binding). A device renews with a
+  new `hello`. No wire change;
+- **(b)** every envelope carries its delegation: about 7 KB a frame, against §7.2's leave to omit records on a
+  connection;
+- **(c)** a re-check at an interval the verifier chooses.
+
+**Chosen: (a).** §7.4 (new paragraph; the SHOULD is a MUST), §13.2, M§4.3. A session already ACTIVE is not ended; a
+subscription needs no rule (judged at each renewal). In traces: `{"relay":"bind",…,"until"}` and `{"relay":"revoked"}`
+with the emission `unbound`; `context.delegation_until` with `{"local":"delegation"}` / `{"local":"revocation"}` at an
+endpoint; `context.delegation_until`, `close … delegation-expired` and the step `delegation` at a mailbox.
+
+Vectors (hand-authored): `state/relay-binding-ends-with-its-delegation`, `-renewed-before-it-ends`,
+`-ends-at-a-revocation`; `state/first-contact-link-ends-with-the-delegation`, `-ends-at-a-revocation`;
+`messaging/mailbox-binding-ends-with-its-delegation`, `messaging/mailbox-delegation-ends-while-not-bound`.
