@@ -91,6 +91,9 @@ most 32,768 bytes:
 - `key_agreement` (optional): the subject's current key agreement delegation (core §7.3), an envelope object.
   Publishers whose identity has one SHOULD carry it, so that senders find the key they seal to where they find
   the subject's devices.
+- `revocations` *(optional; 2.0, spec-gap 232)*: at most 2 `delegation-revocation` records of the subject (core §7.4),
+  envelope objects. A publisher whose identity has revoked a device SHOULD carry them, newest first, until
+  D-Delegation after each one's `revoked_at`. Two fit beside the other members within the cap.
 - A receiver ignores members it does not know.
 
 Schema: `credential-bundle.schema.json` in the spec schema set.
@@ -105,7 +108,8 @@ bytes and parses as that object (`credentials-invalid`); each of `keys` is a key
 `delegation`'s `device` (`credentials-invalid`); `delegation`, when present, verifies as core §7.4 requires with
 `subject` the bundle's (`delegation-invalid`); `key_agreement`, when present, verifies as a key agreement
 delegation (core §7.3) whose `subject` is the bundle's (`key-agreement-invalid`). Expiry is not checked here: a
-delegation's time is judged when a hint is verified with it (§4), at that hint's time.
+delegation's time is judged when a hint is verified with it (§4), at that hint's time. An entry of `revocations`
+that does not verify as a revocation by the subject is ignored and refuses nothing.
 
 **When it changes.** A bundle changes when the device's delegation is renewed or the key agreement delegation
 changes. A hint names one bundle, so a publisher signs the hints that follow a change with the new bundle's name;
@@ -134,10 +138,16 @@ Before a node stores, forwards, or returns a record it MUST:
 1. (2.0, spec-gap 205) Hold the bundle the hint names in `credentials`: bytes whose SHA-256 is that value, checked
    as §2.1 requires, with `subject` the hint's. A node that does not hold it obtains it, from the publisher (§10)
    or from the overlay by its key (§3), and a hint whose bundle it cannot obtain is not stored
-   (`credentials-missing`). A protected header that carries `delegations` or `dsip_keys` is refused (`hint-header`),
+   (`credentials-missing`). A protected header that carries `delegations`, `dsip_keys` or `revocations` is refused (`hint-header`),
    as is a hint over the 8,192-byte cap (`hint-too-large`). The order of these checks is in the vectors README, kind `dht`.
 2. Verify the envelope (§10.2 pipeline) with the bundle's key records and delegation as the ones presented, and
-   that `from == subject == verified identity`. The delegation is live at the hint's own time.
+   that `from == subject == verified identity`. The delegation is live at the hint's own time. *(2.0, spec-gap 232)*
+   Every revocation that verifies, from **every** bundle the node or reader holds for this subject that passes its
+   check (not only the one this hint names), counts in that verification: a hint signed under a delegation one of
+   them covers is refused (`delegation-revoked`), whichever bundle it names; each is verified with the key records
+   the hint itself is verified with. A record the subject signed can only
+   remove authority (core §7.4), so this gives a node and a hint none (§8.1). A node SHOULD keep the revocations it
+   has verified for as long as it holds any hint of their subject.
 3. Validate the payload against the hint schema.
 4. Apply §8.3 against any live record it holds for the key:
    higher `seq` replaces; lower `seq` is discarded; identical content is a no-op; same `seq` with

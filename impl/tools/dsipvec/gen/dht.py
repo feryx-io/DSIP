@@ -204,6 +204,40 @@ def bundle_vectors() -> list[dict]:
                   "bundle.", R, signed(hint("hd", ALICE, ALICE, 1, at=NOW - 60, credentials=B_ALICE_PHONE), "alice-phone",
                                        header_extra={"delegations": [json.loads(B_ALICE_PHONE)["delegation"]]}),
                   reject("hint-header")))
+    def arev(device=APH, revoked_at=NOW - 60, signer="alice"):
+        p = {"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("arev", revoked_at), "from": ALICE, "subject": ALICE,
+             "device": device, "revoked_at": revoked_at, "reason": "lost", "issued_at": revoked_at, "expires_at": revoked_at + 300}
+        return signed(p, signer)
+    RR = ["§8.3", "§7.4"]
+    b_rev = bundle("alice", "alice-phone", revocations=[arev()])
+    out.append(dv("bundle-revocation-covers-the-signer", "The bundle a device-signed hint names carries the subject's "
+                  "revocation of that device: the hint is refused (spec-gap 232).", RR, dev_hint("rv1", b_rev),
+                  reject("delegation-revoked"), ctx=node_context(b_rev)))
+    b_self_rev = bundle("alice", revocations=[arev()])
+    out.append(dv("bundle-revocation-from-another-held-bundle", "The hint names a bundle with no revocation; the node also "
+                  "holds another bundle of the subject that carries one covering the signer, and it counts.", RR,
+                  dev_hint("rv2", B_ALICE_PHONE), reject("delegation-revoked"), ctx=node_context(B_ALICE_PHONE, b_self_rev)))
+    out.append(dv("bundle-revocation-self-signed-hint-unaffected", "A hint the identity signs itself needs no delegation, and a "
+                  "revocation of a device does not touch it.", RR, self_hint("rv3", b_self_rev), ok_self, ctx=node_context(b_self_rev)))
+    b_old = bundle("alice", "alice-phone", revocations=[arev(revoked_at=NOW - 86401)])
+    out.append(dv("bundle-revocation-before-the-delegation", "A revocation from before the delegation was issued does not "
+                  "cover it.", RR, dev_hint("rv4", b_old), ok_dev, ctx=node_context(b_old)))
+    b_forged = bundle("alice", "alice-phone", revocations=[arev(signer="alice-laptop")])
+    out.append(dv("bundle-revocation-not-by-the-subject", "An entry the subject did not sign is ignored and refuses nothing.", RR,
+                  dev_hint("rv5", b_forged), ok_dev, ctx=node_context(b_forged)))
+    b_three = bundle("alice", revocations=[arev(), arev(revoked_at=NOW - 70), arev(revoked_at=NOW - 80)])
+    out.append(dv("bundle-revocations-three", "A bundle holds at most two revocations.", RR, self_hint("rv6", b_three),
+                  reject("credentials-invalid"), ctx=node_context(b_three)))
+    b_norec = bundle("alice", keys=[], key_agreement=None, revocations=[arev()])
+    out.append(dv("bundle-revocation-verified-with-another-bundles-record", "A held bundle of the subject carries a revocation "
+                  "and no key record; the record in the bundle the hint names verifies it.", RR, dev_hint("rv8", B_ALICE_PHONE),
+                  reject("delegation-revoked"), ctx=node_context(B_ALICE_PHONE, b_norec)))
+    b_other = bundle("bob", revocations=[arev()])
+    out.append(dv("bundle-revocation-in-another-subjects-bundle", "A held bundle of another subject is not this subject's: what "
+                  "it carries is not read.", RR, dev_hint("rv7", B_ALICE_PHONE), ok_dev, ctx=node_context(B_ALICE_PHONE, b_other)))
+    out.append(dv("header-carries-revocations", "A hint whose protected header carries `revocations` is refused: they ride in "
+                  "the bundle.", RR, signed(hint("hr", ALICE, ALICE, 1), "alice", header_extra={"revocations": [arev()]}),
+                  reject("hint-header")))
     out.append(dv("header-carries-dsip-keys", "A hint whose protected header carries `dsip_keys` is refused.", R,
                   signed(hint("hk", ALICE, ALICE, 1), "alice", header_extra={"dsip_keys": F.key_records("alice")}),
                   reject("hint-header")))

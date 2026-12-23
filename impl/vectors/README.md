@@ -150,7 +150,7 @@ implementation under test MUST emit that token when it signals the failure.
 |---|---|---|
 | `frame-too-large` | text frame exceeds 524,288 bytes (§13.2, `ws/2.0`) | `transport.envelope-too-large` |
 | `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings, each of at least one character (the empty string is not one) | |
-| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`) | |
+| `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`), or its `revocations` is present and not an array of at most 4 JSON objects (`null`, a string or an array as an entry fails; an object of any content, `{}` included, passes here and is ignored later if it is no revocation; §7.4, spec-gap 232; likewise). The rule is of every protected header parsed, a credential's own included; only the received envelope's `revocations` are read | |
 | `alg-unsupported` | `alg` is not `ML-DSA-65-Ed25519`, the one algorithm: `EdDSA`, `ES256` and `ML-DSA-65` are refused like any other (§10.2) | |
 | `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2), or its DID is a `did:dsip` in another spelling than the one (§7.2, spec-gap 246) | |
 | `kid-unresolvable` | `kid` DID cannot be resolved: no document, or its fragment names no `JsonWebKey` method holding an `ML-DSA-65-Ed25519` key; for a `did:dsip`, the fragment is not `sig`, or no key record held or presented hashes to the DID; any `did:key` (§7.2, §8.1) | |
@@ -163,7 +163,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `delegation-invalid` | a delegation that names the subject and device fails: bad signature (its subject's key record neither held nor presented included), not a `DeviceDelegation`, not signed by subject controller, or it breaks the `mls_key` rule of §7.4: with `dsip.messaging` in `capabilities`, `mls_key` is the unpadded base64url of 1,312 bytes; without it, there is no `mls_key` (2.0, spec-gap 203); or it lasts too long: `issued_at` and `expires_at` are integers and `expires_at` > `issued_at` + 2,592,000 (D-Delegation, §7.4, spec-gap 231; a delegation whose times are not integers, or whose `expires_at` ≤ `issued_at`, is left to `delegation-expired`). Both rules are checked before `delegation-capability`, the `mls_key` rule first, and with no clock | `transport.hello-rejected` on `hello` |
 | `delegation-expired` | delegation not valid at `now` (`issued_at ≤ now < expires_at` required) | `transport.hello-rejected` on `hello` |
 | `delegation-capability` | delegation lacks `dsip.signaling` (every envelope binds under it; spec-gap 56) | `transport.hello-rejected` on `hello` |
-| `delegation-revoked` | a `delegation-revocation` signed by the subject covers the delegation (held, or in the subject's document) (§7.4, v0.8) | `transport.hello-rejected` on `hello` |
+| `delegation-revoked` | a `delegation-revocation` signed by the subject covers the delegation (held, in the subject's document, or — spec-gap 232 — presented: an entry of the protected header's `revocations`, verified with the key records the receiver holds and the envelope presents; an entry that is not a `delegation-revocation` signed by its subject is ignored) (§7.4, v0.8) | `transport.hello-rejected` on `hello` |
 | `expiry-order` | `expires_at ≤ issued_at` (check 1) | |
 | `replay-window` | `issued_at` outside `[now − 300, now + 300]` (§12.9, check 1); for `introduction` (spec-gap 31), `reachability-hint` (spec-gap 96) and `presence` (spec-gap 134, v0.17) only the future bound applies — their age is bounded by `expires_at` (§12.9) | |
 | `introduction-validity` | `introduction` with `expires_at − issued_at` > 604,800 s (§12.9, §19.4; spec-gap 31) | |
@@ -206,7 +206,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `hello-uri-not-served` | a client `hello` (no `in_reply_to`) whose `uri` is not one of `context.hello_uris` (§13.2, spec-gap 219) | `transport.hello-rejected` |
 | `misdirected` | `to` is a string and not one of `context.addressed_as` (§10.2, spec-gap 219); not at a router | `transport.misdirected` (`transport.hello-rejected` on a `hello`) |
 | `hint-subject-mismatch` | DHT hint whose verified identity is not its `subject` (§8.3) | |
-| `hint-header` | reachability hint whose protected header carries `delegations` or `dsip_keys` (DHT Hints Profile §2, §4; 2.0, spec-gap 205) | |
+| `hint-header` | reachability hint whose protected header carries `delegations`, `dsip_keys` or `revocations` (DHT Hints Profile §2, §4; 2.0, spec-gap 205) | |
 | `hint-too-large` | reachability hint whose encoded envelope is over 8,192 bytes (DHT Hints Profile §2) | |
 | `credentials-missing` | reachability hint whose `credentials` does not name a bundle the verifier holds (DHT Hints Profile §4 step 1) | |
 | `credentials-invalid` | the named credential bundle is over 32,768 bytes, is not a §10.3 JSON object valid against `credential-bundle`, is another subject's, or holds a key record that is neither the subject's nor the delegated device's (DHT Hints Profile §2.1) | |
@@ -1032,7 +1032,7 @@ verifies a hint is its bundle. Where a vector gives them, they are the verifier'
 **The hint pipeline.** The first failure is the verdict:
 
 1. envelope stages 2–3: `envelope-shape`, `header-invalid`, `alg-unsupported`, `kid-invalid`;
-2. `hint-header` when the protected header has a member `delegations` or `dsip_keys`;
+2. `hint-header` when the protected header has a member `delegations`, `dsip_keys` or `revocations`;
 3. stage 6, the payload parse (`payload-not-utf8` … `payload-shape`), here before the signature because the payload
    names what the signature is checked with;
 4. `hint-too-large` when the envelope's frame (the compact JSON of the envelope object) is over 8,192 bytes;
@@ -1053,6 +1053,13 @@ needs no delegation);
 `key-agreement-invalid` unless `key_agreement`, when present, verifies as kind `key-agreement`'s `delegation` check
 does for the subject, with the clock at its own `issued_at` (so `not-yet-valid` and `expired` cannot occur: expiry is
 not a bundle check). Capability, expiry and revocation of the delegation are judged when the hint binds (step 6).
+`revocations` (spec-gap 232) is held to the schema alone (at most 2 envelope objects): an entry that does not verify is
+ignored. When the hint binds, the revocations presented are those of **every** bundle in `context.bundles` that
+passes this check for the hint's `subject`, whichever bundle the hint names and also when it names none. They are
+verified with the key records the hint itself is verified with, the node's own and the `keys` of the bundle the hint
+names, and no others: a delegation one of them could cover was verified with the subject's record, so that record is
+always among these, and a revocation in a bundle that carries no record of the subject is verified all the same. The
+node's own held revocations are verified with the same records.
 
 Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
 | "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
