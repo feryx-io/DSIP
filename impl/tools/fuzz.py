@@ -1525,7 +1525,26 @@ def gen_schedule(r: random.Random):
     return "wake", "schedule", ctx, {"schedule": msg, "device": phone}
 
 
+def _restarting(gen, first: int = 0):
+    """`gen`'s traces with the component stopping and starting again once or twice, after its first `first` steps
+    (§12.9, spec-gap 235). A target of its own, so that the seeds of `gen` keep the traces they had."""
+    def g(r: random.Random):
+        cls, kind, ctx, steps = gen(r)
+        snapshot = steps[0][1]
+        for _ in range(r.choice([1, 1, 2])):
+            steps.insert(r.randint(min(first, len(steps)), len(steps)), ({"restart": True}, snapshot))
+        if ctx["component"] == "relay" and r.random() < 0.3:
+            ctx["offline_retention_s"] = 0   # a relay that holds nothing refuses (§13.3)
+        if ctx["component"] == "authority":  # what is still held shows in the answer to a new subscribe
+            steps.append(({"recv": {"type": "subscribe", "id": ulid(21), "from": A1, "to": RELAY, "target": BOB,
+                                    "events": ["presence"], "expires_in": 3600}}, snapshot))
+        return cls, kind, ctx, steps
+    return g
+
+
 TARGETS = {
+    "endpoint-restart": _restarting(gen_endpoint), "relay-restart": _restarting(gen_relay),
+    "presence-authority-restart": _restarting(gen_presence_authority, 2),
     "syslog": gen_syslog, "snmpv3": gen_snmpv3, "recording": gen_recording, "tn-binding": gen_tnbinding, "tn-store": gen_tn_store, "tn-select": gen_tn_select,
     "tn-passport": gen_tn_passport, "tn-route": gen_tn_route, "tn-assert": gen_tn_assert, "tn-authority": gen_tn_authority,
     "tsm": gen_tsm, "tls-frames": gen_tls_frames, "tsm-name": gen_tsm_name, "syslog-sign": gen_syslog_sign,
