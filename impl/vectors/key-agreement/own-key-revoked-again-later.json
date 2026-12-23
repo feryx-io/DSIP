@@ -167,8 +167,11 @@
     "older": [
       "Le1neylM1jghU6wn4NMW4MfIIGg9yDGzRmoDJ67NTS0"
     ],
-    "unaccounted": [
-      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq"
-    ]
+    "withheld": {
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": 1759999400
+    },
+    "unaccounted": {
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": 1759999900
+    }
   }
 }

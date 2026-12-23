@@ -2447,7 +2447,7 @@ which devices hold so that they open what is sealed to the identity without hold
 | `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
 | `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (the document's `keyAgreement` JWK, or anything else) | `accept {source, key?}` |
 | `after-revocation` | `reason` (the reason an identity revoked a device with, §7.4) | `accept {new_key}`: `must` for `lost` and `compromised`, `should` for any other, registered or not (§7.3, spec-gap 236) |
-| `own-key` | `identity`, `held?` and `offered`, each `{key, delegation, withheld?}` | `accept {current, older, unaccounted}`, or a code of `delegation` or `key-mismatch` (M§12.4, spec-gap 251) |
+| `own-key` | `identity`, `offered: {key, delegation, withheld?}`, `held?`: the same with `unaccounted?` | `accept {current, older, withheld, unaccounted}`, or a code of `delegation` or `key-mismatch` (M§12.4, spec-gap 251) |
 | `own-key-send` | `withheld`, `leaves: [{device, delegated_at}]` | `accept {send}` (M§12.4, spec-gap 251) |
 
 **Verifying one** (`delegation`): `credential-invalid` unless it passes stages 2–6 of the pipeline as a delegation does
@@ -2468,17 +2468,25 @@ greatest `issued_at`, ties to the smaller `key` compared as strings; else `recor
 `none`, with no `key`. Nothing is derived from a signing key.
 
 **A device's own key** (`own-key`, M§12.4, spec-gap 251): a device of `identity` that holds `held` (absent: no delegated
-key) receives a `key-agreement-key` object, whose members `offered` has. `key` is the X-Wing seed; `withheld` maps a
-device DID to a `revoked_at`, and absent is empty. Refused with the first code `offered.delegation` fails as under
-`delegation`, with `identity` as the subject and without `expired`; then `key-mismatch` unless the delegation's `key` is
-the encapsulation key of `offered.key`. `current` is the `key` of the one the recipient-key rule makes current, `older`
-a list of the other's `key`, empty when none is held or both are the same key. `unaccounted` lists, sorted as
-strings, the devices in the older one's `withheld` for which `now` < `revoked_at` + 2,592,000 and which the current
-one's `withheld` lacks or has with a smaller `revoked_at`; empty when `older` is. `held` has been verified when it was taken.
+key) receives a `key-agreement-key` object that has passed its schema, with the members of `offered`. `key` is the X-Wing
+seed; `withheld` and `unaccounted` map a device DID to a `revoked_at`, and absent is empty. Refused with the first code
+`offered.delegation` fails as under `delegation`, with `identity` as the subject and without `expired`; then
+`key-mismatch` unless the delegation's `key` is the encapsulation key of `offered.key`. `held` was verified when it was
+taken: only its delegation's `issued_at` and `key` are read. `context.did_documents` is not asked for a `keyAgreement`.
+
+- Both delegations name the same `key`: `current` is `held.key`, `older` is empty, `withheld` has the entries of both, the
+  greater `revoked_at` for a device in both, and what may be unaccounted is `held.unaccounted`.
+- Otherwise the one with the greater `issued_at`, ties to the smaller delegation `key` compared as strings, is current:
+  `current` is its seed and `withheld` its own; `older` is a list of the other's seed; and what may be unaccounted is
+  `held.unaccounted` with the other's `withheld`, the greater time for a device in both.
+- With no `held`: `offered`'s, with `older` and `unaccounted` empty.
+
+`unaccounted` keeps, of those, the entries for which `now` < `revoked_at` + 2,592,000 and which `withheld` lacks or has with
+a smaller `revoked_at`.
 
 **Whether it is sent** (`own-key-send`): `leaves` are the personal group's, each with its device and the `issued_at` of
 the delegation in its credential. `send` is `false` while one of them is a device in `withheld` with `delegated_at` ≤
-its `revoked_at`.
+its `revoked_at`, however long ago that is.
 
 ## Kind: `wake`
 

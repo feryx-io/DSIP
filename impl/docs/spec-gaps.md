@@ -7708,7 +7708,11 @@ Choices considered:
 
 **Chosen: (a).** M§12.4. The object carries the identity's delegation, so the receiver chooses the current key by the
 rule every sender uses, and `withheld`, so that two devices that revoke at the same time find out that neither key
-excludes both devices. Without it the later key would stand, and one revoked device might hold it. An entry of
-`withheld` ends with the last delegation its revocation can cover.
+excludes both devices. Without it the later key would stand, and one revoked device might hold it.
 
-Vectors (hand-authored): `key-agreement/own-key-*` (15), `own-key-send-*` (4), `messaging/key-agreement-key-*` (7).
+**Settled from impl-ts's report**, which found them unsaid: a held delegation is not verified again (a `did:web` identity
+that changes its signing key would otherwise fall back to an older key); a `key` with stray bits is not a seed; two
+copies of one key join their `withheld`; an unaccounted device is remembered across a third key; the D-Delegation limit is
+for what is unaccounted, not for sending, since a lapsed leaf still reads the group.
+
+Vectors (hand-authored): `key-agreement/own-key-*` (18), `own-key-send-*` (5), `messaging/key-agreement-key-*` (8).

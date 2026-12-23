@@ -1893,21 +1893,27 @@ to the identity's other messaging devices:
 
 - `delegation` is the identity's `KeyAgreementDelegation` for the key, an envelope object. It is present for an identity
   whose DID document names the key too.
-- `withheld` names every device whose revocation the sender knows and the key was made to exclude, each with the
-  `revoked_at` of its revocation. It MAY be absent, which is the same as empty. An entry counts until D-Delegation
-  (§7.4) after its `revoked_at`: no delegation the revocation covers is live after that.
+- `withheld` names every device the key was made to exclude, each with the `revoked_at` of its revocation: the devices
+  revoked when it was made, and those the key before it excluded. It MAY be absent, which is the same as empty.
 - **Sending.** A device sends it to the personal group and nowhere else, and only while no leaf there belongs to a
-  device in `withheld` under a delegation its revocation covers, one whose `issued_at` is not after that `revoked_at`.
-  A device enrolled again since then is not excluded.
+  device in `withheld` under a delegation its revocation covers: one whose `issued_at` is not after that `revoked_at`,
+  whether or not it has expired since, because a lapsed leaf still reads the group. A device enrolled again since then is
+  not excluded.
 - **Receiving.** A device takes it from the personal group only (M§7.1). It verifies `delegation` as §7.3 says, expiry
   aside, for its own identity, and that the delegation names the encapsulation key of `key`; otherwise it ignores the
-  object. Of the key it holds and the one received, the one whose delegation §7.3 makes current is its key agreement
-  key. It keeps the other to open what was sealed to it, and changes its presence keys with the key (P§12.5).
+  object. Of the key it holds and the one received, the one whose delegation has the greater `issued_at`, ties to the
+  smaller encapsulation key (§7.3), is its key agreement key. The delegation it holds was verified when it was taken and is
+  not verified again: an identity that has changed its signing key since does not go back to an older key. The device
+  keeps the other key to open what was sealed to it, and changes its presence keys with the key (P§12.5). Two copies of
+  one key are one key, whose `withheld` has the entries of both, the later `revoked_at` for a device in both.
 - **Two devices that revoke at once.** Each makes a key without knowing of the other's revocation, so the current one may
-  have been given to a device the other excludes. Where the key that is not current has an entry in `withheld` that
-  the current key's `withheld` does not have, or has with an earlier `revoked_at`, the current key does not account for
-  that revocation. A device that holds the identity's signing key then replaces the key once more, excluding the
-  devices of both.
+  have been given to a device the other excludes. A device keeps, as **unaccounted**, every entry of the other key's
+  `withheld` that the current key's does not have, or has with an earlier `revoked_at`, together with those it kept
+  before, until a current key has them. A device that holds the identity's signing key and has an unaccounted entry
+  replaces the key once more, excluding those devices too. An entry stops being unaccounted at D-Delegation (§7.4)
+  after its `revoked_at`: the revocation covers no delegation that is live after that.
+- For an identity whose DID document names the key, senders read the document (§7.3); its devices choose among the
+  delegations they receive all the same, and the identity names the current key in the document.
 - It is not archived (M§12.2) and is not a timeline entry. A device added later is given the key when it is enrolled.
 
 ### M§12.5 What is lost, stated

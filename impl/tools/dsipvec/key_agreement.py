@@ -86,23 +86,32 @@ def recipient_key(did: str, document_key, delegations: list, now: int, ctx: dict
 D_DELEGATION_S = 2_592_000   # §7.4
 
 
+def _later(a: dict, b: dict) -> dict:
+    """Two maps of device to `revoked_at` as one, the later time for a device in both."""
+    return {d: max(a.get(d, -1), b.get(d, -1)) for d in {**a, **b}}
+
+
 def own_key(held: dict | None, offered: dict, subject: str, now: int, ctx: dict | None = None) -> dict:
     """M§12.4 (spec-gap 251): a device of `subject` that holds `held` takes the `key-agreement-key` object `offered`.
-    Both are `{key, delegation, withheld?}`. `current` is the key it has then, `older` one it keeps to open what was
-    sealed to it, `unaccounted` the devices whose revocation the current key does not account for."""
+    `{key, delegation, withheld?}`, and `unaccounted?` in `held`: what the device has then. `held` is not verified
+    again; which of two keys is current is decided by their delegations' `issued_at` and `key`."""
     p, code = verify(offered["delegation"], now, subject, ctx, expiry=False)
     if p is None:
         return {"verdict": "reject", "code": code}
     if p["key"] != b64url_encode(pq.xwing_public(b64url_decode(offered["key"]))):
         return {"verdict": "reject", "code": "key-mismatch"}
-    if held is None or held["key"] == offered["key"]:
-        return {"verdict": "accept", "current": offered["key"], "older": [], "unaccounted": []}
-    h, _ = verify(held["delegation"], now, subject, ctx, expiry=False)
-    newer = h is None or (-p["issued_at"], p["key"]) < (-h["issued_at"], h["key"])
-    cur, old = (offered, held) if newer else (held, offered)
-    knows = cur.get("withheld", {})
-    due = [d for d, at in old.get("withheld", {}).items() if at + D_DELEGATION_S > now and knows.get(d, -1) < at]
-    return {"verdict": "accept", "current": cur["key"], "older": [old["key"]], "unaccounted": sorted(due)}
+    theirs = offered.get("withheld", {})
+    if held is None:
+        return {"verdict": "accept", "current": offered["key"], "older": [], "withheld": theirs, "unaccounted": {}}
+    h, ours, owed = json.loads(b64url_decode(held["delegation"]["payload"])), held.get("withheld", {}), held.get("unaccounted", {})
+    if h["key"] == p["key"]:
+        cur, older, withheld = held, [], _later(ours, theirs)
+    elif (-p["issued_at"], p["key"]) < (-h["issued_at"], h["key"]):
+        cur, older, withheld, owed = offered, [held["key"]], theirs, _later(owed, ours)
+    else:
+        cur, older, withheld, owed = held, [offered["key"]], ours, _later(owed, theirs)
+    owed = {d: at for d, at in owed.items() if at + D_DELEGATION_S > now and withheld.get(d, -1) < at}
+    return {"verdict": "accept", "current": cur["key"], "older": older, "withheld": withheld, "unaccounted": owed}
 
 
 def own_key_send(withheld: dict, leaves: list) -> dict:

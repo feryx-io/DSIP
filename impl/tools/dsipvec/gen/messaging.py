@@ -373,6 +373,8 @@ def object_vectors():
     o("key-agreement-key-no-delegation", "The identity's statement naming the key is required.", KR,
       {k: v for k, v in kk.items() if k != "delegation"}, reject("schema-invalid"), ctx=PERSONAL)
     o("key-agreement-key-short", "`key` is a 32-byte seed.", KR, {**kk, "key": KEY32[:-1]}, reject("schema-invalid"), ctx=PERSONAL)
+    o("key-agreement-key-stray-bits", "43 characters whose last holds bits no byte uses are not the unpadded base64url of 32 bytes.",
+      KR, {**kk, "key": KEY32[:-1] + "9"}, reject("schema-invalid"), ctx=PERSONAL)
     o("key-agreement-key-withheld-not-a-did", "`withheld` is keyed by device DIDs.", KR, {**kk, "withheld": {"tablet": NOW}},
       reject("schema-invalid"), ctx=PERSONAL)
     gr = {"object": "group-record", "group": GROUP, "conversation": uid("gr-conv"), "kind": "group", "hub": HUB_A, "epoch": 7,
