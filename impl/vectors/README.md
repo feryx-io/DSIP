@@ -1008,7 +1008,7 @@ nothing (spec-gap 87).
 An external joiner's identity is not sent its own commit unless it was already a member.
 
 **Mailbox events the table leaves out**: `first_contact {id, from, sender_identity, recipient, kind: introduction|grant,
-expires_at}` (spec-gap 54) — rate-limited per sender identity and per recipient inbox at `context.intro_limit` per
+expires_at}` (spec-gap 54) — rate-limited per sender identity and per recipient inbox at `context.intro_limit` (at least 1) per
 `intro_window` (`error policy.rate-limited {retry_after}`, the seconds until the oldest counted deposit leaves the window;
 both kinds count and both are limited, except a solicited grant — below), then accepted **without a cursor** for an unserved recipient or an inbox already
 holding `inbox_cap` introductions, else stored until `expires_at` (kept a second before it, dropped at it, spec-gap 141); `forward {id, device,
