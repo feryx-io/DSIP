@@ -368,8 +368,8 @@ The gateway verifies the envelope (W§2.1), then refuses in this order:
 does with a `remove`. It sends the gateway, as it sends `wake-enrol` (W§2.1) and signed by the same wake key, a
 `wake-revoke` with `handle` and, optionally, `waker` (a DID). The gateway refuses it with `wake.not-authorized` unless
 `handle` is one it issued and `from` is that handle's wake key, and otherwise answers `wake-accepted`. From then,
-and until W-Registration after it received the revocation (when no registration signed before it can still be
-live), it answers every `wake` under that handle from that waker, or from any waker when `waker` is absent, with
+and until W-Registration + 300 s after it received the revocation (a registration may be issued up to 300 s ahead,
+W§4.2 step 3, so by then none signed before the revocation is still live), it answers every `wake` under that handle from that waker, or from any waker when `waker` is absent, with
 `wake.registration-ended`, which a waker already acts on (W§4.3). A wake under a registration the device signs afterwards for
 the same handle and waker is answered the same until then: a device that returns to a waker enrols again and uses
 the new handle. A device SHOULD send `wake-revoke` when it sends `remove`, when it stops using a waker, and when a
