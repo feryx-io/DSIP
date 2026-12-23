@@ -960,6 +960,7 @@ class Mailbox:
         """M§14.1 (spec-gap 54): an introduction or grant deposited for an identity, under §19.4's relay rules."""
         keys = ["sender:" + e["sender_identity"], "inbox:" + e["recipient"]]
         expected = self.introductions.get(e.get("session")) if e["kind"] == "grant" else None
+        contacts = False  # M§4.4 (spec-gap 241): a follower or a repeat, which the quota bounds in the inbox's place
         if expected is not None:
             # M§5.7 (spec-gap 239): the answer to an introduction is the introduced identity's; another's is
             # unsolicited and leaves the entry for the real one
@@ -978,11 +979,17 @@ class Mailbox:
         elif e["kind"] == "grant" and self.grants_held.get(e.get("session")) == e["sender_identity"]:
             # M§5.7 (spec-gap 241): a grant that follows a grant the owner holds, from the identity that issued it,
             # is an existing contact's; it takes the entry's place, so its own follower is solicited in turn
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")  # the entry stays for the retry
+            contacts = True
             del self.grants_held[e["session"]]
             self.grants_held[e["id"]] = e["sender_identity"]
             keys = []
         if keys and e["kind"] == "grant" and self.grants_held.get(e["id"]) == e["sender_identity"]:
-            keys = []  # M§5.7 (spec-gap 241): the same grant deposited again, whatever its `session` names by now
+            # M§5.7 (spec-gap 241): the same grant deposited again, whatever its `session` names by now
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")
+            contacts, keys = True, []
         for k in keys:  # §19.4: rate-limited per sender identity and per recipient inbox
             log = [t for t in self.intro_log.get(k, []) if t > self.now - self.intro_window]
             self.intro_log[k] = log
@@ -997,7 +1004,7 @@ class Mailbox:
         pending = sum(1 for it in self.items if it["class"] == e["kind"])
         if e["kind"] == "introduction" and pending >= self.inbox_cap:
             return accepted  # §19.4 bounded inbox: held no further, silently
-        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"])
+        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"size": e.get("size", 0)} if contacts else {}))
         return [{"accepted": {"to": e["from"], "in_reply_to": e["id"], "cursor": c}}] + pushes
 
     def _advance(self, n: int) -> list:

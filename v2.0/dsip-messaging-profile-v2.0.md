@@ -317,7 +317,11 @@ leaves no pending group. A redelivery of an item already held (M§9.3) stores no
 for quota. A `group-info` deposit is checked with the GroupInfo it would replace still counted: nothing is
 removed unless the deposit is accepted. Introductions and grants held for first contact (M§14.1) are
 neither counted nor refused for quota; they stay bounded by the §19.4 inbox, so a full mailbox reveals
-nothing about its owner to a stranger.
+nothing about its owner to a stranger. *(2.0, spec-gap 241)* The §19.4 inbox does not bound what an existing contact
+sends, so the quota does: a `grant` that is solicited because it follows a grant the owner holds, or because it is
+deposited again (M§5.7), is counted, and is refused `mailbox.quota-exceeded` like a message when it would take the owner
+past the quota. A deposit so refused changes no entry of `grants_held`, so the same grant is solicited when it is tried
+again. The first deposit of the grant that answers an introduction is neither counted nor refused.
 
 ## M§5 Messages
 
@@ -2085,8 +2089,8 @@ The §19.2 hooks apply to messaging as follows:
   `mailbox.admission-refused` per binding, so codes cannot be found by trying.
 - Hubs MUST rate-limit per member identity.
 - Quota is `mailbox.quota-exceeded` with `retry_after` where meaningful.
-- Blocking an identity locally ends rendering, and the client SHOULD revoke that identity's grants
-  (M§5.7) and leave shared direct conversations.
+- Blocking an identity locally ends rendering, and the client SHOULD revoke that identity's grants, drop it from
+  the mailbox's lists of contacts (`dropped_contacts`, M§5.7) and leave shared direct conversations.
 - Because every sender is a persistent cryptographic identity (§5.2), reputation and blocklists
   attach to something that cannot be spoofed like a telephone number. Minting new identities is
   still cheap; see §19 on Sybil resistance.
