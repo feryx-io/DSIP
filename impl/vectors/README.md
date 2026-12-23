@@ -2499,7 +2499,7 @@ as a delegation is, by stages 2–6 of the pipeline (shape, header, `kid` resolu
   signer, and `session` and `sealed` copied when the wake has them.
 - `gateway-revoke` (W§5.3, spec-gap 243): `schema-invalid` unless `input.revoke` matches `wake-revoke`; `not-authorized`
   unless `handle` is in `context.handles` and that entry's `key` is the payload's `from`. `revocation` is `{handle,
-  waker, until}`: `waker` the payload's, `null` when it has none, and `until` = `now` + 2,592,000.
+  waker, until}`: `waker` the payload's, `null` when it has none, and `until` = `now` + 2,592,300 (W-Registration, and the 300 s a registration may be issued ahead).
 - `open-hint` (W§6): `sealed-alg-unsupported` unless `sealed.alg` is `hpke-base-xwing-sha256-aes256gcm`;
   `sealed-open-failed` when `enc` or `ct` is not unpadded base64url, or HPKE base mode (§10.4's suite; RFC 9180) with
   the X-Wing seed `secret_hex`, `info` `dsip wake hint v1` and AAD the UTF-8 of `session` does not open;

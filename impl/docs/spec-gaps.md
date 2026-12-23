@@ -7406,14 +7406,16 @@ of the waker only, and `wake/gateway-lifetime-cap-not-checked` pinned that readi
 Choices considered:
 
 - **(a)** a revocation to the gateway: `wake-revoke {handle, waker?}`, signed by the handle's wake key; the gateway
-  answers later wakes under it `wake.registration-ended` until W-Registration after it came;
+  answers later wakes under it `wake.registration-ended` until W-Registration + 300 s after it came;
 - **(b)** a shorter W-Registration: bounds, does not end;
 - **(c)** re-enrolment ends older handles: the same state at the gateway, and every waker at once.
 
 **Chosen: (a)**, and the gateway holds a registration to W§4.2 step 3's bound. W§5.3 (steps 1–3, `wake-revoke`), W§9;
 `wake-revoke` schema; checks `gateway` (with `context.revoked`) and `gateway-revoke`. This changes one vector by
 hand: `wake/gateway-lifetime-cap-not-checked` (accept) is now `wake/gateway-lifetime-cap-checked`
-(`wake.not-authorized`). A device that returns to a revoked waker enrols again for a new handle.
+(`wake.not-authorized`). A device that returns to a revoked waker enrols again for a new handle. The 300 s are because
+a registration may be issued that far ahead (user, 2026-12-23): with W-Registration alone, one signed just before the
+revocation could outlive it.
 
 Vectors (hand-authored): `wake/gateway-registration-31-days`, `-30-days`, `-issued-ahead`, `-zero-life`,
 `wake/gateway-lifetime-cap-checked`, `wake/gateway-revoked-*` (5), `wake/gateway-revocation-over`,

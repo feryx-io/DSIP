@@ -140,7 +140,7 @@ def gateway_revoke(i: dict, ctx: dict) -> dict:
     if h is None or h["key"] != p["from"]:
         return refuse("wake.not-authorized")
     return {"verdict": "accept", "revocation": {"handle": p["handle"], "waker": p.get("waker"),
-                                                 "until": ctx["now"] + W_REGISTRATION_S}}
+                                                 "until": ctx["now"] + W_REGISTRATION_S + 300}}  # issued at most 300 s ahead
 
 
 def open_hint(i: dict) -> dict:
