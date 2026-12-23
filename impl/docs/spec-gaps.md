@@ -7522,6 +7522,8 @@ And M§14.1: first contact `to` a device registered for a served identity is hel
 and a device takes a delivered one addressed to its identity or to any device of it (it named identities only, so such a
 deposit was held and then read by nobody); and the `accepted` for first contact carries no `cursor`, which only a held
 deposit had. A mailbox trace keeps the cursor in its emission, as the trace's way to say what was held.
+And M§5.7: a device does not list in `grants_held` an unsolicited grant from an identity its user has not dealt with, or
+strangers' grants could displace the contacts' entries in that bounded list. A SHOULD about the device; no vector.
 
 This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-per-inbox` →
 `mailbox-introduction-inbox-limit-oldest-gives-way`, `mailbox-introduction-inbox-bound-silent` →
@@ -7554,6 +7556,66 @@ Choices considered:
 
 **Chosen: (a), as SHOULDs.** Hints §4 "A full store", a sentence in §7. A node with no overlay id sheds by expiry
 (the one case of (b)). Nodes only. No vectors: nothing here is a verdict, and the vectors README says so.
+
+## 252. Hints §3, §4 — a bundle's own nodes hold no hint that names it
+
+**Found** 2026-12-23, implementing 244 in dsip-rs. **Decided (2026-12-23, user): to be fixed; (a) is the draft's choice.**
+
+A hint is stored at the nodes closest to its subject's key, the bundle it names at the nodes closest to the bundle's
+(§3). In an overlay with no more nodes than hold a record (20 in Kademlia's usual setting) those are the same nodes. In a
+larger one a node can hold the bundle and not the hint: the bundle is provisional there and goes after T-Bundle (300 s),
+putting it again renews nothing (spec-gap 244), and nodes put again what they hold less often than that. A reader that
+obtains the bundle by its key (§4 step 1, §5) can then find none while the hint is live. Before 244 a bundle was kept
+about as long as a hint, whether or not one named it.
+
+Choices considered:
+
+- **(a)** a hint is also put at the nodes closest to the key of the bundle it names: they then hold both, and 244's rule
+  keeps the bundle for as long as the hint lives;
+- **(b)** a reader takes the bundle from the nodes that returned the hint, which hold it (§4 step 1): a Kademlia GET
+  goes to the nodes closest to the key asked for and cannot be sent to a given node, so this needs a request of its own;
+- **(c)** putting a provisional bundle again renews it: it would have to be put again more often than every 300 s;
+- **(d)** a longer T-Bundle: any number of distinct bundles can be made for a subject, and 244 bounds how long they stay;
+- **(e)** as written, stated as a limit of large overlays.
+
+**Chosen: (a).** Hints §3 "Where a record is put", §4; vectors README, kind `dht`, `check: "puts"`. No new message and no
+order of deployment: a node that does not do it yet stores such a hint as any other. A hint costs twice the puts. A
+renewed delegation makes a new bundle at other nodes; the old one's nodes keep it until the hint they hold expires. The
+derivation of the two keys, which no vector pinned, is pinned with it.
+
+With (a) go three things the text did not say, found by impl-ts's reading. 245's full store sheds what is farthest by the
+hint's own key, which is the copy beside a bundle: distance is now to the nearer of the two keys. Putting a hint is a MUST
+in all its parts for whoever does it, and a failed put does not stop the others. A node SHOULD put again what it holds at
+least every 1,200 s (dsip-rs's default; the profile gave no interval). None of these has a vector: the overlay is not
+modelled.
+
+Vectors (hand-authored): `dht/puts-hint-beside-its-bundle`, `dht/puts-hint-without-a-bundle`,
+`dht/puts-subject-id-untouched`.
+
+## 254. §19.4, §12.9, M§14.1 — how long a grant may wait for its grantee
+
+**Found** 2026-12-23, writing the Rust for spec-gap 241. **Decided (2026-12-23, user): (a).**
+
+An introduction may be valid for 604,800 s because its recipient may be offline (§19.4), and §12.9 exempts it from the
+300 s age bound. A `grant` that answers one is held for the requester by the same services (§19.4 "Other holders"), but
+no longer than its `expires_at` (M§14.1), and nothing said that it may live longer than any other message: §19.4's own
+example gives it 30 s, and so did the implementation. A requester who was offline for longer than that never got it.
+
+Choices considered:
+
+- **(a)** a grant's delivery is bounded as an introduction's is: up to 604,800 s, its age bounded by `expires_at`, its
+  id tracked until then;
+- **(b)** a mailbox keeps a grant until its `valid_until`, whatever `expires_at` says: the one envelope a holder may
+  keep past its expiry, and up to a year of them;
+- **(c)** the grantor keeps the grant and deposits it again until it is fetched: it cannot tell when that is.
+
+**Chosen: (a).** §12.9 (replay window, "What survives a restart"), §19.4 "Validity of a grant's delivery", M§14.1; vectors
+README (`grant-validity`, pipeline stage 9). `valid_until` bounds the permission as before. Order of deployment: none is
+needed. An earlier mailbox holds such a grant for as long as it says; an earlier endpoint refuses one that is older than
+300 s, which it would have lost before.
+
+Vectors (hand-authored): `envelope/grant-valid-7-day`, `-held-accepted`, `-held-replayed`, `-held-at-expiry`,
+`-short-lived-expired`, `-future-rejected`, `-validity-over-cap`.
 
 ## 247. §10.3, schemas — the range of an integer in a payload
 

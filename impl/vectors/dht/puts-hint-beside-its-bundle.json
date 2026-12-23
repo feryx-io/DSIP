@@ -1,0 +1,40 @@
+{
+  "vector": "dht/puts-hint-beside-its-bundle",
+  "format": 1,
+  "kind": "dht",
+  "description": "A hint that names a bundle is put near its subject's key and near the bundle's, after the bundle: the nodes that hold the bundle hold what names it.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "puts",
+    "hint": {
+      "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "credentials": "7BJHDhk9piDsC4ZaReHOIbOLj3TkXQ410RXsSbf0e_Y"
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "puts": [
+      {
+        "record": "bundle",
+        "key": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6",
+        "near": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6"
+      },
+      {
+        "record": "hint",
+        "key": "122028b090364b41a229d65c9374b2567f56451375e2f764d8bacc955f66592f5707",
+        "near": "122028b090364b41a229d65c9374b2567f56451375e2f764d8bacc955f66592f5707"
+      },
+      {
+        "record": "hint",
+        "key": "122028b090364b41a229d65c9374b2567f56451375e2f764d8bacc955f66592f5707",
+        "near": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6"
+      }
+    ]
+  }
+}
