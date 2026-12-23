@@ -1,0 +1,116 @@
+{
+  "vector": "dht/bundle-store-put-again-after-dropped",
+  "format": 1,
+  "kind": "dht",
+  "description": "A bundle dropped and put again is put anew: it is not the first put of its instant.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "bundle-store",
+    "steps": [
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-a"
+        }
+      },
+      {
+        "advance": 300
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-b"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-a"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-c"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-d"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-e"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "steps": [
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {}
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-b"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b",
+            "b-c"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b",
+            "b-c",
+            "b-d"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-c",
+            "b-d",
+            "b-e"
+          ]
+        }
+      }
+    ]
+  }
+}

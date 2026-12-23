@@ -1,0 +1,100 @@
+{
+  "vector": "dht/bundle-store-subjects-apart",
+  "format": 1,
+  "kind": "dht",
+  "description": "The bound is a subject's: five bundles of two subjects are all held.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "bundle-store",
+    "steps": [
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-a"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-b"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-c"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+          "name": "b-d"
+        }
+      },
+      {
+        "put_bundle": {
+          "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+          "name": "b-a"
+        }
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "steps": [
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b",
+            "b-c"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b",
+            "b-c",
+            "b-d"
+          ]
+        }
+      },
+      {
+        "held": {
+          "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": [
+            "b-a"
+          ],
+          "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq": [
+            "b-a",
+            "b-b",
+            "b-c",
+            "b-d"
+          ]
+        }
+      }
+    ]
+  }
+}

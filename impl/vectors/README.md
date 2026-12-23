@@ -1079,6 +1079,23 @@ names, and no others: a delegation one of them could cover was verified with the
 always among these, and a revocation in a bundle that carries no record of the subject is verified all the same. The
 node's own held revocations are verified with the same records.
 
+**Which bundles a node keeps** (Hints Profile §4, spec-gap 244), `input.check: "bundle-store"`: a trace, with no
+envelope. `context.now` is the clock at the start. `input.steps` are, each one of: `{"put_bundle": {subject, name}}` (a
+bundle that passed its check; `name` stands for its name and is any string), `{"put_hint": {subject, credentials,
+expires_at}}` (a hint that verified, naming the bundle `credentials`), `{"advance": seconds}`. The node holds one
+hint a subject: a `put_hint` is *stored* when the bundle it names is held and `expires_at` > now, and then replaces
+the subject's hint; otherwise nothing changes. A bundle is *named* while the subject's held hint names it and that
+hint's `expires_at` > now. A bundle that was never named is *provisional since* it was put. One that was named is provisional since it stopped
+being named: the `expires_at` of the hint naming it, when that hint expired while held, or the time a stored hint
+naming another bundle replaced that hint, when it was replaced before it expired. A hint is no longer held from its
+`expires_at`, so a hint stored later replaces nothing. It is
+dropped when now ≥ that time + 300. A subject has at most 4 provisional bundles: when there are more, the one
+provisional longest is dropped (of two with the same time, the one put first; a bundle dropped and put again is put anew), whatever made them more:
+a `put_bundle`, or a named bundle that stopped being named. A `put_bundle` of a bundle already
+held changes nothing. After each step everything due is settled. Expect `{"verdict": "accept", "steps": [...]}`,
+one entry a step: `held` (an object: each subject that has bundles, with their names sorted by code point) and,
+for a `put_hint`, `stored` (a boolean).
+
 Expect: the envelope verdict plus, on accept, `"winner": "input" | "existing"` and `"conflict": "none" | "newer-seq"
 | "older-seq" | "same-seq-live"` per the §8.3 rules (higher `seq` wins; expired records are invalid; same key + same
 `seq` + differing content → `same-seq-live`, which the profile treats as a warning — the existing record is kept).

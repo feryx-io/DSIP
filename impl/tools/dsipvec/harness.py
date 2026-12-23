@@ -217,7 +217,10 @@ def run_vector(v: dict) -> Result:
         if kind == "state":
             ok, steps = run_state(v)
             return Result(v["vector"], ok, None, None, steps=steps)
-        if kind in ("envelope", "transport", "dht"):
+        if kind == "dht" and v["input"].get("check") == "bundle-store":
+            from . import hints as HINTS
+            actual = HINTS.bundle_store(v["input"], v["context"])
+        elif kind in ("envelope", "transport", "dht"):
             actual = run_envelope_like(v)
         elif kind == "payload":
             actual = run_payload(v)
