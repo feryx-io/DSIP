@@ -136,7 +136,10 @@ hints already signed keep naming the old one, and stay verifiable for as long as
   it holds. The bundle goes first, so that a node that is sent the hint can verify it; a put that fails does not stop
   the others, and the next time repeats them all. A node SHOULD put again what it holds at least every 1,200 s, a
   third of a hint's longest validity: a node that has come nearest to a key since has it from then. A node MUST NOT
-  refuse a record because other nodes are closer to its key (what a full store sheds is §4's). A reader asks for a hint
+  refuse a record because other nodes are closer to its key (what a full store sheds is §4's). Common
+  libp2p Kademlia implementations shorten a record's lifetime for each closer node they know, to nothing in the end, and
+  acknowledge a record they have not kept (rust-libp2p's `set_record_ttl`, on by default): they must be configured not
+  to, a hint having its own `expires_at`. A reader asks for a hint
   by the subject's key alone: the copies beside a bundle are there to keep it.
 - Overlay: libp2p Kademlia, protocol `/dsip/hints/2.0` (2.0, spec-gap 200), server mode for nodes that
   accept storage. A node MUST accept Kademlia messages of up to 65,536 bytes, so that a response holds a
