@@ -529,6 +529,9 @@ export class Mailbox implements Machine {
     const [id, device] = [s["id"] as string, s["device"] as string];
     const since = s["since"] as string | null;
     if (since !== null && !this.known(since)) return this.error(device, id, "mailbox.cursor-invalid");
+    // M§5.4 (2.0, spec-gap 253): one this mailbox never issued acknowledges, deletes and binds nothing; one it issued is
+    // accepted whether or not the item is still held
+    if (typeof s["ack_through"] === "string" && !this.known(s["ack_through"])) return this.error(device, id, "mailbox.cursor-invalid");
     if (typeof s["ack_through"] === "string") {
       this.acks.set(device, s["ack_through"]);
       // M§4.4 queue mode: an item is deleted once every registered device has acknowledged it
@@ -545,6 +548,7 @@ export class Mailbox implements Machine {
     });
   }
 
+  /** Whether this mailbox issued `cursor`, its item held or not. Spec: M§5.4 (`since`; `ack_through`, 2.0, spec-gap 253) */
   private known(cursor: string): boolean {
     const n = /^c:[0-9a-f]{16}$/.test(cursor) ? parseInt(cursor.slice(2), 16) : NaN;
     return n >= 1 && n <= this.counter;
