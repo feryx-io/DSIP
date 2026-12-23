@@ -7611,8 +7611,9 @@ Choices considered:
 
 **Chosen: (a).** §12.9 (replay window, "What survives a restart"), §19.4 "Validity of a grant's delivery", M§14.1; vectors
 README (`grant-validity`, pipeline stage 9). `valid_until` bounds the permission as before. Order of deployment: none is
-needed. An earlier mailbox holds such a grant for as long as it says; an earlier endpoint refuses one that is older than
-300 s, which it would have lost before.
+needed. An earlier mailbox holds such a grant for as long as it says, and refuses to be given one that is already older
+than 300 s. An earlier endpoint takes one of any age from its mailbox (M§14.1) and refuses one older than 300 s that a
+relay delivers, which it would have lost before.
 
 Vectors (hand-authored): `envelope/grant-valid-7-day`, `-held-accepted`, `-held-replayed`, `-held-at-expiry`,
 `-short-lived-expired`, `-future-rejected`, `-validity-over-cap`.
