@@ -7529,4 +7529,5 @@ This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-
 
 Vectors (hand-authored): those four, `messaging/mailbox-introduction-with-a-token-is-outside-the-bounds`,
 `mailbox-introduction-inbox-limit-passes-with-its-window`, `mailbox-unsolicited-grant-is-held-in-the-same-bound`,
-`mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`.
+`mailbox-solicited-grant-never-gives-way`, `mailbox-introduction-inbox-bound-of-none`,
+`mailbox-introduction-inboxes-apart`.
