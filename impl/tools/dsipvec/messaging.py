@@ -876,12 +876,13 @@ def cursor(n: int) -> str:
 
 
 def cursor_num(c) -> int | None:
-    if not isinstance(c, str) or not c.startswith("c:") or len(c) != 18:
-        return None
+    """The number of a cursor in the form `cursor` gives one; the first issued is 1. Any other string was never issued
+    (M§5.4, spec-gap 253): cursors are opaque, so another spelling of one is not that one."""
     try:
-        return int(c[2:], 16)
-    except ValueError:
+        n = int(c[2:], 16)
+    except (TypeError, ValueError):
         return None
+    return n if n > 0 and c == cursor(n) else None
 
 
 class Mailbox:

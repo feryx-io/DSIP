@@ -7636,7 +7636,10 @@ Choices considered:
 - **(b)** taken as the highest cursor issued: deletes items the device may not have;
 - **(c)** ignored, and the rest of the `sync` answered: the device does not learn that the mailbox is behind it.
 
-**Chosen: (a).** M§5.4, M§16. A cursor that was issued is accepted whether or not its item is still held. dsip-rs and the
-Python harness did this already. No wire change.
+**Chosen: (a).** M§5.4, M§16, §15. A cursor that was issued is accepted whether or not its item is still held. dsip-rs and
+the Python harness did this already. Two readings of M§5.4 the text left open go with it: a cursor is the string that was
+issued (Python and dsip-rs took another spelling of its number, and the number 0), and a lower `ack_through` takes no
+acknowledgement back (impl-ts did). No wire change.
 
-Vector (hand-authored): `messaging/mailbox-ack-through-never-issued-refused`.
+Vectors (hand-authored): `messaging/mailbox-ack-through-never-issued-refused`,
+`mailbox-cursor-in-another-form-was-never-issued`, `mailbox-lower-ack-through-takes-nothing-back`.

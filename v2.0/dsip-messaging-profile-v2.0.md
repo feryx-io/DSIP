@@ -519,7 +519,8 @@ An owner's device reads its mailbox with `sync`:
 - `ack_through` — this device has durably processed every item up to and including this cursor
   (M§4.4 deletion input). *(2.0, spec-gap 253)* A cursor this mailbox has not issued is refused with
   `mailbox.cursor-invalid`, as for `since`: nothing is acknowledged, deleted or bound, or items that no device has
-  received would count as acknowledged. One it has issued is accepted whether or not the item is still held. Acknowledgement is per device. *Durably processed* (spec-gap 44) means
+  received would count as acknowledged. One it has issued is accepted whether or not the item is still held,
+  and one lower than the device acknowledged before takes nothing back. Cursors are compared as strings. Acknowledgement is per device. *Durably processed* (spec-gap 44) means
   the MLS state change an item caused, the device's ack position and its per-group `seq` positions
   (M§8.5) are committed together: a device MUST NOT acknowledge an item whose MLS state change could
   still be lost, and SHOULD commit each item's MLS state and delivery state atomically, so that a
