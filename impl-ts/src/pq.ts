@@ -195,7 +195,8 @@ export function recordKeyAgreementKey(record: Uint8Array): Buffer {
  * Key records by the `did:dsip` each hashes to: what a verifier holds or was presented.
  *
  * Spec: §7.2 — a record counts for a DID when SHA-256 of it is the hash the DID encodes, whatever
- * carried it; `next` is ignored; a DID is compared after lowercasing.
+ * carried it; `next` is ignored. A record is a DID's when the base32 computed from it equals the DID as a
+ * string: nothing is lowercased and nothing decoded (§7.2 (2.0, spec-gap 246)).
  */
 export class KeyRecords {
   private readonly byDid = new Map<string, Buffer>();
@@ -226,13 +227,28 @@ export class KeyRecords {
     return out.add(list);
   }
 
-  /** The record of `did`, or `undefined`. */
+  /** The record of `did`, compared as a string, or `undefined`. Spec: §7.2 (2.0, spec-gap 246) */
   get(did: string): Buffer | undefined {
-    return this.byDid.get(did.toLowerCase());
+    return this.byDid.get(did);
   }
 }
 
-/** True for a `did:dsip` (compared after lowercasing). Spec: §7.2 */
+/**
+ * True for a DID that begins `did:dsip:`, as a string: in its one spelling or not.
+ *
+ * Spec: §7.2 (2.0, spec-gap 246)
+ */
 export function isDidDsip(did: string): boolean {
-  return did.toLowerCase().startsWith(DID_DSIP);
+  return did.startsWith(DID_DSIP);
+}
+
+/**
+ * True when `did` is a `did:dsip` in its one spelling: `did:dsip:`, 52 characters of `a`–`z` and `2`–`7`, then
+ * any number of `:`-separated extensions. Nothing is folded and nothing decoded.
+ *
+ * Spec: §7.2 (2.0, spec-gap 246); the extensions' characters are the vectors README's (`[A-Za-z0-9.%_-]+`
+ * each), which are the schemas' `did`.
+ */
+export function isDidDsipSpelling(did: string): boolean {
+  return /^did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*$/.test(did);
 }

@@ -7216,3 +7216,31 @@ Vectors (hand-authored): `state/first-contact-initiator-answer-from-another-iden
 `messaging/mailbox-grant-from-another-identity-is-unsolicited`,
 `messaging/mailbox-introductions-survive-restart-and-win-over-the-bare-list`,
 `messaging/mailbox-introduction-listed-both-ways-one-answer`.
+
+## 246. §7.2, schemas, vectors README — the spelling of a `did:dsip`
+
+**Found** 2026-12-20, reviewing §7.2. **Decided (2026-12-22, user): (a).**
+
+§7.2 called the DID "case-insensitive": "A resolver compares it after lowercasing; a sender MUST write it in lower
+case, because everywhere but resolution a DID is compared as the string it is (spec-gap 207)." The sender's MUST had
+no receiver's rule beside it, and `envelope/did-case-insensitive` accepted a `kid` and `from` in upper case,
+reporting the identity as written. Spec-gap 207 item 7 chose "fold in resolution only" so that a mixed pair fails
+closed; it did not consider a consistent other spelling, under which one key record answers to many identity
+strings while everything else is keyed by the string.
+
+Choices considered:
+
+- **(a)** one spelling, enforced by receivers: `did:dsip:` and 52 characters of `[a-z2-7]` (then any `:`-separated
+  extensions). Another spelling in a `kid` is `kid-invalid`; in any DID-valued member the schemas' `did` refuses it.
+  Resolution compares strings and stops lowercasing. Case-insensitivity is a property of input (§8.1 rule 1);
+- **(b)** fold everywhere: a rule every store and comparison must remember (rejected in 207);
+- **(c)** as pinned, with a SHOULD on stores.
+
+**Chosen: (a).** This reverses the accepting half of spec-gap 207 item 7; the refusing half stands. §7.2; the `did`
+definition of the core, messaging and wake schema sets (and the wake key's); vectors README. The match is a
+comparison of strings, never a decode. `did:web` and `did:webvh` are untouched. Senders already had to write lower
+case.
+
+Vectors (hand-authored): `envelope/did-case-insensitive` (now `kid-invalid`), `envelope/did-spelling-*` (8),
+`payload/invite-to-did-dsip-*` (6), `payload/invite-to-did-web-upper-case`,
+`messaging/mailbox-config-subject-upper-case-refused`, `wake/enrol-from-upper-case`.

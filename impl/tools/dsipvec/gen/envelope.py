@@ -583,10 +583,25 @@ def key_record_vectors(inv: dict) -> list[dict]:
                           "alice-phone signs: a delegation that does not name the pair links nothing, valid or not.", R + ["§7.4"],
                           signed({**inv, "from": ALICE}, "alice-phone", header_extra={"delegations": [F.standard_delegations()[1]]}),
                           reject("signer-mismatch"), ctx=default_context(delegations=[])))
-    out.append(env_vector("did-case-insensitive", "A did:dsip is compared after lowercasing: the kid and `from` in upper case "
-                          "resolve to the same record.", R,
-                          signed({**inv, "from": UP(APH)}, "alice-phone", kid=UP(APH) + "#sig"),
-                          accept(type="invite", signer=UP(APH), identity=UP(APH))))
+    out.append(env_vector("did-case-insensitive", "A did:dsip has one spelling (spec-gap 246; the name is from when this "
+                          "was accepted): the kid and `from` in upper case, consistent with each other, are refused at the kid.",
+                          R, signed({**inv, "from": UP(APH)}, "alice-phone", kid=UP(APH) + "#sig"), reject("kid-invalid")))
+    body = APH[len("did:dsip:"):]
+    for vid, desc, did in [
+        ("kid-upper-case", "The kid alone in upper case.", UP(APH)),
+        ("kid-one-letter-upper-case", "One letter of the kid in upper case.",
+         "did:dsip:" + next(body[:i] + ch.upper() + body[i + 1:] for i, ch in enumerate(body) if ch.isalpha())),
+        ("kid-51-characters", "51 characters.", "did:dsip:" + body[:-1]),
+        ("kid-53-characters", "53 characters.", "did:dsip:" + body + "a"),
+        ("kid-digit-outside-the-alphabet", "`0`, `1`, `8` and `9` are not in the alphabet.", "did:dsip:" + "0189" + body[4:]),
+        ("kid-padded", "Padding is not part of a DID.", "did:dsip:" + body + "===="),
+        ("kid-empty-extension", "An extension is not empty.", "did:dsip:" + body + ":"),
+    ]:
+        out.append(env_vector("did-spelling-" + vid, desc + " A did:dsip has one spelling (§7.2, spec-gap 246).", R,
+                              signed(inv, "alice-phone", kid=did + "#sig"), reject("kid-invalid")))
+    out.append(env_vector("did-spelling-kid-extended", "A kid whose DID is a did:dsip with a colon-separated extension is "
+                          "well spelled; no record hashes to that string, so it resolves to nothing.", R,
+                          signed(inv, "alice-phone", kid=APH + ":radio#sig"), reject("kid-unresolvable")))
     inv_identity = {**inv, "from": ALICE}
     dlg = F.standard_delegations()[0]
     out.append(env_vector("key-records-serve-the-delegation", "A device presents its delegation, its own record and its "

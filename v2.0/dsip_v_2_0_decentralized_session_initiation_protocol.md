@@ -330,8 +330,13 @@ derivation 1.0 had to work around, §7.3). A `did:dsip` commits to a **key recor
   choice makes its successor's keys when it makes its own, keeps them offline, and sets `next`. One that sets
   zero octets has chosen never to rotate.
 - The DID is `did:dsip:` followed by the unpadded lowercase base32 (RFC 4648 §6) of SHA-256 of the key record: 52
-  characters, case-insensitive and QR-friendly. A resolver compares it after lowercasing; a sender MUST write it in
-  lower case, because everywhere but resolution a DID is compared as the string it is (spec-gap 207).
+  characters of `a`–`z` and `2`–`7`, QR-friendly. *(2.0, spec-gap 246)* It has **one spelling**. A record is a DID's
+  when the base32 computed from it equals the DID's 52 characters as a string (nothing is decoded and nothing is
+  folded), and a receiver MUST refuse any other spelling wherever a DID is carried: a `kid` whose DID begins
+  `did:dsip:` and is not that form (optionally followed by `:`-separated extensions, §22, each one or more of `A`–`Z`, `a`–`z`, `0`–`9`, `.`, `%`, `_`, `-`) is `kid-invalid`, and
+  the schemas' `did` refuses it in every member. Case-insensitivity is a property of input only: an application
+  lowercases what a person types or scans before it is a DID (§8.1 rule 1), and nothing on the wire is another
+  spelling of a DID (spec-gaps 207, 246).
 - It has two verification methods: `#sig`, the signing key, which is what a `kid` names; and `#ka`, the key agreement
   key. No other fragment resolves.
 - **Resolution is by presentation.** There is no document. A verifier takes the key record from the protected header

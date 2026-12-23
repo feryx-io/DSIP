@@ -1,0 +1,91 @@
+{
+  "vector": "payload/invite-to-did-dsip-upper-case",
+  "format": 1,
+  "kind": "payload",
+  "description": "`to` a did:dsip in upper case: a did:dsip has one spelling (spec-gap 246).",
+  "spec_ref": [
+    "§7.2"
+  ],
+  "context": {},
+  "input": {
+    "schema": "invite",
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "interactive-media/1.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "invite",
+      "id": "01K742SG001QG79X9HH56TS8SW",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "to": "did:dsip:3EZEHONXVYM3DPPQXIYXLZLDTU2WARZZZKLQEPTAZD5G2UMZSKBQ",
+      "intent": "interactive",
+      "identity": {
+        "display_name": "Alice",
+        "claims": []
+      },
+      "media": [
+        {
+          "type": "audio",
+          "direction": "sendrecv",
+          "codecs": [
+            {
+              "id": "codec:audio/opus",
+              "sample_rates": [
+                48000
+              ],
+              "channels": [
+                1,
+                2
+              ]
+            },
+            {
+              "id": "codec:audio/pcmu",
+              "sample_rates": [
+                8000
+              ],
+              "channels": [
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "type": "video",
+          "direction": "sendrecv",
+          "codecs": [
+            {
+              "id": "codec:video/h264",
+              "profiles": [
+                "baseline"
+              ]
+            }
+          ]
+        }
+      ],
+      "transports": [
+        {
+          "id": "transport:webrtc",
+          "ice": "trickle"
+        },
+        {
+          "id": "transport:rtp-sdes"
+        }
+      ],
+      "policy": {
+        "recording": "consent-required",
+        "ai_processing": "denied"
+      },
+      "issued_at": 1760000000,
+      "expires_at": 1760000030
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

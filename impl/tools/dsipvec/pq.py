@@ -174,9 +174,9 @@ def did_from_record(record: bytes) -> str:
 
 def record_keys(did: str, record: bytes) -> tuple[bytes, bytes] | None:
     """`(sig_pub, ka_pub)` when `record` is a key record of `did`, else None. `next` is ignored (2.0 defines no
-    succession). The DID is compared after lowercasing."""
+    succession). The DID is compared as the string it is (§7.2, spec-gap 246)."""
     if len(record) != KEY_RECORD_LEN or record[:1] != KEY_RECORD_VERSION:
         return None
-    if not isinstance(did, str) or did.lower() != did_from_record(record):
+    if not isinstance(did, str) or did != did_from_record(record):
         return None
     return record[1:1 + SIG_PUB_LEN], record[1 + SIG_PUB_LEN:1 + SIG_PUB_LEN + KA_PUB_LEN]

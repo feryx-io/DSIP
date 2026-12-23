@@ -107,8 +107,14 @@ All vectors share the fixture set in `fixtures.json` (also generated):
   store (§7.2). `default_context` holds those of `alice`, `bob` and their four devices. Any other fixture signer
   (`carol`, `mallory`, `dave`, …) presents its record in the protected header's `dsip_keys`, as a sender does.
   Whatever carried it, a record counts for a DID when it hashes to it; nothing else is read from it but its two
-  keys. A `did:dsip` is lowercased **in resolution only** (matching a key record to a DID, §7.2): everywhere else two
-  spellings are two strings, so an upper-case `from` under a lower-case `kid` is `signer-mismatch` (spec-gap 207).
+  keys. A `did:dsip` has **one spelling** (§7.2, spec-gap 246): `did:dsip:`, 52 characters of `[a-z2-7]`, then any
+  number of `:`-separated extensions (`[A-Za-z0-9.%_-]+` each). A record is a DID's when the computed base32 equals
+  the DID as a string; nothing is lowercased and nothing decoded. A `kid` whose DID begins `did:dsip:` and is not
+  that form is `kid-invalid` (stage 3); the schemas' `did` refuses it in every member (`schema-invalid`). A
+  well-spelled upper-case `from` cannot exist, and an ill-spelled one under a lower-case `kid` is still
+  `signer-mismatch`, since stage 7 comes before the schema (spec-gap 207). "Begins `did:dsip:`" is a test of the
+  string as written; the fragment is not part of the spelling (a well-spelled `did:dsip` with a fragment that names
+  no key stays `kid-unresolvable`).
 - **Placeholder DIDs.** Table-shaped vectors name devices and identities that sign nothing with strings shaped like
   a `did:dsip` (`did:dsip:bobrecaaaa…`, 52 characters of the base32 alphabet). They name no key record and nothing
   resolves them.
@@ -146,7 +152,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `envelope-shape` | not a JSON object with exactly `protected`,`payload`,`signature` base64url strings, each of at least one character (the empty string is not one) | |
 | `header-invalid` | protected header not a JSON object, or missing `alg`/`kid`, or its `dsip_keys` is present and not an array of at most 4 strings (`null` included; §7.2; checked before `alg-unsupported`) | |
 | `alg-unsupported` | `alg` is not `ML-DSA-65-Ed25519`, the one algorithm: `EdDSA`, `ES256` and `ML-DSA-65` are refused like any other (§10.2) | |
-| `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2) | |
+| `kid-invalid` | `kid` is not a DID URL with a fragment (§10.2), or its DID is a `did:dsip` in another spelling than the one (§7.2, spec-gap 246) | |
 | `kid-unresolvable` | `kid` DID cannot be resolved: no document, or its fragment names no `JsonWebKey` method holding an `ML-DSA-65-Ed25519` key; for a `did:dsip`, the fragment is not `sig`, or no key record held or presented hashes to the DID; any `did:key` (§7.2, §8.1) | |
 | `signature-invalid` | the signature is not 3,373 bytes, or either half fails: ML-DSA-65 (first 3,309 bytes, context the RFC 10073 label) and Ed25519 (last 64) both verify over `Prefix ‖ Label ‖ 0x00 ‖ SHA-512(protected.payload)` (§10.2) | |
 | `payload-not-utf8` | decoded payload is not valid UTF-8 (§10.3) | |

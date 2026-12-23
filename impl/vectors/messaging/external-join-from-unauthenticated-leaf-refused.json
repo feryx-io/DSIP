@@ -36,7 +36,7 @@
         },
         {
           "identity": "did:web:carol.example",
-          "device": "did:dsip:unknownleafaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "device": "did:dsip:unknownleafaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
           "delegation": "invalid"
         }
       ]
