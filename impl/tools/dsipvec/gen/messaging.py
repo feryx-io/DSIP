@@ -221,6 +221,15 @@ def message_vectors():
     m("mailbox-config-introductions-valid", "An owner device lists an introduction it sent with the identity it was sent to.",
       ["M§5.7", "M§14.1"], msg("mailbox-config", "cfg-in", BPH, MBX_B, subject=BOB,
                               introductions=[{"id": uid("intro-out"), "to": ALICE}]), accept())
+    m("mailbox-config-grants-held-valid", "An owner device lists a grant it holds with the identity that issued it.",
+      ["M§5.7", "M§14.1"], msg("mailbox-config", "cfg-gh", BPH, MBX_B, subject=BOB,
+                              grants_held=[{"id": uid("grant-held"), "from": ALICE}]), accept())
+    m("mailbox-config-grants-held-without-from-refused", "An entry says whose grant it is.", ["M§5.7"],
+      msg("mailbox-config", "cfg-gh2", BPH, MBX_B, subject=BOB, grants_held=[{"id": uid("grant-held")}]), reject("schema-invalid"))
+    m("mailbox-config-dropped-contacts-valid", "An owner device names an identity it no longer keeps as a contact.",
+      ["M§5.7"], msg("mailbox-config", "cfg-dc", BPH, MBX_B, subject=BOB, dropped_contacts=[ALICE]), accept())
+    m("mailbox-config-dropped-contacts-not-did-refused", "dropped_contacts holds identities, not grant ids.", ["M§5.7"],
+      msg("mailbox-config", "cfg-dc2", BPH, MBX_B, subject=BOB, dropped_contacts=[uid("grant-held")]), reject("schema-invalid"))
     m("mailbox-config-introductions-without-to-refused", "An entry says whose answer is expected.", ["M§5.7"],
       msg("mailbox-config", "cfg-in2", BPH, MBX_B, subject=BOB, introductions=[{"id": uid("intro-out")}]), reject("schema-invalid"))
     m("mailbox-config-introductions-bare-id-refused", "A bare id belongs in introductions_sent.", ["M§5.7"],
@@ -1432,6 +1441,36 @@ def mailbox_vectors():
                          ({"first_contact": {"id": uid("i1"), "from": APH, "sender_identity": ALICE, "recipient": BOB,
                                              "kind": "introduction", "expires_at": NOW + 604800, "size": 500}},
                           [macc(APH, "i1", c(1))], mq([c(1)], {}, 0)),
+                     ]))
+    # spec-gap 241: what a contact sends is outside the §19.4 inbox, so the quota bounds it
+    def fc(label, size, session=None, kind="grant", sender=ALICE, device=APH):
+        e = {"id": uid(label), "from": device, "sender_identity": sender, "recipient": BOB, "kind": kind,
+             "expires_at": NOW + 604800, "size": size}
+        return {"first_contact": {**e, **({"session": session} if session else {})}}
+    HG, IG = uid("grant-held"), uid("intro-sent")
+    out.append(trace("mailbox-quota-counts-a-contacts-grants",
+                     "A grant that follows one the owner holds counts against the quota. The one that would exceed it is refused "
+                     "and changes no entry, so a smaller one that follows the same grant is solicited and stored; that one "
+                     "deposited again would exceed the quota and is refused too (spec-gap 241).", G99 + ["M§5.7", "M§14.1"], T,
+                     mbx_ctx(quota_bytes=1000, intro_limit=1, intro_window=3600, inbox_cap=16), [
+                         ({"config": {"id": uid("cfg-gh"), "device": BPH, "grants_held": [{"id": HG, "from": ALICE}]}},
+                          [macc(BPH, "cfg-gh")], mq()),
+                         (fc("g1", 600, HG), [macc(APH, "g1", c(1))], mq([c(1)], {}, 600)),
+                         (fc("g2", 500, uid("g1")), [err(APH, "g2", Q)], mq([c(1)], {}, 600)),
+                         (fc("g3", 400, uid("g1")), [macc(APH, "g3", c(2))], mq([c(1), c(2)], {}, 1000)),
+                         (fc("g3", 400, uid("g1")), [err(APH, "g3", Q)], mq([c(1), c(2)], {}, 1000)),
+                     ]))
+    out.append(trace("mailbox-quota-does-not-apply-to-an-introductions-answer",
+                     "The grant that answers the owner's introduction is stored past the quota and not counted, and so is a "
+                     "stranger's. The answer deposited again is a contact's: refused at the quota, stored and counted within it "
+                     "(spec-gap 241).", G99 + ["M§5.7", "M§14.1"], T,
+                     mbx_ctx(quota_bytes=100, intro_limit=5, intro_window=3600, inbox_cap=16), [
+                         ({"config": {"id": uid("cfg-in"), "device": BPH, "introductions": [{"id": IG, "to": ALICE}]}},
+                          [macc(BPH, "cfg-in")], mq()),
+                         (fc("g1", 400, IG), [macc(APH, "g1", c(1))], mq([c(1)], {}, 0)),
+                         (fc("g2", 400, uid("other"), sender=CAROL, device=CPH), [macc(CPH, "g2", c(2))], mq([c(1), c(2)], {}, 0)),
+                         (fc("g1", 400, IG), [err(APH, "g1", Q)], mq([c(1), c(2)], {}, 0)),
+                         (fc("g1", 100, IG), [macc(APH, "g1", c(3))], mq([c(1), c(2), c(3)], {}, 100)),
                      ]))
     return out
 
@@ -2973,7 +3012,7 @@ def first_contact_vectors():
                          ({"restart": {}}, [], ms([c(1), c(2)])),
                          (grant_ev("g1", session=SENT), limited("g1"), ms([c(1), c(2)])),
                      ]))
-    carol_grant = lambda label: {"first_contact": {**grant_ev(label, session=SENT)["first_contact"], "from": CPH, "sender_identity": CAROL}}
+    carol_grant = lambda label, session=SENT: {"first_contact": {**grant_ev(label, session=session)["first_contact"], "from": CPH, "sender_identity": CAROL}}
     out.append(trace("mailbox-introduction-listed-both-ways-one-answer",
                      "An id listed both ways is one introduction: Carol's answer consumes both entries, so a later grant naming "
                      "it is unsolicited, counted from the first (two stored, the third limited).", grefs + ["M§5.7"], T, ctx, [
@@ -2982,6 +3021,160 @@ def first_contact_vectors():
                          (grant_ev("g2", session=SENT), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
                          (grant_ev("g3", session=SENT), [acc_c(APH, "g3", 3)], ms([c(1), c(2), c(3)])),
                          (grant_ev("g4", session=SENT), limited("g4"), ms([c(1), c(2), c(3)])),
+                     ]))
+    HELD = uid("grant-held")
+
+    def held_cfg(frm=ALICE, **more):
+        return {"config": {"id": uid("cfg-gh"), "device": BPH, "grants_held": [{"id": HELD, "from": frm}], **more}}
+    limited_c = lambda label: [{"error": {"to": CPH, "in_reply_to": uid(label), "reason": "policy.rate-limited", "retry_after": 3600}}]
+    out.append(trace("mailbox-grant-following-a-held-grant",
+                     "The owner's device lists a grant it holds from Alice. Alice's grant that follows it is an existing "
+                     "contact's: stored though the inbox and Alice are over their budget. Its id takes the entry's place, so "
+                     "the grant that follows that one is stored too; one that names the first again is unsolicited, and "
+                     "limited (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                         (held_cfg(), [macc(BPH, "cfg-gh")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i3"), limited("i3"), ms([c(1), c(2)])),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (grant_ev("g3", session=HELD), limited("g3"), ms([c(1), c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-grant-following-a-held-grant-from-another-identity",
+                     "The held grant is Carol's. Alice's grants naming it are unsolicited: two stored, the third limited, and "
+                     "the entry stays, so Carol's follower is stored whatever the inbox has taken. Carol's next grant naming "
+                     "the first one again finds no entry and is limited (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                         (held_cfg(frm=CAROL), [macc(BPH, "cfg-gh")], ms()),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (grant_ev("g2", session=HELD), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g3", session=HELD), limited("g3"), ms([c(1), c(2)])),
+                         (carol_grant("g4", session=HELD), [acc_c(CPH, "g4", 3)], ms([c(1), c(2), c(3)])),
+                         (carol_grant("g5", session=HELD), limited_c("g5"), ms([c(1), c(2), c(3)])),
+                     ]))
+    out.append(trace("mailbox-grant-following-an-unlisted-grant",
+                     "With nothing listed, a grant that follows a grant is counted like any unsolicited grant.", grefs, T, ctx, [
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g3", session=uid("g2")), limited("g3"), ms([c(1), c(2)])),
+                     ]))
+    out.append(trace("mailbox-grants-held-survive-restart",
+                     "The list is durable, and so is the entry a follower left in its place.", grefs + ["M§5.7", "M§6.6"], T, ctx, [
+                         (held_cfg(), [macc(BPH, "cfg-gh")], ms()),
+                         ({"restart": {}}, [], ms()),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         ({"restart": {}}, [], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 4)], ms([c(1), c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-grant-following-an-introductions-answer",
+                     "Alice answers the introduction the owner sent her: the mailbox enters her grant as one the owner holds. "
+                     "What she sends next follows it and is stored though the inbox is over its budget; Carol's grant naming it "
+                     "is unsolicited (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(), [macc(BPH, "cfg-in")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         ({"restart": {}}, [], ms([c(1), c(2), c(3)])),
+                         (carol_grant("g2", session=uid("g1")), limited_c("g2"), ms([c(1), c(2), c(3)])),
+                         (grant_ev("g3", session=uid("g1")), [acc_c(APH, "g3", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (grant_ev("g4", session=uid("g3")), [acc_c(APH, "g4", 5)], ms([c(1), c(2), c(3), c(4), c(5)])),
+                     ]))
+    out.append(trace("mailbox-grant-following-an-answer-from-nobody-named",
+                     "An introduction listed by its id alone does not say whose answer is expected: the grant that answers it is "
+                     "solicited and is not entered, so the one that follows it is counted.", grefs + ["M§5.7"], T, ctx, [
+                         ({"config": {"id": uid("cfg-in"), "device": BPH, "introductions_sent": [SENT]}}, [macc(BPH, "cfg-in")], ms()),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g2", session=uid("g1")), limited("g2"), ms([c(1), c(2), c(3)])),
+                     ]))
+    drop = lambda who, **more: {"config": {"id": uid("cfg-dc"), "device": BPH, "dropped_contacts": [who], **more}}
+    out.append(trace("mailbox-dropped-contact-is-first-contact-again",
+                     "Alice's grant has followed one the owner holds. The owner drops her: her next follower, which names the "
+                     "latest entry, is unsolicited and limited, after a restart too. Carol's entry stays (spec-gap 241).",
+                     grefs + ["M§5.7", "M§6.6"], T, ctx, [
+                         (held_cfg(), [macc(BPH, "cfg-gh")], ms()),
+                         ({"config": {"id": uid("cfg-g2"), "device": BPH, "grants_held": [{"id": uid("held-c"), "from": CAROL}]}},
+                          [macc(BPH, "cfg-g2")], ms()),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 1)], ms([c(1)])),
+                         (drop(ALICE), [macc(BPH, "cfg-dc")], ms([c(1)])),
+                         ({"restart": {}}, [], ms([c(1)])),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 2)], ms([c(1), c(2)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g2", session=uid("g1")), limited("g2"), ms([c(1), c(2), c(3)])),
+                         (carol_grant("g3", session=uid("held-c")), [acc_c(CPH, "g3", 4)], ms([c(1), c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-dropped-contact-introduction-entry-goes",
+                     "The owner drops an identity it has introduced itself to: that identity's answer is unsolicited.",
+                     grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(), [macc(BPH, "cfg-in")], ms()),
+                         (drop(ALICE), [macc(BPH, "cfg-dc")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), limited("g1"), ms([c(1), c(2)])),
+                     ]))
+    out.append(trace("mailbox-dropped-contact-introduction-listed-both-ways",
+                     "The introduction to the dropped identity was listed both ways: both entries go, so the id admits nobody's "
+                     "grant.", grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(introductions_sent=[SENT]), [macc(BPH, "cfg-in")], ms()),
+                         (drop(ALICE), [macc(BPH, "cfg-dc")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (carol_grant("g1", session=SENT), limited_c("g1"), ms([c(1), c(2)])),
+                     ]))
+    out.append(trace("mailbox-dropped-contact-listed-in-the-same-message",
+                     "What a message drops goes before what it lists is added: one that drops Alice and lists a grant held from "
+                     "her leaves that entry alone.", grefs + ["M§5.7"], T, ctx, [
+                         (held_cfg(), [macc(BPH, "cfg-gh")], ms()),
+                         (drop(ALICE, grants_held=[{"id": uid("held-2"), "from": ALICE}]), [macc(BPH, "cfg-dc")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=HELD), limited("g1"), ms([c(1), c(2)])),
+                         (grant_ev("g2", session=uid("held-2")), [acc_c(APH, "g2", 3)], ms([c(1), c(2), c(3)])),
+                     ]))
+    out.append(trace("mailbox-solicited-grant-deposited-again",
+                     "Alice's follower is deposited twice, the first `accepted` lost: the second is solicited too, whatever the "
+                     "budgets have taken, and changes no entry, so the next follower is as well. Once that one has taken the "
+                     "entry's place, the older grant deposited again is counted (spec-gap 241).", grefs + ["M§5.7"], T, ctx, [
+                         (held_cfg(), [macc(BPH, "cfg-gh")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g1", session=HELD), [acc_c(APH, "g1", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (grant_ev("g2", session=uid("g1")), [acc_c(APH, "g2", 5)], ms([c(1), c(2), c(3), c(4), c(5)])),
+                         (grant_ev("g1", session=HELD), limited("g1"), ms([c(1), c(2), c(3), c(4), c(5)])),
+                     ]))
+    out.append(trace("mailbox-held-grant-deposited-again-naming-anothers-introduction",
+                     "Alice deposits a grant the owner has listed as held from her. Its `session` names an introduction sent to "
+                     "Carol, which makes it no answer; its own id makes it one deposited again. Carol's answer is still awaited.",
+                     grefs + ["M§5.7"], T, ctx, [
+                         ({"config": {"id": uid("cfg-gh"), "device": BPH, "introductions": [{"id": SENT, "to": CAROL}],
+                                      "grants_held": [{"id": uid("g1"), "from": ALICE}]}}, [macc(BPH, "cfg-gh")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                         (carol_grant("g2", session=SENT), [acc_c(CPH, "g2", 4)], ms([c(1), c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-introductions-answer-deposited-again",
+                     "The grant that answers a listed introduction, deposited twice: its entry is the mailbox's own, and the "
+                     "second is solicited. Carol's grant under the same id is not hers to repeat, and is counted.",
+                     grefs + ["M§5.7"], T, ctx, [
+                         (to_cfg(), [macc(BPH, "cfg-in")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 3)], ms([c(1), c(2), c(3)])),
+                         (grant_ev("g1", session=SENT), [acc_c(APH, "g1", 4)], ms([c(1), c(2), c(3), c(4)])),
+                         (carol_grant("g1"), limited_c("g1"), ms([c(1), c(2), c(3), c(4)])),
+                     ]))
+    out.append(trace("mailbox-grants-held-introduction-entry-first",
+                     "An id is looked for among the introductions first: listed as an introduction sent to Carol and as a grant "
+                     "held from Alice, it is an introduction, and Alice's grant naming it is unsolicited.", grefs + ["M§5.7"], T, ctx, [
+                         ({"config": {"id": uid("cfg-gh"), "device": BPH, "introductions": [{"id": HELD, "to": CAROL}],
+                                      "grants_held": [{"id": HELD, "from": ALICE}]}}, [macc(BPH, "cfg-gh")], ms()),
+                         (intro_ev("i1"), [acc_c(APH, "i1", 1)], ms([c(1)])),
+                         (intro_ev("i2"), [acc_c(APH, "i2", 2)], ms([c(1), c(2)])),
+                         (grant_ev("g1", session=HELD), limited("g1"), ms([c(1), c(2)])),
                      ]))
     out.append(trace("mailbox-introduction-inbox-bound-silent",
                      "Past the bounded inbox an introduction is accepted and not held, silently (§19.4 RECOMMENDED 16).",

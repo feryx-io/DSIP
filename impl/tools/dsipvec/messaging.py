@@ -913,6 +913,7 @@ class Mailbox:
         self.intro_log: dict[str, list] = {}
         self.introductions_sent: list = []  # mailbox-config introductions_sent (spec-gap 81), durable
         self.introductions: dict = {}  # mailbox-config introductions (spec-gap 239): id → the identity introduced to
+        self.grants_held: dict = {}  # mailbox-config grants_held (spec-gap 241): grant id → the identity that issued it
         self.link_until: dict = dict(ctx.get("delegation_until", {}))  # device → its delegation's end (M§4.3, spec-gap 234)
 
     # --- helpers
@@ -959,6 +960,7 @@ class Mailbox:
         """M§14.1 (spec-gap 54): an introduction or grant deposited for an identity, under §19.4's relay rules."""
         keys = ["sender:" + e["sender_identity"], "inbox:" + e["recipient"]]
         expected = self.introductions.get(e.get("session")) if e["kind"] == "grant" else None
+        contacts = False  # M§4.4 (spec-gap 241): a follower or a repeat, which the quota bounds in the inbox's place
         if expected is not None:
             # M§5.7 (spec-gap 239): the answer to an introduction is the introduced identity's; another's is
             # unsolicited and leaves the entry for the real one
@@ -966,6 +968,7 @@ class Mailbox:
                 del self.introductions[e["session"]]
                 if e["session"] in self.introductions_sent:
                     self.introductions_sent.remove(e["session"])
+                self.grants_held[e["id"]] = e["sender_identity"]  # spec-gap 241: the owner holds it from here
                 keys = []
         elif e["kind"] == "grant" and e.get("session") in self.introductions_sent:
             # M§14.1 (spec-gap 81): a grant answering an introduction the owner sent is the reply it asked for — not
@@ -973,6 +976,20 @@ class Mailbox:
             # into the mailbox and takes the introduction budget below.
             self.introductions_sent.remove(e["session"])
             keys = []
+        elif e["kind"] == "grant" and self.grants_held.get(e.get("session")) == e["sender_identity"]:
+            # M§5.7 (spec-gap 241): a grant that follows a grant the owner holds, from the identity that issued it,
+            # is an existing contact's; it takes the entry's place, so its own follower is solicited in turn
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")  # the entry stays for the retry
+            contacts = True
+            del self.grants_held[e["session"]]
+            self.grants_held[e["id"]] = e["sender_identity"]
+            keys = []
+        if keys and e["kind"] == "grant" and self.grants_held.get(e["id"]) == e["sender_identity"]:
+            # M§5.7 (spec-gap 241): the same grant deposited again, whatever its `session` names by now
+            if e["recipient"] in self.serves and self._over_quota(e):
+                return self._error(e["from"], e["id"], "mailbox.quota-exceeded")
+            contacts, keys = True, []
         for k in keys:  # §19.4: rate-limited per sender identity and per recipient inbox
             log = [t for t in self.intro_log.get(k, []) if t > self.now - self.intro_window]
             self.intro_log[k] = log
@@ -987,7 +1004,7 @@ class Mailbox:
         pending = sum(1 for it in self.items if it["class"] == e["kind"])
         if e["kind"] == "introduction" and pending >= self.inbox_cap:
             return accepted  # §19.4 bounded inbox: held no further, silently
-        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"])
+        c, pushes = self._store(e["kind"], "", expires_at=e["expires_at"], **({"size": e.get("size", 0)} if contacts else {}))
         return [{"accepted": {"to": e["from"], "in_reply_to": e["id"], "cursor": c}}] + pushes
 
     def _advance(self, n: int) -> list:
@@ -1164,8 +1181,14 @@ class Mailbox:
             elif "hub" in g:
                 self.groups[g["group"]] = {"hub": g["hub"], "state": "joined", "since": self.now, "items": 0}
         self.revoked |= set(e.get("revoked_grants", []))
+        dropped = set(e.get("dropped_contacts", []))  # M§5.7 (spec-gap 241): removed before this message's lists are added
+        self.grants_held = {g: frm for g, frm in self.grants_held.items() if frm not in dropped}
+        gone = {i for i, to in self.introductions.items() if to in dropped}
+        self.introductions = {i: to for i, to in self.introductions.items() if i not in gone}
+        self.introductions_sent = [i for i in self.introductions_sent if i not in gone]
         self.introductions_sent += [i for i in e.get("introductions_sent", []) if i not in self.introductions_sent]
         self.introductions.update({i["id"]: i["to"] for i in e.get("introductions", [])})
+        self.grants_held.update({g["id"]: g["from"] for g in e.get("grants_held", [])})
         out = [{"accepted": {"to": dev, "in_reply_to": e["id"]}}]
         for d in e.get("revoked_devices", []):
             # spec-gap 57: a revoked device loses its binding now, its registration and its KeyPackages
@@ -1227,11 +1250,12 @@ class Mailbox:
             "kp": self.kp, "revoked": sorted(self.revoked), "items": self.items, "counter": self.counter, "acks": self.acks,
             "archived": [[g, s, c] for (g, s), c in self.archived.items()], "intro_limit": self.intro_limit,
             "intro_window": self.intro_window, "inbox_cap": self.inbox_cap, "intro_log": self.intro_log,
-            "introductions_sent": self.introductions_sent, "introductions": self.introductions, "link_until": self.link_until,
+            "introductions_sent": self.introductions_sent, "introductions": self.introductions, "grants_held": self.grants_held,
+            "link_until": self.link_until,
             "quota": self.quota}))
         for k in ("now", "owner", "devices", "mode", "admit", "pending_ttl", "pending_max", "handover_wait", "groups", "kp",
                   "items", "counter", "acks", "intro_limit", "intro_window", "inbox_cap", "intro_log", "introductions_sent",
-                  "introductions", "link_until", "quota"):
+                  "introductions", "grants_held", "link_until", "quota"):
             setattr(self, k, state[k])
         self.serves, self.revoked = set(state["serves"]), set(state["revoked"])
         self.archived = {(g, s): c for g, s, c in state["archived"]}
