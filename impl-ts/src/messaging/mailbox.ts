@@ -416,13 +416,17 @@ export class Mailbox implements Machine {
   /**
    * Take out the entries of identities the owner no longer keeps as contacts.
    * Spec: M§5.7 (2.0, spec-gap 241) — every grant held `from` one of them and every introduction sent `to` one of them,
-   * compared as strings; an entry of `introductions_sent` names nobody and stays, also for an id listed both ways. The
-   * drop is not remembered.
+   * compared as strings; with an entry of `introductions` goes the entry of `introductions_sent` with the same id, which
+   * would otherwise admit anyone's answer. Another entry of `introductions_sent` names nobody and stays. The drop is not
+   * remembered.
    */
   private dropContacts(identities: string[]): void {
     const dropped = new Set(identities);
-    for (const entries of [this.grantsHeld, this.introductions]) {
-      for (const [id, identity] of entries) if (dropped.has(identity)) entries.delete(id);
+    for (const [id, from] of this.grantsHeld) if (dropped.has(from)) this.grantsHeld.delete(id);
+    for (const [id, to] of this.introductions) {
+      if (!dropped.has(to)) continue;
+      this.introductions.delete(id);
+      this.introductionsSent.delete(id);
     }
   }
 
