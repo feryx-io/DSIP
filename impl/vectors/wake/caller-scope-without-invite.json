@@ -1,0 +1,34 @@
+{
+  "vector": "wake/caller-scope-without-invite",
+  "format": 1,
+  "kind": "wake",
+  "description": "A grant to subscribe is not a grant to call.",
+  "spec_ref": [
+    "W§5.1",
+    "§19.4"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "caller-admitted",
+    "invite": {
+      "from_identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "to_identity": "did:web:example.com:users:bob"
+    },
+    "grant": {
+      "id": "01K742SG00AB4QKDVD2390262T",
+      "verified": true,
+      "identity": "did:web:example.com:users:bob",
+      "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "scope": [
+        "dsip.subscribe"
+      ],
+      "valid_until": 1760086400
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "admitted": false
+  }
+}

@@ -1,7 +1,8 @@
 /**
  * Wake Profile (draft, `wake/0.1`): the push gateway's checks on an enrolment and on a wake, a
  * waker's checks on a registration and on a hint schedule, the sealed hint a woken device opens, the
- * wakes a relay or mailbox sends, and the scheduled hints a waker publishes.
+ * wakes a relay or mailbox sends, whose call a `callers: granted` device is woken for, and the
+ * scheduled hints a waker publishes.
  *
  * Spec: W§3, W§4, W§4.5, W§5, W§6 (`v2.0/dsip-wake-profile-v2.0-draft.md`). Contract:
  * `impl/vectors/README.md`, "Kind: `wake`".
@@ -98,6 +99,9 @@ export function register(input: JsonObject, ctx: JsonObject): Json {
   };
   if (Array.isArray(p["kinds"])) out["kinds"] = [...new Set(p["kinds"] as string[])].sort(byCodePoint);
   if (typeof p["seal_key"] === "string") out["seal_key"] = p["seal_key"];
+  // Spec: W§4.2 (2.0, spec-gap 242) — `callers` is kept as sent, a token the waker does not know included;
+  // it is read (as `granted`) only when deciding whom to wake (W§5.1).
+  if (typeof p["callers"] === "string") out["callers"] = p["callers"];
   return { verdict: "accept", registration: out };
 }
 
@@ -270,13 +274,52 @@ export class HintScheduler {
   }
 }
 
-type Registration = { identity: string; expires_at: number; kinds?: string[] };
-type Held = { expires_at: number; devices: Set<string>; woken: Set<string> };
+/** The `dsip-wake-callers` token of a device woken for every held invite and stored item. Spec: W§4.2 */
+export const CALLERS_ANY = "any";
+/** The grant scope an invite requires. Spec: §19.4 */
+const SCOPE_INVITE = "dsip.invite";
+
+/**
+ * Whether a registration's `callers` makes its device granted-only: absent it is `any`, and a token
+ * the waker does not know is read as `granted`.
+ *
+ * Spec: W§4.2 (`callers`; 2.0, spec-gap 242), W§5.1 (2.0, spec-gap 242)
+ */
+export function grantedOnly(callers: string | undefined): boolean {
+  return callers !== undefined && callers !== CALLERS_ANY;
+}
+
+/**
+ * Whether the grant an `invite` presents admits its caller, as a relay judges it from what is
+ * presented: the grant verified as a `grant` signed by a device the relay knows to act for the
+ * invited identity, its `to` is the caller's identity, its `scope` contains `dsip.invite`, its
+ * `valid_until` is ahead, and the relay holds no revocation of it. Nothing presented admits nobody.
+ *
+ * Spec: W§5.1 (2.0, spec-gap 242), §19.4 (a grant admits only the operations in its `scope`).
+ * Contract: vectors README, "Whose call" (`check: "caller-admitted"`).
+ */
+export function callerAdmitted(invite: JsonObject, grant: JsonObject | null, now: number, revoked: readonly string[]): boolean {
+  if (grant === null) return false;
+  return (
+    grant["verified"] === true &&
+    grant["identity"] === invite["to_identity"] &&
+    grant["to"] === invite["from_identity"] &&
+    Array.isArray(grant["scope"]) &&
+    grant["scope"].includes(SCOPE_INVITE) &&
+    // §12.9: `valid_until` is the first instant the grant is over.
+    num(grant, "valid_until") > now &&
+    !revoked.includes(str(grant, "id"))
+  );
+}
+
+type Registration = { identity: string; expires_at: number; kinds?: string[]; callers?: string };
+type Held = { expires_at: number; admitted: boolean; devices: Set<string>; woken: Set<string> };
 
 /**
  * A relay's or a mailbox's wake state: registrations, bindings, held invites, and the wakes it sends.
  *
  * Spec: W§4.3 (when a registration ends), W§5.1 (when a waker wakes), §13.3 (a binding flushes what is held).
+ * Spec: W§5.1 (2.0, spec-gap 242) — a `callers: granted` device is woken only for what its identity asked for.
  */
 export class Waker {
   private readonly regs = new Map<string, Registration>();
@@ -294,6 +337,11 @@ export class Waker {
   private wants(d: string, kind: string): boolean {
     const k = this.regs.get(d)?.kinds;
     return !k || k.includes(kind);
+  }
+
+  /** Spec: W§5.1 (2.0, spec-gap 242), W§4.2 */
+  private grantedOnly(d: string): boolean {
+    return grantedOnly(this.regs.get(d)?.callers);
   }
 
   private end(d: string, cause: string): Json[] {
@@ -332,6 +380,7 @@ export class Waker {
       const r = ev["register"] as JsonObject;
       const reg: Registration = { identity: str(r, "identity"), expires_at: num(r, "expires_at") };
       if (Array.isArray(r["kinds"])) reg.kinds = r["kinds"] as string[];
+      if (typeof r["callers"] === "string") reg.callers = r["callers"];
       this.regs.set(str(r, "device"), reg);
     } else if ("remove" in ev) {
       out.push(...this.end(str(ev, "remove"), "removed"));
@@ -355,13 +404,17 @@ export class Waker {
       if (num(x, "expires_at") > at) {
         let h = this.held.get(session);
         if (!h) {
-          h = { expires_at: num(x, "expires_at"), devices: new Set(), woken: new Set() };
+          // Spec: W§5.1 (2.0, spec-gap 242) — whether the invite presents a grant that admits its caller; the
+          // first hold of a session fixes it, like its `expires_at` (vectors README, wake traces).
+          h = { expires_at: num(x, "expires_at"), admitted: x["admitted"] === true, devices: new Set(), woken: new Set() };
           this.held.set(session, h);
         }
         for (const d of [...new Set(x["devices"] as string[])].sort(byCodePoint)) {
           if (this.bound.has(d)) continue;
           h.devices.add(d);
-          if (!h.woken.has(d) && this.live(d, at) && this.wants(d, "call")) {
+          // Spec: W§5.1 (2.0, spec-gap 242) — a granted-only device gets a `call` wake only for an admitted
+          // invite; any other is held for it all the same and wakes nobody.
+          if (!h.woken.has(d) && this.live(d, at) && this.wants(d, "call") && (!this.grantedOnly(d) || h.admitted)) {
             h.woken.add(d);
             out.push({ wake: { device: d, kind: "call", session, deliver_by: num(x, "expires_at") } });
           }
@@ -373,9 +426,14 @@ export class Waker {
     } else if ("store" in ev && this.component === "mailbox") {
       const x = ev["store"] as JsonObject;
       if (x["class"] !== "ephemeral") {
+        // Spec: W§5.1 (2.0, spec-gap 242) — no `message` wake to a granted-only device for a stored
+        // `introduction`, nor for a `grant` that answers no introduction its owner sent (M§14.1).
+        const unasked = x["class"] === "introduction" || (x["class"] === "grant" && x["solicited"] !== true);
         for (const d of this.registrations()) {
           const r = this.regs.get(d)!;
           if (r.identity !== x["identity"] || this.bound.has(d) || !this.live(d, at) || !this.wants(d, "message")) continue;
+          // Passing over does not touch the W-Coalesce count (vectors README, `store`).
+          if (unasked && this.grantedOnly(d)) continue;
           const last = this.lastMessage.get(d);
           if (last !== undefined && at - last < W_COALESCE_S) continue;
           this.lastMessage.set(d, at);
@@ -408,6 +466,11 @@ export function runWake(ctx: JsonObject, input: JsonObject, coreSchemas: SchemaS
       return openHint(input);
     case "schedule":
       return schedule(input, ctx, coreSchemas);
+    case "caller-admitted": {
+      const revoked = (ctx["revoked"] as string[] | undefined) ?? [];
+      const grant = input["grant"] as JsonObject | null;
+      return { verdict: "accept", admitted: callerAdmitted(input["invite"] as JsonObject, grant, num(ctx, "now"), revoked) };
+    }
     case "schedule-trace": {
       const s = new HintScheduler();
       return (input["steps"] as JsonObject[]).map((st) => ({ emit: s.step(st["event"] as JsonObject), held: s.held() }));

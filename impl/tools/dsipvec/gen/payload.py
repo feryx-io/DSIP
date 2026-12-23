@@ -39,6 +39,9 @@ def vectors() -> list[dict]:
                       ["§7.2"], {**inv, "to": did}, ok=ok))
     out.append(pv("invite-to-did-web-upper-case", "invite", "Another method's DIDs are not judged by this rule.", ["§7.2"],
                   {**inv, "to": "did:web:Example.com:users:Bob"}))
+    out.append(pv("invite-claims-presented-grant", "invite", "An invite may present the grant it is sent under (W§5.1, spec-gap 242).",
+                  ["§19.4", "W§5.1"], {**inv, "claims": [{"type": "dsip-grant", "grant": {"protected": "e30", "payload": "e30", "signature": "AA"}}]}))
+    out.append(pv("invite-claims-five", "invite", "At most four claims.", ["§19.4"], {**inv, "claims": [{"type": "x"}] * 5}, ok=False))
     out.append(pv("invite-offerless", "invite", "Invite without media: schema rejects (media.offer-required at the semantic layer).",
                   ["§14.2"], {k: v for k, v in inv.items() if k != "media"}, ok=False))
     out.append(pv("invite-no-transports", "invite", "Invite without transports.", ["§14.2"],

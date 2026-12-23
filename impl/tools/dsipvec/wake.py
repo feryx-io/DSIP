@@ -96,6 +96,8 @@ def register(i: dict, ctx: dict) -> dict:
         out["kinds"] = sorted(set(p["kinds"]))
     if "seal_key" in p:
         out["seal_key"] = p["seal_key"]
+    if "callers" in p:
+        out["callers"] = p["callers"]  # W§4.2 (spec-gap 242): kept as sent, known or not
     return {"verdict": "accept", "registration": out}
 
 
@@ -267,6 +269,10 @@ class Waker:
         k = self.regs[d].get("kinds")
         return k is None or kind in k
 
+    def _granted_only(self, d: str) -> bool:
+        """W§4.2 (spec-gap 242): `callers` absent is `any`; a token the waker does not know is read as `granted`."""
+        return self.regs[d].get("callers", "any") != "any"
+
     def _end(self, d: str, cause: str) -> list:
         if d not in self.regs:
             return []
@@ -291,7 +297,8 @@ class Waker:
         if "register" in ev:
             r = ev["register"]
             self.regs[r["device"]] = {"identity": r["identity"], "expires_at": r["expires_at"],
-                                      **({"kinds": list(r["kinds"])} if "kinds" in r else {})}
+                                      **({"kinds": list(r["kinds"])} if "kinds" in r else {}),
+                                      **({"callers": r["callers"]} if "callers" in r else {})}
         elif "remove" in ev:
             out += self._end(ev["remove"], "removed")
         elif "revoke" in ev:
@@ -311,12 +318,14 @@ class Waker:
             assert self.component == "relay", ev
             x = ev["hold"]
             if x["expires_at"] > at:
-                h = self.held.setdefault(x["session"], {"expires_at": x["expires_at"], "devices": set(), "woken": set()})
+                h = self.held.setdefault(x["session"], {"expires_at": x["expires_at"], "devices": set(), "woken": set(),
+                                                        "admitted": x.get("admitted") is True})
                 for d in sorted(set(x["devices"])):
                     if d in self.bound:
                         continue
                     h["devices"].add(d)
-                    if d not in h["woken"] and self._live(d, at) and self._wants(d, "call"):
+                    if (d not in h["woken"] and self._live(d, at) and self._wants(d, "call")
+                            and (h["admitted"] or not self._granted_only(d))):  # W§5.1 "Whose call" (spec-gap 242)
                         h["woken"].add(d)
                         out.append({"wake": {"device": d, "kind": "call", "session": x["session"],
                                              "deliver_by": x["expires_at"]}})
@@ -332,6 +341,9 @@ class Waker:
                     if (self.regs[d]["identity"] != x["identity"] or d in self.bound or not self._live(d, at)
                             or not self._wants(d, "message")):
                         continue
+                    if self._granted_only(d) and (x["class"] == "introduction"
+                                                  or (x["class"] == "grant" and x.get("solicited") is not True)):
+                        continue  # W§5.1 "Whose call" (spec-gap 242)
                     if d in self.last_message and at - self.last_message[d] < W_COALESCE_S:
                         continue
                     self.last_message[d] = at
@@ -345,6 +357,15 @@ class Waker:
         else:
             raise ValueError(ev)
         return out
+
+
+def caller_admitted(i: dict, ctx: dict):
+    """W§5.1 "Whose call" (spec-gap 242): does the grant an invite presents admit its caller at this relay."""
+    inv, g = i["invite"], i.get("grant")
+    ok = (isinstance(g, dict) and g.get("verified") is True and g["identity"] == inv["to_identity"]
+          and g["to"] == inv["from_identity"] and "dsip.invite" in g["scope"] and g["valid_until"] > ctx["now"]
+          and g["id"] not in (ctx.get("revoked") or []))
+    return {"verdict": "accept", "admitted": ok}
 
 
 def run(v: dict):
@@ -362,6 +383,8 @@ def run(v: dict):
         return open_hint(i)
     if check == "schedule":
         return schedule(i, ctx)
+    if check == "caller-admitted":
+        return caller_admitted(v["input"], v.get("context") or {})
     if check == "schedule-trace":
         s = Schedules()
         return [{"emit": s.step(st["event"]), "held": s.counts()} for st in i["steps"]]

@@ -211,6 +211,8 @@ schemas["invite"] = base(
         "intent": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$"},
         "grant": {"$ref": "#/$defs/ulid",
                   "description": "Optional id of a contact grant (spec 19.4) authorizing this invite, to aid stateless relays."},
+        "claims": {"type": "array", "maxItems": 4, "items": {"type": "object"},
+                   "description": "Optional authorization evidence: {type: dsip-grant, grant: <signed grant envelope>} presenting the grant this invite is sent under (Wake Profile 5.1, spec-gap 242)."},
         "identity": {"$ref": "#/$defs/identityInfo"},
         "media": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/mediaDescriptor"}},
         "transports": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/transportDescriptor"}},

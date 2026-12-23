@@ -40,6 +40,10 @@
         "$ref": "#/$defs/token"
       }
     },
+    "callers": {
+      "$ref": "#/$defs/token",
+      "description": "Whom the device is woken for (registry dsip-wake-callers: any, granted; W\u00a74.2, spec-gap 242)."
+    },
     "remove": {
       "const": true
     }
@@ -84,6 +88,11 @@
           {
             "required": [
               "kinds"
+            ]
+          },
+          {
+            "required": [
+              "callers"
             ]
           }
         ]

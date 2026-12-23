@@ -153,7 +153,10 @@ A device sends its registration to a waker over its binding (§13.2):
 
 - `seal_key` (optional): the X-Wing encapsulation key a relay seals W§6's hint to (2.0, spec-gap 199). Without it no hint is sent.
 - `kinds` (optional): the W§5 kinds the device wants; absent, every kind the waker sends.
-- `remove: true` in place of `registration`, `seal_key` and `kinds` ends the device's registration at this waker.
+- `callers` (optional; 2.0, spec-gap 242): whom the device is woken for, a token of registry `dsip-wake-callers`: `any`
+  (every held invite and stored item, as W§5.1 lists them) or `granted` (W§5.1 "Whose call"). Absent, it is `any`. A
+  waker that does not know the token reads it as `granted`.
+- `remove: true` in place of `registration`, `seal_key`, `kinds` and `callers` ends the device's registration at this waker.
 
 The waker verifies the envelope as any message on the binding, then, in this order, refusing with a core `error`:
 
@@ -292,6 +295,24 @@ kind:
 - **`message`** (a mailbox): when it stores an item for the device's identity (M§5.2), other than an `ephemeral`
   deposit (M§11.2), which is never stored. At most one per W-Coalesce per device; the device's binding starts the
   count afresh.
+
+**Whose call (2.0, spec-gap 242).** A first-contact request never rings (core §19.4), and a wake is sent before the
+device has judged anything. A device that registers `callers: granted` is therefore woken only for what its
+identity asked for:
+
+- a relay sends it a `call` wake only for an `invite` that presents a grant which admits the caller. An `invite` MAY
+  carry `claims` with `{"type": "dsip-grant", "grant": <the signed grant envelope>}`, as a `subscribe` does (core
+  §9.3); the `grant` member stays the id it is. The grant admits when it verifies as a `grant` (core §19.4) signed by
+  a device the relay knows to act for the invited identity (core §7.4, with what the relay holds: it asks nobody),
+  its `to` is the caller's identity, its `scope` contains `dsip.invite`, its `valid_until` is ahead, and the relay
+  holds no revocation of it. An invite that presents none, or one that does not admit, is held and delivered like
+  any other (§13.3) and wakes nobody, so the caller sees what it sees of any sleeping callee. A relay keeps no
+  record of grants for this: what admits is presented each time;
+- a mailbox sends it no `message` wake for a stored `introduction`, nor for a `grant` that answers no introduction
+  its owner sent (M§14.1); both wait for the device's next sync.
+
+A device whose policy admits callers without a grant (an allow list, an open line) registers `any`, or is not woken
+for them. A caller SHOULD present the grant it holds on every `invite` it sends under one.
 
 **Knowing a device is gone (spec-gap 195).** A device that sleeps or changes network seldom closes its connection,
 and while the connection stands the device is bound and is not woken. A waker therefore MUST do what §13.2 recommends

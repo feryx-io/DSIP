@@ -111,6 +111,12 @@ def schema_vectors() -> list[dict]:
        "wake-register", {**reg, "remove": True}, False, ["W§4.2"])
     sv("register-remove-with-kinds", "`remove` carries no kinds.", "wake-register",
        msg("wake-register", "remove-kinds", PHONE, RELAY, remove=True, kinds=["call"]), False, ["W§4.2"])
+    sv("register-callers-granted", "`callers` says whom the device is woken for (spec-gap 242).", "wake-register",
+       {**reg, "callers": "granted"}, True, REFS["register"])
+    sv("register-callers-unknown-token", "`callers` is a registry token: shape only.", "wake-register",
+       {**reg, "callers": "contacts"}, True, REFS["register"])
+    sv("register-callers-not-a-token", "`callers` is one token, not a list.", "wake-register",
+       {**reg, "callers": ["granted"]}, False, REFS["register"])
     sv("register-neither", "A wake-register with neither a registration nor `remove`.", "wake-register",
        msg("wake-register", "neither", PHONE, RELAY, kinds=["call"]), False, ["W§4.2"])
     sv("register-remove-false", "`remove` is `true` or absent.", "wake-register",
@@ -211,6 +217,8 @@ def register_vectors() -> list[dict]:
     rv("accepted", "A registration naming this relay; kinds deduplicated and sorted, the seal key kept.",
        reg_msg(seal_key=SEAL_KEY, kinds=["call-ended", "call", "call"]),
        acc(registration=held(kinds=["call", "call-ended"], seal_key=SEAL_KEY)))
+    rv("accepted-callers", "`callers` is kept with the registration as it was sent, a token the waker does not know "
+       "included (spec-gap 242).", reg_msg("callers", callers="contacts"), acc(registration={**held(), "callers": "contacts"}))
     rv("accepted-plain", "No kinds and no seal key: every kind, and no hint.", reg_msg("plain"), acc(registration=held()))
     rv("accepted-unknown-kind-kept", "An unknown kind is kept: the waker never sends it, and it harms nothing.",
        reg_msg("unknown-kind", kinds=["typing"]), acc(registration=held(kinds=["typing"])))
@@ -413,10 +421,12 @@ def ended(device, cause):
     return {"ended": {"device": device, "cause": cause}}
 
 
-def reg_ev(device, identity=BOB, expires_at=NOW + 86400, kinds=None):
+def reg_ev(device, identity=BOB, expires_at=NOW + 86400, kinds=None, callers=None):
     r = {"device": device, "identity": identity, "expires_at": expires_at}
     if kinds is not None:
         r["kinds"] = kinds
+    if callers is not None:
+        r["callers"] = callers
     return {"register": r}
 
 
@@ -425,6 +435,32 @@ def trace(vid, desc, component, steps, refs=None):
     evs = [{"event": {"at": at, **ev}} for at, ev, _, _ in steps]
     exp = [{"emit": emit, "registrations": regs} for _, _, emit, regs in steps]
     return wv(f"trace-{vid}", desc, refs or REFS["trace"], {"steps": evs}, exp, {"component": component})
+
+
+def caller_vectors() -> list[dict]:
+    """W§5.1 "Whose call" (spec-gap 242): does the grant an invite presents admit its caller."""
+    out = []
+    G1 = uid("caller-grant")
+    ALICE = F.did("alice")
+    inv = {"from_identity": ALICE, "to_identity": BOB}
+    good = {"id": G1, "verified": True, "identity": BOB, "to": ALICE, "scope": ["dsip.invite"], "valid_until": NOW + 86400}
+
+    def cv(vid, desc, grant, admitted, **ctx):
+        out.append(wv(f"caller-{vid}", desc, ["W§5.1", "§19.4"], {"check": "caller-admitted", "invite": inv, "grant": grant},
+                      acc(admitted=admitted), {"now": NOW, **ctx}))
+    cv("admitted", "A verified grant from the invited identity to the caller's, with dsip.invite, still valid.", good, True)
+    cv("no-grant", "An invite that presents nothing.", None, False)
+    cv("unverified", "A grant that did not verify at the relay (its signer is no device the relay knows to act for the "
+       "invited identity).", {**good, "verified": False}, False)
+    cv("another-grantor", "A grant from another identity.", {**good, "identity": F.did("carol")}, False)
+    cv("another-grantee", "A grant to another identity.", {**good, "to": F.did("carol")}, False)
+    cv("scope-without-invite", "A grant to subscribe is not a grant to call.", {**good, "scope": ["dsip.subscribe"]}, False)
+    cv("scope-with-more", "`dsip.invite` among other scopes.", {**good, "scope": ["dsip.subscribe", "dsip.invite"]}, True)
+    cv("at-valid-until", "`valid_until` is the first instant the grant is over.", {**good, "valid_until": NOW}, False)
+    cv("one-second-left", "One second before `valid_until`.", {**good, "valid_until": NOW + 1}, True)
+    cv("revoked", "The relay holds a revocation of the grant.", good, False, revoked=[G1])
+    cv("another-revoked", "A revocation of another grant changes nothing.", good, True, revoked=[uid("caller-other")])
+    return out
 
 
 def trace_vectors() -> list[dict]:
@@ -439,6 +475,49 @@ def trace_vectors() -> list[dict]:
                   (t + 1, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31}},
                    [wake(PHONE, "call", t + 31, S1)], P),
                   (t + 2, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31}}, [], P),
+              ]),
+        trace("callers-granted-wakes-for-an-admitted-invite", "A device registered `callers: granted` is woken for an invite "
+              "whose presented grant admits the caller, and told when it stops being held (W§5.1, spec-gap 242).", "relay", [
+                  (t, reg_ev(PHONE, callers="granted"), [], P),
+                  (t + 1, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31, "admitted": True}},
+                   [wake(PHONE, "call", t + 31, S1)], P),
+                  (t + 5, {"drop": S1}, [wake(PHONE, "call-ended", t + 65, S1)], P),
+              ]),
+        trace("callers-granted-not-woken-otherwise", "The same device is not woken for an invite that is not admitted, by "
+              "`admitted: false` or by its absence; the invite is held all the same, and its drop tells the device "
+              "nothing. A later hold of the same session does not change what the first one said.", "relay", [
+                  (t, reg_ev(PHONE, callers="granted"), [], P),
+                  (t + 1, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31, "admitted": False}}, [], P),
+                  (t + 2, {"hold": {"session": S2, "devices": [PHONE], "expires_at": t + 32}}, [], P),
+                  (t + 3, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31, "admitted": True}}, [], P),
+                  (t + 5, {"drop": S1}, [], P),
+                  (t + 32, {"tick": True}, [], P),
+              ]),
+        trace("callers-any-or-absent-wakes-for-every-invite", "`callers: any`, like no `callers`, wakes for every held "
+              "invite; of two legs of one invite that is not admitted, the `granted` one sleeps.", "relay", [
+                  (t, reg_ev(PHONE, callers="any"), [], P),
+                  (t, reg_ev(LAPTOP, callers="granted"), [], PL),
+                  (t + 1, {"hold": {"session": S1, "devices": [PHONE, LAPTOP], "expires_at": t + 31, "admitted": False}},
+                   [wake(PHONE, "call", t + 31, S1)], PL),
+                  (t + 2, {"hold": {"session": S2, "devices": [PHONE, LAPTOP], "expires_at": t + 32, "admitted": True}},
+                   sorted([wake(PHONE, "call", t + 32, S2), wake(LAPTOP, "call", t + 32, S2)], key=lambda w: w["wake"]["device"]), PL),
+              ]),
+        trace("callers-unknown-token-is-granted", "A waker that does not know the token reads it as `granted`.", "relay", [
+            (t, reg_ev(PHONE, callers="contacts"), [], P),
+            (t + 1, {"hold": {"session": S1, "devices": [PHONE], "expires_at": t + 31}}, [], P),
+            (t + 2, {"hold": {"session": S2, "devices": [PHONE], "expires_at": t + 32, "admitted": True}},
+             [wake(PHONE, "call", t + 32, S2)], P),
+        ]),
+        trace("callers-granted-mailbox", "At a mailbox a `granted` device is not woken for a stored introduction, nor for a "
+              "grant that answers nothing its owner sent; a solicited grant and a message wake it. A device registered "
+              "`any` is woken for each.", "mailbox", [
+                  (t, reg_ev(PHONE, callers="granted"), [], P),
+                  (t + 1, {"store": {"identity": BOB, "class": "introduction"}}, [], P),
+                  (t + 2, {"store": {"identity": BOB, "class": "grant"}}, [], P),
+                  (t + 3, {"store": {"identity": BOB, "class": "grant", "solicited": True}}, [wake(PHONE, "message", t + 63)], P),
+                  (t + 70, {"store": {"identity": BOB, "class": "application"}}, [wake(PHONE, "message", t + 130)], P),
+                  (t + 200, reg_ev(PHONE, callers="any"), [], P),
+                  (t + 201, {"store": {"identity": BOB, "class": "introduction"}}, [wake(PHONE, "message", t + 261)], P),
               ]),
         trace("call-bound-no-wake", "A bound device is delivered to, never woken.", "relay", [
             (t, reg_ev(PHONE), [], P),
@@ -845,5 +924,5 @@ def schedule_vectors() -> list[dict]:
 
 
 def vectors() -> list[dict]:
-    return (schema_vectors() + enrol_vectors() + register_vectors() + gateway_vectors() + hint_vectors() + trace_vectors()
+    return (schema_vectors() + enrol_vectors() + register_vectors() + gateway_vectors() + hint_vectors() + caller_vectors() + trace_vectors()
             + schedule_vectors())
