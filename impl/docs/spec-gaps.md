@@ -7498,6 +7498,11 @@ by tier is a MAY and is not modelled; an unsolicited grant is held in the same b
 introduction; when nothing is held, the inbox's rate limit holds the new one (there is nothing it would bound). No
 wire change. The relay trace models no introduction limits, before or after: the rule is pinned at the mailbox.
 
+Added (user, 2026-12-23), §13.3: at a relay's per-recipient bound an envelope of any other type takes the place of the
+oldest introduction held for that recipient. As first written introductions gave way only to each other, so enough of
+them still had a contact's `invite` refused, and told its sender that the store was full. The relay trace models no
+bound, so this is prose and each relay's own tests.
+
 This changes four vectors by hand: `messaging/mailbox-introduction-rate-limited-per-inbox` →
 `mailbox-introduction-inbox-limit-oldest-gives-way`, `mailbox-introduction-inbox-bound-silent` →
 `mailbox-introduction-inbox-bound-oldest-gives-way`, and the last step of
