@@ -446,7 +446,7 @@ the device registers again on its next binding.
 | `wake.unsupported-app` | the gateway does not push for this provider and app | error |
 | `wake.not-authorized` | the registration does not authorize this waker at this gateway | error |
 | `wake.expired` | `deliver_by` has passed | error |
-| `wake.registration-ended` | the provider no longer knows the platform token | error |
+| `wake.registration-ended` | the provider no longer knows the platform token, or the device revoked this waker at the gateway (W§5.3) | error |
 | `wake.schedule-invalid` | a scheduled hint does not verify, is not the device's identity's, or is out of order (W§4.5) | error |
 | `wake.schedule-too-long` | a scheduled hint is more than W-Schedule ahead, or the device would hold more than 256 | error |
 
@@ -455,7 +455,7 @@ the device registers again on its next binding.
 - `dsip-wake-provider`: shape `[a-z][a-z0-9-]*`; `apns`, `fcm`. A gateway refuses one it does not push through
   (`wake.unsupported-app`).
 - `dsip-wake-kind`: shape `[a-z][a-z0-9-]*`; `call`, `call-ended`, `message`; fallback `message`.
-- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `hint-schedule`.
+- `dsip-message-type`: `wake-enrol`, `wake-accepted`, `wake-register`, `wake`, `wake-revoke`, `hint-schedule`.
 - `dsip-profile`: `wake/0.1`.
 - DID service type `DSIPWake`.
 
