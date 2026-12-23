@@ -102,16 +102,16 @@ def own_key(held: dict | None, offered: dict, subject: str, now: int, ctx: dict 
         return {"verdict": "reject", "code": "key-mismatch"}
     theirs = offered.get("withheld", {})
     if held is None:
-        return {"verdict": "accept", "current": offered["key"], "older": [], "withheld": theirs, "unaccounted": {}}
+        return {"verdict": "accept", "current": offered["key"], "issued_at": p["issued_at"], "older": [], "withheld": theirs, "unaccounted": {}}
     h, ours, owed = json.loads(b64url_decode(held["delegation"]["payload"])), held.get("withheld", {}), held.get("unaccounted", {})
     if h["key"] == p["key"]:
-        cur, older, withheld = held, [], _later(ours, theirs)
+        cur, older, withheld, at = held, [], _later(ours, theirs), max(h["issued_at"], p["issued_at"])
     elif (-p["issued_at"], p["key"]) < (-h["issued_at"], h["key"]):
-        cur, older, withheld, owed = offered, [held["key"]], theirs, _later(owed, ours)
+        cur, older, withheld, owed, at = offered, [held["key"]], theirs, _later(owed, ours), p["issued_at"]
     else:
-        cur, older, withheld, owed = held, [offered["key"]], ours, _later(owed, theirs)
-    owed = {d: at for d, at in owed.items() if at + D_DELEGATION_S > now and withheld.get(d, -1) < at}
-    return {"verdict": "accept", "current": cur["key"], "older": older, "withheld": withheld, "unaccounted": owed}
+        cur, older, withheld, owed, at = held, [offered["key"]], ours, _later(owed, theirs), h["issued_at"]
+    owed = {d: t for d, t in owed.items() if t + D_DELEGATION_S > now and withheld.get(d, -1) < t}
+    return {"verdict": "accept", "current": cur["key"], "issued_at": at, "older": older, "withheld": withheld, "unaccounted": owed}
 
 
 def own_key_send(withheld: dict, leaves: list) -> dict:

@@ -2447,7 +2447,7 @@ which devices hold so that they open what is sealed to the identity without hold
 | `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
 | `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (the document's `keyAgreement` JWK, or anything else) | `accept {source, key?}` |
 | `after-revocation` | `reason` (the reason an identity revoked a device with, §7.4) | `accept {new_key}`: `must` for `lost` and `compromised`, `should` for any other, registered or not (§7.3, spec-gap 236) |
-| `own-key` | `identity`, `offered: {key, delegation, withheld?}`, `held?`: the same with `unaccounted?` | `accept {current, older, withheld, unaccounted}`, or a code of `delegation` or `key-mismatch` (M§12.4, spec-gap 251) |
+| `own-key` | `identity`, `offered: {key, delegation, withheld?}`, `held?`: the same with `unaccounted?` | `accept {current, issued_at, older, withheld, unaccounted}`, or a code of `delegation` or `key-mismatch` (M§12.4, spec-gap 251) |
 | `own-key-send` | `withheld`, `leaves: [{device, delegated_at}]` | `accept {send}` (M§12.4, spec-gap 251) |
 
 **Verifying one** (`delegation`): `credential-invalid` unless it passes stages 2–6 of the pipeline as a delegation does
@@ -2474,10 +2474,10 @@ seed; `withheld` and `unaccounted` map a device DID to a `revoked_at`, and absen
 `key-mismatch` unless the delegation's `key` is the encapsulation key of `offered.key`. `held` was verified when it was
 taken: only its delegation's `issued_at` and `key` are read. `context.did_documents` is not asked for a `keyAgreement`.
 
-- Both delegations name the same `key`: `current` is `held.key`, `older` is empty, `withheld` has the entries of both, the
+- Both delegations name the same `key`: `current` is `held.key`, `issued_at` the greater of the two, `older` is empty, `withheld` has the entries of both, the
   greater `revoked_at` for a device in both, and what may be unaccounted is `held.unaccounted`.
 - Otherwise the one with the greater `issued_at`, ties to the smaller delegation `key` compared as strings, is current:
-  `current` is its seed and `withheld` its own; `older` is a list of the other's seed; and what may be unaccounted is
+  `current` is its seed, `issued_at` its delegation's and `withheld` its own; `older` is a list of the other's seed; and what may be unaccounted is
   `held.unaccounted` with the other's `withheld`, the greater time for a device in both.
 - With no `held`: `offered`'s, with `older` and `unaccounted` empty.
 

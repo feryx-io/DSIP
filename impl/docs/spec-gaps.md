@@ -7713,6 +7713,7 @@ excludes both devices. Without it the later key would stand, and one revoked dev
 **Settled from impl-ts's report**, which found them unsaid: a held delegation is not verified again (a `did:web` identity
 that changes its signing key would otherwise fall back to an older key); a `key` with stray bits is not a seed; two
 copies of one key join their `withheld`; an unaccounted device is remembered across a third key; the D-Delegation limit is
-for what is unaccounted, not for sending, since a lapsed leaf still reads the group.
+for what is unaccounted, not for sending, since a lapsed leaf still reads the group; a key delegated again is current from
+the later `issued_at`; only a copy of the key held is joined, which can leave one entry more unaccounted and never one fewer.
 
-Vectors (hand-authored): `key-agreement/own-key-*` (18), `own-key-send-*` (5), `messaging/key-agreement-key-*` (8).
+Vectors (hand-authored): `key-agreement/own-key-*` (20), `own-key-send-*` (5), `messaging/key-agreement-key-*` (8).

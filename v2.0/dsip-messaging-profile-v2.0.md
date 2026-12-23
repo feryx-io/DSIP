@@ -1904,8 +1904,10 @@ to the identity's other messaging devices:
   object. Of the key it holds and the one received, the one whose delegation has the greater `issued_at`, ties to the
   smaller encapsulation key (§7.3), is its key agreement key. The delegation it holds was verified when it was taken and is
   not verified again: an identity that has changed its signing key since does not go back to an older key. The device
-  keeps the other key to open what was sealed to it, and changes its presence keys with the key (P§12.5). Two copies of
-  one key are one key, whose `withheld` has the entries of both, the later `revoked_at` for a device in both.
+  keeps the other key to open what was sealed to it, and changes its presence keys with the key (P§12.5). A copy of
+  the key it holds is that key: its delegation is then the one with the greater `issued_at`, and its `withheld` has the
+  entries of both, the later `revoked_at` for a device in both. A copy of a key it keeps only as an older one is not joined
+  with that one.
 - **Two devices that revoke at once.** Each makes a key without knowing of the other's revocation, so the current one may
   have been given to a device the other excludes. A device keeps, as **unaccounted**, every entry of the other key's
   `withheld` that the current key's does not have, or has with an earlier `revoked_at`, together with those it kept

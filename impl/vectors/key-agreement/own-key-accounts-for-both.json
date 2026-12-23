@@ -168,6 +168,7 @@
   "expect": {
     "verdict": "accept",
     "current": "GvKtGQPV8OhFeVLqYO4DPTsx7r1_Vyny2YxRVCJaAp4",
+    "issued_at": 1759999960,
     "older": [
       "a8qYOOydoGP7WYWN10KARTVx5HuwDUTO5qHu9PEKb-M"
     ],

@@ -164,6 +164,7 @@
   "expect": {
     "verdict": "accept",
     "current": "Le1neylM1jghU6wn4NMW4MfIIGg9yDGzRmoDJ67NTS0",
+    "issued_at": 1759999940,
     "older": [],
     "withheld": {
       "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": 1759999900
