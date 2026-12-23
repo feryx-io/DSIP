@@ -236,7 +236,8 @@ export function unaccountedRevocations(withheld: Withheld, entries: Withheld, no
  *
  * Spec: M§12.4 "Receiving", "Two devices that revoke at once" (2.0, spec-gap 251), §7.3 (which delegation is current).
  * `held` is not verified again. Two copies of one key (both delegations name the same `key`) are one key with the
- * `withheld` of both; its delegation is the one §7.3 makes current of the two.
+ * `withheld` of both and the delegation with the greater `issued_at`. A copy of a key kept only as an older one is not
+ * joined with it.
  */
 export function takeOwnKey(held: CurrentOwnKey | null, offered: OwnKey, now: number): OwnKeys {
   if (!held) return { current: { ...offered, unaccounted: {} }, older: null };
@@ -305,7 +306,7 @@ export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: Sch
       const { current, older } = takeOwnKey(held, offered, rctx.now);
       return {
         verdict: "accept", current: current.key, older: older ? [older.key] : [],
-        withheld: current.withheld, unaccounted: current.unaccounted,
+        issued_at: current.delegation.issued_at, withheld: current.withheld, unaccounted: current.unaccounted,
       };
     }
     case "own-key-send":
