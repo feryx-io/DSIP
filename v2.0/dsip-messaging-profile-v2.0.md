@@ -731,7 +731,10 @@ An owner device configures its own mailbox:
   own `id` is entered with the answering identity as its `from`, so what a contact made by introduction sends next is
   solicited too. A grant that answers an entry of `introductions_sent` alone is not entered: that entry does not say whose
   answer was expected. A device lists every other grant it comes to hold (one that came over a relay or at another
-  mailbox, and one that came through this mailbox unsolicited and that the device kept). It need not list one the
+  mailbox, and one that came through this mailbox unsolicited and that the device kept). *(2.0, spec-gap 240)* It SHOULD NOT list one that came unsolicited from an
+  identity its user has not dealt with, by an introduction or a grant sent to it or a conversation accepted with it: the
+  list is bounded, and grants from many strangers would put the owner's contacts out of it. It lists such a grant when
+  the user does deal with that identity. It need not list one the
   mailbox has entered: an id listed again has one entry, with the `from` listed last, and an id whose entry a
   follower has replaced is entered anew. A device need not unlist one that has ended. A `grant` deposit that is solicited by
   neither rule (whatever its `session` names) and whose own `id` is entered with its signer's identity as `from` is one deposited again (its first
