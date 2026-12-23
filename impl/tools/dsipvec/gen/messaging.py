@@ -1274,6 +1274,23 @@ def mailbox_vectors():
                          ({"sync": {"id": uid("s3"), "device": BLA, "since": c(2), "ack_through": c(2)}},
                           [{"items": {"to": BLA, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], ms([], J)),
                      ]))
+    out.append(trace("mailbox-ack-through-never-issued-refused",
+                     "Two items in queue mode. Each device acknowledges a cursor the mailbox never issued, one of them asking for "
+                     "live delivery: both are refused, nothing is deleted and nothing bound. The third item, which comes after, "
+                     "is not acknowledged by that: it stays when both devices have acknowledged the first two (spec-gap 253).",
+                     ["M§5.4", "M§4.4"], T, mbx_ctx(mode="queue", groups=QJ), [
+                         (hubdep("h1", 1), [macc(HUB_A, "h1", c(1))], ms([c(1)], J)),
+                         (hubdep("h2", 2), [macc(HUB_A, "h2", c(2))], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s1"), "device": BPH, "since": c(1), "ack_through": c(9), "live": True}},
+                          [err(BPH, "s1", "mailbox.cursor-invalid")], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "ack_through": c(3)}},
+                          [err(BLA, "s2", "mailbox.cursor-invalid")], ms([c(1), c(2)], J)),
+                         (hubdep("h3", 3), [macc(HUB_A, "h3", c(3))], ms([c(1), c(2), c(3)], J)),
+                         ({"sync": {"id": uid("s3"), "device": BPH, "since": c(3), "ack_through": c(2)}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], ms([c(1), c(2), c(3)], J)),
+                         ({"sync": {"id": uid("s4"), "device": BLA, "since": c(3), "ack_through": c(2)}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s4"), "cursors": [], "next": None}}], ms([c(3)], J)),
+                     ]))
     out.append(trace("mailbox-sync-mode-retains-after-ack",
                      "In sync mode acknowledged items are retained so later devices can reconstruct history.",
                      ["M§4.4", "M§12"], T, mbx_ctx(groups=QJ), [
