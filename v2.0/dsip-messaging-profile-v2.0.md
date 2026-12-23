@@ -2005,7 +2005,9 @@ is deposited this way, with one exception: a `grant` whose `session` names an in
 (`mailbox-config` `introductions` or `introductions_sent`, M§5.7) is solicited — it is not counted and not limited, and it consumes the
 entry, so one introduction admits one answer; *(2.0, spec-gap 239)* for an entry that names whom the introduction went to, only a grant signed for that identity is. *(2.0, spec-gap 241)* A `grant` that follows a grant the owner holds (`grants_held`, M§5.7), signed for the identity that issued that grant, is solicited likewise, and takes its place in the list; the grant that answers an introduction listed with whom it went to is entered there by the mailbox. One deposited again is solicited while its own `id` is entered there. Any other `grant` is an unsolicited write into the mailbox and takes the introduction budget, per sender identity and per recipient inbox, exactly like an introduction, is held in the same bound, and gives way like one; a solicited grant is in neither count and does not give way. *(2.0, spec-gap 240)* The `accepted` that answers a first-contact deposit carries no `cursor`, whether or not the deposit is held: a cursor would tell the two apart, and counts what the owner receives. The inbox is the recipient identity's (core §19.4): first contact `to` a device registered here for a served identity is held in that identity's inbox, and a device takes a delivered one that is `to` its identity, `to` itself, or `to` another device it can verify as its identity's. A device renders a delivered
 introduction as a request, never as a message, and verifies a delivered grant as a credential: its
-signature and the binding of its signer to `from`, not its delivery window, which may have passed. A mailbox can
+signature and the binding of its signer to `from`, not its delivery window, which may have passed: the mailbox
+hands one over only before its `expires_at`, and that is when it was received (§12.9), however much later the device
+processes it. A mailbox can
 hold a grant for an owner who is offline only as long as the grant's `expires_at` lets it: up to 7 days (core §19.4,
 spec-gap 254).
 
