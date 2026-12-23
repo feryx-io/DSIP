@@ -7556,6 +7556,8 @@ Choices considered:
 
 **Chosen: (a), as SHOULDs.** Hints §4 "A full store", a sentence in §7. A node with no overlay id sheds by expiry
 (the one case of (b)). Nodes only. No vectors: nothing here is a verdict, and the vectors README says so.
+Writing the Rust left two things to say (2026-12-23, user): a bundle no held hint names never takes the place of a hint
+and its bundle (§4), and what the HTTP interface answers when there is no place (§10: 503, and `held`).
 
 ## 252. Hints §3, §4 — a bundle's own nodes hold no hint that names it
 
