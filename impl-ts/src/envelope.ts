@@ -3,7 +3,7 @@
  *
  * Spec: §10.2 (the `ML-DSA-65-Ed25519` signature over the transmitted bytes), §7.2 (`did:dsip` key
  * records, held or presented in `dsip_keys`), §10.3 (payload rules), §7.4 (delegation, its `mls_key`
- * rule and revocation; 2.0, spec-gap 232: revocations presented in the header's `revocations`), §12.9 (replay window; the held `introduction`, `reachability-hint` and `presence`
+ * rule and revocation; 2.0, spec-gap 232: revocations presented in the header's `revocations`), §12.9 (replay window; the held `introduction`, `grant` (2.0, spec-gap 254), `reachability-hint` and `presence`
  * exceptions, P§3), §8.3 and DHT Hints Profile §2 (2.0, spec-gap 233: a hint's `seq` is its `issued_at`), §20.6 (ULID/`issued_at`), §13.2 (frame cap, hello first).
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
@@ -22,6 +22,8 @@ export const REPLAY_WINDOW_S = 300;
 export const ULID_TOLERANCE_S = 300;
 /** Spec: §19.4 — longest introduction validity, seconds (7 days). */
 export const MAX_INTRODUCTION_VALIDITY_S = 604800;
+/** Spec: §12.9, §19.4 (2.0, spec-gap 254) — longest validity of a grant's delivery, seconds (7 days). */
+export const MAX_GRANT_VALIDITY_S = 604800;
 /** Spec: §12.9 (v0.8, spec-gap 96), DHT profile §2 — longest reachability-hint validity, seconds. */
 export const MAX_HINT_VALIDITY_S = 3600;
 /** Spec: §12.9 (v0.17, spec-gap 134), P§3, P§8 — longest presence-record validity, seconds. */
@@ -575,6 +577,12 @@ export function bindAndWindow(
   if (type === "introduction") {
     // §12.9 (v0.8): a held introduction has no age bound; its validity is capped instead.
     if (expires - issued > MAX_INTRODUCTION_VALIDITY_S) return reject("introduction-validity");
+    if (issued > ctx.now + REPLAY_WINDOW_S) return reject("replay-window");
+  } else if (type === "grant") {
+    // §12.9, §19.4 (2.0, spec-gap 254): a grant is held for a grantee who is offline, as an introduction is for its
+    // recipient: its age is bounded by expires_at under a cap; the future bound stays. `valid_until` bounds the
+    // permission and is not judged here.
+    if (expires - issued > MAX_GRANT_VALIDITY_S) return reject("grant-validity");
     if (issued > ctx.now + REPLAY_WINDOW_S) return reject("replay-window");
   } else if (type === "reachability-hint") {
     // §12.9 (v0.8, spec-gap 96): a hint lives in the DHT for its whole lifetime, so its age is
