@@ -125,6 +125,15 @@ hints already signed keep naming the old one, and stay verifiable for as long as
   bytes. It is content-addressed, so a node checks that the value hashes to the key, and then §2.1, before it
   stores or returns it. A publisher puts the bundle before the first hint that names it, and puts it again as it
   does its hints.
+- **Where a record is put (2.0, spec-gap 252).** A Kademlia put stores a record at the nodes closest to a key. A
+  bundle is put at the nodes closest to its own key. A hint is put, under its own key, at two places: at the nodes
+  closest to that key, and at the nodes closest to the key of the bundle it names. In an overlay with more nodes than
+  hold one record the two are different nodes, and a node that held a bundle and no hint that names it would drop
+  the bundle after T-Bundle (§4) while the hint is still being read elsewhere. The bundle goes first, so that a node
+  that is sent the hint can verify it. A hint that names no bundle goes to its own key's nodes only. Whoever puts a
+  hint on the overlay does this: a publisher, a node a client publishes through (§10), and a node that puts again
+  what it holds. A node MUST NOT refuse a record because other nodes are closer to its key. A reader asks for a hint
+  by the subject's key alone: the copies beside a bundle are there to keep it.
 - Overlay: libp2p Kademlia, protocol `/dsip/hints/2.0` (2.0, spec-gap 200), server mode for nodes that
   accept storage. A node MUST accept Kademlia messages of up to 65,536 bytes, so that a response holds a
   bundle at its 32,768-byte cap and its closer peers. Common libp2p Kademlia implementations default to
@@ -169,7 +178,8 @@ that names it (§3), and any number of distinct valid bundles can be made for a 
   provisional longest (of two as old, the one put first). The named bundle is not counted and never dropped for it.
 
 A publisher puts the bundle immediately before the hint that names it, and again with each renewal; a waker posts
-the bundle a scheduled hint names where a node lacks it (W§4.5).
+the bundle a scheduled hint names where a node lacks it (W§4.5). The hint is put beside its bundle too (§3), so the nodes
+that hold the bundle hold what names it.
 
 **A full store (2.0, spec-gap 245).** A node's store is bounded, in bytes, at a size the node chooses. At the bound
 a node SHOULD shed and not refuse: it makes room for a record that verifies by dropping the hint, with the bundle
