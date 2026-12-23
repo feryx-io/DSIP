@@ -177,7 +177,7 @@ def vectors() -> list[dict]:
                   "not deduplicated, §8.3 decides a re-observed hint (§12.9, spec-gap 141).", ["§12.9", "§8.3"], held,
                   accept(type="reachability-hint", signer=ALICE, identity=ALICE, winner="input", conflict="none"),
                   ctx=node_context(seen_ids=[hint("hh", ALICE, ALICE, at=NOW - 1000)["id"]])))
-    out += bundle_vectors() + store_vectors()
+    out += bundle_vectors() + store_vectors() + put_vectors()
     return out
 
 
@@ -350,6 +350,29 @@ def bundle_vectors() -> list[dict]:
                   "bundle is good, the hint does not bind.", R, dev_hint("dws", b), reject("delegation-capability"),
                   ctx=node_context(b)))
     return out
+
+
+def put_vectors() -> list[dict]:
+    """Hints Profile §3 "Where a record is put" (spec-gap 252). The keys are written out: `1220` and what `sha256sum` says
+    of the subject's DID, and of the 19 bytes `a credential bundle`."""
+    alice = "122028b090364b41a229d65c9374b2567f56451375e2f764d8bacc955f66592f5707"
+    web = "12201252c456820f1be69ba1d7da97b4f5659006b62f8c2b21a0110bbfed863c8281"
+    web_cased = "122089939cb817f982670c1e27a0e4598b88bafe255fe970d7adcb8655231dd9549f"
+    name, held = "7BJHDhk9piDsC4ZaReHOIbOLj3TkXQ410RXsSbf0e_Y", "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6"
+
+    def pv(vid, desc, hint_, puts):
+        return vector(f"dht/puts-{vid}", "dht", desc, ["§8.3", "§8.5"], {"now": NOW}, {"check": "puts", "hint": hint_},
+                      {"verdict": "accept", "puts": [{"record": r, "key": k, "near": n} for r, k, n in puts]})
+    return [
+        pv("hint-beside-its-bundle", "A hint that names a bundle is put near its subject's key and near the bundle's, after "
+           "the bundle: the nodes that hold the bundle hold what names it.", {"subject": ALICE, "credentials": name},
+           [("bundle", held, held), ("hint", alice, alice), ("hint", alice, held)]),
+        pv("hint-without-a-bundle", "A did:web subject's hint signed by a key of its document names no bundle: one put.",
+           {"subject": "did:web:alice.example"}, [("hint", web, web)]),
+        pv("subject-id-untouched", "The method-specific id goes into the key as it is written: no case folding.",
+           {"subject": "did:web:Alice.Example:Home", "credentials": name},
+           [("bundle", held, held), ("hint", web_cased, web_cased), ("hint", web_cased, held)]),
+    ]
 
 
 def store_vectors() -> list[dict]:

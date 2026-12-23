@@ -1,0 +1,29 @@
+{
+  "vector": "dht/puts-hint-without-a-bundle",
+  "format": 1,
+  "kind": "dht",
+  "description": "A did:web subject's hint signed by a key of its document names no bundle: one put.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "puts",
+    "hint": {
+      "subject": "did:web:alice.example"
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "puts": [
+      {
+        "record": "hint",
+        "key": "12201252c456820f1be69ba1d7da97b4f5659006b62f8c2b21a0110bbfed863c8281",
+        "near": "12201252c456820f1be69ba1d7da97b4f5659006b62f8c2b21a0110bbfed863c8281"
+      }
+    ]
+  }
+}
