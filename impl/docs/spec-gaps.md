@@ -7472,6 +7472,9 @@ Two more (user, 2026-12-23). `mailbox-config` `dropped_contacts: [identity]` tak
 the owner has since blocked, whose followers were otherwise solicited for good; by identity, since the owner may not have
 seen the id of the latest entry. And a solicited grant deposited again after a lost `accepted` is solicited while its own id
 is entered from that identity: its first deposit had consumed or replaced the entry it names, so the retry was counted.
+And (user, 2026-12-23) M§4.4: such followers and repeats count toward the owner's quota and are refused at it. Spec-gap 99
+exempted grants because the §19.4 inbox bounds them, which these are outside of. The one answer to an introduction and
+anything unsolicited stay exempt, so a full mailbox still tells a stranger nothing.
 Order of deployment: mailboxes before clients (the schema must admit the member).
 
 Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without-from-refused`,
@@ -7481,7 +7484,8 @@ Vectors (hand-authored): `messaging/mailbox-config-grants-held-valid`, `-without
 `mailbox-config-dropped-contacts-valid`, `-not-did-refused`, `mailbox-dropped-contact-is-first-contact-again`,
 `-introduction-entry-goes`, `-listed-in-the-same-message`, `mailbox-solicited-grant-deposited-again`,
 `mailbox-introductions-answer-deposited-again`, `mailbox-dropped-contact-introduction-listed-both-ways`,
-`mailbox-held-grant-deposited-again-naming-anothers-introduction`.
+`mailbox-held-grant-deposited-again-naming-anothers-introduction`, `mailbox-quota-counts-a-contacts-grants`,
+`mailbox-quota-does-not-apply-to-an-introductions-answer`.
 
 ## 240. §19.4, §13.3, M§14.1 — the per-inbox limit on introductions
 

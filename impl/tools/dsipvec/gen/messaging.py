@@ -1442,6 +1442,36 @@ def mailbox_vectors():
                                              "kind": "introduction", "expires_at": NOW + 604800, "size": 500}},
                           [macc(APH, "i1", c(1))], mq([c(1)], {}, 0)),
                      ]))
+    # spec-gap 241: what a contact sends is outside the §19.4 inbox, so the quota bounds it
+    def fc(label, size, session=None, kind="grant", sender=ALICE, device=APH):
+        e = {"id": uid(label), "from": device, "sender_identity": sender, "recipient": BOB, "kind": kind,
+             "expires_at": NOW + 604800, "size": size}
+        return {"first_contact": {**e, **({"session": session} if session else {})}}
+    HG, IG = uid("grant-held"), uid("intro-sent")
+    out.append(trace("mailbox-quota-counts-a-contacts-grants",
+                     "A grant that follows one the owner holds counts against the quota. The one that would exceed it is refused "
+                     "and changes no entry, so a smaller one that follows the same grant is solicited and stored; that one "
+                     "deposited again would exceed the quota and is refused too (spec-gap 241).", G99 + ["M§5.7", "M§14.1"], T,
+                     mbx_ctx(quota_bytes=1000, intro_limit=1, intro_window=3600, inbox_cap=16), [
+                         ({"config": {"id": uid("cfg-gh"), "device": BPH, "grants_held": [{"id": HG, "from": ALICE}]}},
+                          [macc(BPH, "cfg-gh")], mq()),
+                         (fc("g1", 600, HG), [macc(APH, "g1", c(1))], mq([c(1)], {}, 600)),
+                         (fc("g2", 500, uid("g1")), [err(APH, "g2", Q)], mq([c(1)], {}, 600)),
+                         (fc("g3", 400, uid("g1")), [macc(APH, "g3", c(2))], mq([c(1), c(2)], {}, 1000)),
+                         (fc("g3", 400, uid("g1")), [err(APH, "g3", Q)], mq([c(1), c(2)], {}, 1000)),
+                     ]))
+    out.append(trace("mailbox-quota-does-not-apply-to-an-introductions-answer",
+                     "The grant that answers the owner's introduction is stored past the quota and not counted, and so is a "
+                     "stranger's. The answer deposited again is a contact's: refused at the quota, stored and counted within it "
+                     "(spec-gap 241).", G99 + ["M§5.7", "M§14.1"], T,
+                     mbx_ctx(quota_bytes=100, intro_limit=5, intro_window=3600, inbox_cap=16), [
+                         ({"config": {"id": uid("cfg-in"), "device": BPH, "introductions": [{"id": IG, "to": ALICE}]}},
+                          [macc(BPH, "cfg-in")], mq()),
+                         (fc("g1", 400, IG), [macc(APH, "g1", c(1))], mq([c(1)], {}, 0)),
+                         (fc("g2", 400, uid("other"), sender=CAROL, device=CPH), [macc(CPH, "g2", c(2))], mq([c(1), c(2)], {}, 0)),
+                         (fc("g1", 400, IG), [err(APH, "g1", Q)], mq([c(1), c(2)], {}, 0)),
+                         (fc("g1", 100, IG), [macc(APH, "g1", c(3))], mq([c(1), c(2), c(3)], {}, 100)),
+                     ]))
     return out
 
 
