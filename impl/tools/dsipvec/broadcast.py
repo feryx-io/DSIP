@@ -66,6 +66,19 @@ class Authority:
             self.recv(event["recv"])
         elif "local" in event:
             self.local(event)
+        elif "restart" in event:
+            # §12.9 (spec-gap 235): subscriptions and bindings end with the process, silently; policies, capabilities,
+            # publications, grant revocations, records and the last accepted times are kept. For a device's records
+            # the restart is an unbind (P§3): they outlive it by the grace
+            self.subscriptions = {}
+            for identity in sorted(self.bound):
+                for device in sorted(self.bound[identity]):
+                    if self.holds_record(identity, device) and device not in self.grace_until:
+                        if self.grace == 0:
+                            self.drop_device(identity, device)
+                        else:
+                            self.grace_until[device] = self.now + self.grace
+            self.bound = {}
         elif "relay" in event:
             identity, device = event["identity"], event["device"]
             if event["relay"] == "bind":

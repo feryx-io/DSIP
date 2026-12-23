@@ -7333,3 +7333,35 @@ Publishers move first: a node that enforces refuses a hint numbered any other wa
 Vectors (hand-authored): `dht/seq-above-issued-at`, `-below-issued-at`, `-small-counter`, `-far-above`,
 `-of-a-future-hint`, `dht/seq-is-issued-at-ahead`, `dht/seq-wrong-and-validity-over-cap`,
 `dht/seq-wrong-and-too-far-ahead`, `wake/schedule-seq-not-issued-at`.
+
+## 235. §12.9, §7.4, §19.4, P§7 — what a component keeps across a restart
+
+**Found** 2026-12-20, reviewing what each component is told to hold. **Decided (2026-12-22, user): (a), with (c) as a
+SHOULD and (b) as a MAY.**
+
+§12.9: "Message `id` values MUST be tracked for deduplication within the window." §7.4: a relay "holds it for every
+later verification". §19.4: "The authority keeps it until that `valid_until`." Only the Messaging Profile said any of
+this survives a restart (M§6.6). For a relay, an authority, a push gateway and an endpoint the text was silent.
+
+Choices considered:
+
+- **(a)** M§6.6's rule for every component: what it holds in order to refuse something later is durable for as long
+  as it would have been held;
+- **(b)** for the 300 s replay ids only, a floor in place of durability: refuse for 300 s after a start whatever was
+  issued before it;
+- **(c)** devices present their revocations again when they bind.
+
+**Chosen: (a); (c) as a SHOULD beside it; (b) as a MAY for the replay ids.** §12.9 "What survives a restart".
+Sessions, attempts, bindings and subscriptions are not in the list. In traces: `{"restart": true}` at an endpoint
+and at an authority (vectors README "Restart"); for presence records a restart is an unbind (P§3).
+
+**The relay's store-and-forward queue** (asked separately: (a) is about what is held to refuse, and the queue is held to
+deliver). Choices: it MUST outlast a restart; it SHOULD; or it is left unsaid. **Decided (2026-12-22, user): MUST**, with
+an exception for a relay that has nowhere durable: it advertises `offline_retention_s: 0`, holds nothing and refuses
+with `transport.routing-refused`. A sender is told nothing when an envelope is held, so a queue lost at a restart is
+lost with neither side knowing. The exception leaves one silent loss, an introduction (never refused, §19.4), and §13.3
+says so. §13.3 "What a relay holds outlasts a restart"; the relay trace gains `{"restart": true}`.
+
+Vectors (hand-authored): `state/first-contact-restart-keeps-the-contact-store`,
+`state/first-contact-restart-initiator`, `state/presence-authority-restart`, `state/relay-restart-*` (4),
+`state/relay-that-holds-nothing-says-so`.

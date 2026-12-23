@@ -183,6 +183,10 @@ class Endpoint:
             self.recv(event["recv"])
         elif "local" in event:
             self.local(event)
+        elif "restart" in event:
+            # §12.9 (spec-gap 235): sessions and timers end with the process, silently; the contact store is kept
+            self.sessions = {}
+            self.timers = []
         else:
             raise ValueError(f"unknown event {event}")
         return self.out

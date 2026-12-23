@@ -1257,6 +1257,39 @@ def vectors() -> list[dict]:
         fcstep({"local": "revocation", "device": CAR}, []),
         refused("inv-d", NOW + 20),
     ]), {CAR: NOW + 1000}))
+    sid_b, sid_c = uid("inv-b", NOW + 10), uid("inv-c", NOW + 20)
+    out.append(fctrace("first-contact-restart-keeps-the-contact-store",
+                       "A restart ends the sessions an endpoint held and nothing of its contact store: the request, the id of "
+                       "the introduction (a second copy is still a duplicate), the grant it issued (the grantee's invite is "
+                       "still offered) and, once revoked, the revocation (§12.9, spec-gap 235).", BOBPH_SELF, [
+        fcstep({"recv": intro1}, [UI("introduction_received", **{"from": CAROL})], {}, contacts(requests=[I1])),
+        fcstep({"restart": True}, [], {}, contacts(requests=[I1])),
+        fcstep({"recv": intro1}, [{"drop": "duplicate-introduction"}], {}, contacts(requests=[I1])),
+        fcstep({"local": "grant", "introduction": I1, "id": G1, "scope": ["dsip.invite"], "valid_until": year},
+               [S(type="grant", to=CAROL, session=I1, id=G1, scope=["dsip.invite"], valid_until=year)], {}, contacts(grants_issued=[G1])),
+        fcstep({"recv": msg("invite", "inv-b", CAR, None, NOW + 10, to=BOB, expires_at=NOW + 40, grant=G1)},
+               [UI("offered")], {sid_b: sess("responder", "OFFERED")}),
+        fcstep({"restart": True}, [], {sid_b: None}, contacts(grants_issued=[G1])),
+        fcstep({"recv": msg("invite", "inv-c", CAR, None, NOW + 20, to=BOB, expires_at=NOW + 50, grant=G1)},
+               [UI("offered")], {sid_c: sess("responder", "OFFERED")}),
+        fcstep({"local": "revoke", "grant": G1}, [{"revoke": [G1]}], {}, contacts()),
+        fcstep({"restart": True}, [], {sid_c: None}, contacts()),
+        fcstep({"recv": msg("invite", "inv-d", CAR, None, NOW + 30, to=BOB, expires_at=NOW + 60, grant=G1)},
+               [S(type="reject", to=CAR, session=uid("inv-d", NOW + 30), reason="policy.first-contact-required")],
+               {uid("inv-d", NOW + 30): sess("responder", "ENDED")}),
+    ]))
+    out.append(fctrace("first-contact-restart-initiator",
+                       "Sender side: the introduction still pending after a restart is answered by its grant, and the grant "
+                       "held is used by the next invite after another.", ALICE_SELF, [
+        fcstep({"local": "introduce", "id": I1, "to": BOB, "purpose": "Met at the meetup."},
+               [S(type="introduction", to=BOB, id=I1, purpose="Met at the meetup.")], {}, contacts(pending_sent=[I1])),
+        fcstep({"restart": True}, [], {}, contacts(pending_sent=[I1])),
+        fcstep({"recv": msg("grant", "grant-1", BPH, I1, NOW + 5, scope=["dsip.invite"], valid_until=year)},
+               [UI("granted", by=BOB)], {}, contacts(grants_held=[G1])),
+        fcstep({"restart": True}, [], {}, contacts(grants_held=[G1])),
+        fcstep({"local": "place_call", "session": sid, "to": BOB},
+               [S(type="invite", to=BOB, session=sid, grant=G1), TS("T-Establish", 15)], {sid: sess("initiator", "INVITING")}),
+    ], policy={}))
     out.append(fctrace("first-contact-contact-token",
                        "An introduction bearing a locally issued contact token is auto-granted; the token is single-use.", BOBPH_SELF, [
         fcstep({"local": "issue_token", "token": "tok-meetup-2026", "grant_id": G1}, []),
@@ -1589,6 +1622,81 @@ def vectors() -> list[dict]:
         sf({"advance": 3600}, [{"dequeue": {"to": BOB, "type": "introduction", "why": "expired"}}], {}),
     ], component="relay"))
     out[-1]["context"]["offline_retention_s"] = 3600
+
+    # §12.9, §13.3 (spec-gap 235): what a relay holds outlasts a restart
+    CARD, CARI = F.did("carol-phone"), F.did("carol")
+    refused = lambda reason, label, at=NOW: {"send": {"type": "error", "to": APH, "reason": reason, "in_reply_to": uid(label, at)}}
+    out.append(trace("relay-restart-keeps-what-it-holds",
+                     "The relay restarts while it holds an invite for an identity and a bye for its device: both are still held, "
+                     "and the next hello is handed them in the order they arrived, the invite as a tracked leg.",
+                     ["§13.3", "§12.9"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"relay": "unbind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"recv": msg("bye", "b", APH, sid, NOW, to=BPH, reason="user.hangup", expires_at=NOW + 30)},
+           [{"queue": {"to": BPH, "type": "bye"}}], {BPH: 1}),
+        sf({"recv": INV("queued-inv")}, [{"queue": {"to": BOB, "type": "invite"}}], {BOB: 1, BPH: 1}),
+        sf({"restart": True}, [], {BOB: 1, BPH: 1}),
+        sf({"advance": 5}, [], {BOB: 1, BPH: 1}),
+        sf({"relay": "bind", "device": BPH, "identity": BOB},
+           [{"deliver": {"leg": BPH, "type": "bye", "id": uid("b")}}, {"deliver": {"leg": BPH, "type": "invite", "id": sid_q}}], {},
+           **{sid_q: {"legs": {BPH: "delivered"}, "outcome": None}}),
+    ], component="relay"))
+    out.append(trace("relay-restart-ends-bindings-and-attempts",
+                     "A restart ends every binding and every attempt, with nothing emitted. The recipients stay known: an invite "
+                     "is held for the identity, not refused, and the answer of the leg from before is routed by `to`.",
+                     ["§13.3", "§12.9", "§12.7"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"relay": "bind", "device": APH, "identity": ALICE}, [], {}),
+        sf({"recv": INV("sess")}, [{"deliver": {"leg": BPH, "type": "invite"}}], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
+        sf({"restart": True}, [], {}, **{sid: None}),
+        sf({"recv": INV("queued-inv")}, [{"queue": {"to": BOB, "type": "invite"}}], {BOB: 1}, **{sid: None}),
+        sf({"relay": "bind", "device": APH, "identity": ALICE}, [], {BOB: 1}),
+        sf({"recv": msg("answer", "a", BPH, sid, NOW, to=APH, answered_by="user")},
+           [{"deliver": {"leg": APH, "type": "answer", "id": uid("a")}}], {BOB: 1}, **{sid: None}),
+    ], component="relay"))
+    out.append(trace("relay-restart-holds-no-longer",
+                     "A restart gives no held envelope more time: an invite with 30 s to live, held 10 s before the restart, is "
+                     "dropped 20 s after it.", ["§13.3", "§12.9"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"relay": "unbind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"recv": INV("queued-inv")}, [{"queue": {"to": BOB, "type": "invite"}}], {BOB: 1}),
+        sf({"advance": 10}, [], {BOB: 1}),
+        sf({"restart": True}, [], {BOB: 1}),
+        sf({"advance": 19}, [], {BOB: 1}),
+        sf({"advance": 1}, [{"dequeue": {"to": BOB, "type": "invite", "why": "expired"}}], {}),
+    ], component="relay"))
+    out.append(trace("relay-restart-retention-window",
+                     "How long a recipient stays known runs from the end of its last binding: for Bob, unbound 1000 s before the "
+                     "restart, from then, the restart changing nothing; for Carol, bound when the relay stopped, from the restart. "
+                     "3601 s after Bob's binding ended he is never-seen here, and Carol is still known.",
+                     ["§13.3", "§12.9"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"relay": "bind", "device": CARD, "identity": CARI}, [], {}),
+        sf({"relay": "unbind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"advance": 1000}, [], {}),
+        sf({"restart": True}, [], {}),
+        sf({"advance": 2601}, [], {}),
+        sf({"recv": INV("to-bob", NOW + 3601)}, [refused("transport.unknown-recipient", "to-bob", NOW + 3601)], {}),
+        sf({"recv": INV("to-carol", NOW + 3601, to=CARI)}, [{"queue": {"to": CARI, "type": "invite"}}], {CARI: 1}),
+    ], component="relay"))
+    out[-1]["context"]["offline_retention_s"] = 3600
+    out.append(trace("relay-that-holds-nothing-says-so",
+                     "A relay with nowhere durable to keep envelopes advertises `offline_retention_s: 0`: what comes for a known "
+                     "recipient that is offline is refused at once, by identity and by device, and an introduction is dropped "
+                     "with nothing said. A second later the recipient is not known here at all.", ["§13.3", "§19.4"], None, [
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"recv": INV("sess")}, [{"deliver": {"leg": BPH, "type": "invite"}}], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
+        sf({"relay": "unbind", "device": BPH, "identity": BOB}, [], {}),
+        sf({"recv": INV("queued-inv")}, [refused("transport.routing-refused", "queued-inv")], {}),
+        sf({"recv": msg("bye", "b", APH, sid, NOW, to=BPH, reason="user.hangup", expires_at=NOW + 30)},
+           [refused("transport.routing-refused", "b")], {}),
+        sf({"recv": {"type": "introduction", "id": uid("intro-0"), "from": CARD, "to": BOB, "purpose": "hi", "expires_at": NOW + 604800}},
+           [], {}),
+        sf({"advance": 1}, [], {}),
+        sf({"recv": INV("late", NOW + 1)}, [refused("transport.unknown-recipient", "late", NOW + 1)], {}),
+        sf({"relay": "bind", "device": BPH, "identity": BOB}, [], {}, **{sid: {"legs": {BPH: "delivered"}, "outcome": None}}),
+    ], component="relay"))
+    out[-1]["context"]["offline_retention_s"] = 0
 
     # §13.3 (v0.16, spec-gap 131): what a relay forgets. (a) An attempt is held until more than 1800 s (the T-Queue cap, §12.9)
     # pass with no message for it; after that its session is routed by `to`, as after a restart (§13.3, spec-gap 82).

@@ -398,6 +398,22 @@ attempt — through a scripted event sequence with a mock clock.
 "input": { "steps": [ {"event": {...}, "expect": {...}}, … ] }
 ```
 
+**Restart (§12.9, spec-gap 235).** `{"restart": true}` is the component stopping and starting again; it emits nothing.
+At an **endpoint** every session and session timer is gone (a session id it does not hold snapshots as `null`, whether
+a restart ended it, now or earlier, or it never held it) and everything else is
+kept: the policy, grants issued, held and revoked, requests, the ids of introductions seen and sent, contact tokens,
+the links of `context.identities` with their ends, and presence keys with their epochs and the times their
+rotations are due. The trace does not model the first-contact rate window or the replay ids, which §12.9 also keeps. At an **authority** every subscription is gone
+with no `notify`, and every binding: for a device's presence records the restart is its `unbind` at that instant (the
+records are held through the grace, P§3; a grace of 0 drops them at the restart; a grace already running runs on).
+Policies, capabilities, publications, grant revocations and the last accepted record times (as P§8 keeps them, per
+device and audience) are kept. After it no device is bound. Whether a target known
+only through a binding (§9.3: bound now or within the retention window) is still known after a restart is not
+pinned here: no trace asks it. The clock is not changed. At a **relay** (§13.3) every attempt is gone (it snapshots as
+`null`) and every binding ends as an `unbind` at that instant does, with nothing emitted; the queues are kept, each
+envelope with its arrival order and the instant it is dropped, and so are the known recipients with the time their
+last binding ended. (A mailbox has its own `restart` step.)
+
 **How long a device acts for its identity (§7.4, spec-gap 234).** `context.delegation_until` (optional) maps a device of
 `context.identities` to the `expires_at` of the delegation that link came from. Once the clock is at or past it the
 device acts for no identity: wherever this section says "the identity a device acts for", it is the device itself,
@@ -537,6 +553,7 @@ endpoint keeps no key state, no grant carries `presence_keys`, nothing rotates, 
 | `{"relay":"revoked","device":DEVICE}` | the relay holds a revocation that covers the bound device's delegation: as above at once, `why: "delegation-revoked"`; nothing for a device not bound. A trace `bind` is a `hello` that verified, so one after `revoked` binds (the refusal of a revoked device's `hello` is the envelope pipeline's `delegation-revoked`) |
 | `{"recv": introduction}` / `{"recv": invite}` (without `legs`) | routed by the relay's bindings; introductions to unknown/offline identities are queued with no error (§19.4 anti-enumeration) |
 | `{"recv": any}` to a *known* but unbound identity/device | queued (§13.3 store-and-forward) until `min(expires_at, context.offline_retention_s)` (default 86,400, the §13.3 RECOMMENDED value, when the context gives none), dropped at that instant (spec-gap 141); `advance` expires queues; `bind` flushes the identity's and the device's queues together in arrival order — the order the relay received them, whichever of the two each was addressed to (spec-gap 98) — turning queued invites into tracked legs |
+| the same, with `context.offline_retention_s` 0 | (§13.3, spec-gap 235) the relay holds nothing: what would be queued, an `error` or a `cancel` included, is answered `send error {to: its sender, reason: transport.routing-refused, in_reply_to: its id}`, and an `introduction` is dropped with no emission. How long a recipient is known is unchanged (below: at 0, until an `advance` moves the clock past the end of its last binding) |
 | `{"advance": SECONDS}` | clock; expires queues, then silent legs, then forgets (below) |
 
 **Silent legs expire with the invite (§12.7 rule 3, spec-gap 132).** After expiring queues, every `advance` expires each leg
