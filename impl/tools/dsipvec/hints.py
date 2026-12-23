@@ -5,7 +5,7 @@ A 2.0 hint presents nothing in its protected header. What verifies it is the cre
 SHA-256: the subject's and the signing device's key records, the device's delegation, and the subject's key
 agreement delegation. A bundle is bytes; here it is the JSON string a vector carries, whose UTF-8 is those bytes.
 
-Spec: DHT Hints Profile §2.1 (the bundle and its check), §4 steps 1–2. Contract: impl/vectors/README.md, kind `dht`.
+Spec: DHT Hints Profile §2.1 (the bundle and its check), §3 (where a record is put), §4 steps 1–2. Contract: impl/vectors/README.md, kind `dht`.
 """
 from __future__ import annotations
 
@@ -26,6 +26,30 @@ HINT_MAX_BYTES = 8192      # §2: the encoded envelope
 def bundle_name(bundle: str) -> str:
     """What a hint's `credentials` holds: the unpadded base64url of SHA-256 of the bundle's bytes."""
     return b64url_encode(hashlib.sha256(bundle.encode("utf-8")).digest())
+
+
+def overlay_key(content: str) -> str:
+    """The overlay key of a subject DID (§3, normalized) or of a bundle's bytes: the `sha2-256` multihash, in hex."""
+    return "1220" + hashlib.sha256(content.encode("utf-8")).hexdigest()
+
+
+def subject_key(did: str) -> str:
+    """§3: `did:` and the method lower-cased, the method-specific id untouched."""
+    scheme, method, rest = did.split(":", 2)
+    return overlay_key(f"{scheme.lower()}:{method.lower()}:{rest}")
+
+
+def puts(i: dict) -> dict:
+    """Hints Profile §3 "Where a record is put" (2.0, spec-gap 252): what putting a hint on the overlay puts, in order:
+    `key` is the key a record is stored under, `near` the key whose closest nodes store it."""
+    of_subject = subject_key(i["hint"]["subject"])
+    name = i["hint"].get("credentials")
+    if name is None:
+        return {"verdict": "accept", "puts": [{"record": "hint", "key": of_subject, "near": of_subject}]}
+    of_bundle = "1220" + b64url_decode(name).hex()  # the bundle's name is the digest its key holds
+    return {"verdict": "accept", "puts": [{"record": "bundle", "key": of_bundle, "near": of_bundle},
+                                          {"record": "hint", "key": of_subject, "near": of_subject},
+                                          {"record": "hint", "key": of_subject, "near": of_bundle}]}
 
 
 def _payload_of(envelope: Any) -> dict | None:

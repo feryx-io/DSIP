@@ -1,0 +1,40 @@
+{
+  "vector": "dht/puts-subject-id-untouched",
+  "format": 1,
+  "kind": "dht",
+  "description": "The method-specific id goes into the key as it is written: no case folding.",
+  "spec_ref": [
+    "§8.3",
+    "§8.5"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "puts",
+    "hint": {
+      "subject": "did:web:Alice.Example:Home",
+      "credentials": "7BJHDhk9piDsC4ZaReHOIbOLj3TkXQ410RXsSbf0e_Y"
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "puts": [
+      {
+        "record": "bundle",
+        "key": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6",
+        "near": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6"
+      },
+      {
+        "record": "hint",
+        "key": "122089939cb817f982670c1e27a0e4598b88bafe255fe970d7adcb8655231dd9549f",
+        "near": "122089939cb817f982670c1e27a0e4598b88bafe255fe970d7adcb8655231dd9549f"
+      },
+      {
+        "record": "hint",
+        "key": "122089939cb817f982670c1e27a0e4598b88bafe255fe970d7adcb8655231dd9549f",
+        "near": "1220ec12470e193da620ec0b865a45e1ce21b38b8f74e45d0e35d115ec49b7f47bf6"
+      }
+    ]
+  }
+}

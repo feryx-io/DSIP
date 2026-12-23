@@ -220,6 +220,9 @@ def run_vector(v: dict) -> Result:
         if kind == "dht" and v["input"].get("check") == "bundle-store":
             from . import hints as HINTS
             actual = HINTS.bundle_store(v["input"], v["context"])
+        elif kind == "dht" and v["input"].get("check") == "puts":
+            from . import hints as HINTS
+            actual = HINTS.puts(v["input"])
         elif kind in ("envelope", "transport", "dht"):
             actual = run_envelope_like(v)
         elif kind == "payload":
