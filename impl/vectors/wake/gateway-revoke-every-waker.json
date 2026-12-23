@@ -63,7 +63,7 @@
     "revocation": {
       "handle": "h-apns-bob-phone-0001",
       "waker": null,
-      "until": 1762592000
+      "until": 1762592300
     }
   }
 }

@@ -167,10 +167,11 @@ export function gatewayWake(input: JsonObject, ctx: JsonObject): Json {
 
 /**
  * The gateway's checks on a verified `wake-revoke`, and the revocation it then holds: the handle,
- * the waker it names (`null` for every waker) and the time it is kept until, W-Registration after
- * it was received, when no registration signed before it can still be live.
+ * the waker it names (`null` for every waker) and the time it is kept until, W-Registration + 300 s
+ * after it was received: a registration may be issued up to 300 s ahead, so by then none signed
+ * before it is still live.
  *
- * Spec: W§5.3 "`wake-revoke`" (2.0, spec-gap 243)
+ * Spec: W§5.3 "`wake-revoke`" (2.0, spec-gap 243), W§4.2 step 3 (the 300 s), W§7 (W-Registration)
  */
 export function gatewayRevoke(input: JsonObject, ctx: JsonObject): Json {
   const p = input["revoke"] as JsonObject;
@@ -183,7 +184,7 @@ export function gatewayRevoke(input: JsonObject, ctx: JsonObject): Json {
   }
   return {
     verdict: "accept",
-    revocation: { handle, waker: p["waker"] ?? null, until: num(ctx, "now") + W_REGISTRATION_S },
+    revocation: { handle, waker: p["waker"] ?? null, until: num(ctx, "now") + W_REGISTRATION_S + FUTURE_S },
   };
 }
 
