@@ -2,7 +2,7 @@
   "vector": "wake/gateway-revocation-over",
   "format": 1,
   "kind": "wake",
-  "description": "A revocation is kept until W-Registration after it came: at `until` it no longer refuses.",
+  "description": "A revocation is kept until W-Registration + 300 s after it came: at `until` it no longer refuses.",
   "spec_ref": [
     "W§5.3"
   ],
