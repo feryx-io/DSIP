@@ -5,7 +5,7 @@ import json
 
 from .. import fixtures as F
 from .. import envelope as E
-from .common import NOW, invite, hello_client, hello_relay, signed, default_context, vector, accept, reject, session_msg
+from .common import NOW, base, invite, hello_client, hello_relay, signed, default_context, vector, accept, reject, session_msg
 
 APH, BPH = F.did("alice-phone"), F.did("bob-phone")
 
@@ -68,6 +68,17 @@ def vectors() -> list[dict]:
     out.append(tv("frame-names-payload-twice-escaped", "One member twice, its name once with an escape: names are compared with their "
                   "escapes decoded, and the shape is judged before the signature.", ["§10.2", "§10.3"],
                   small_env, reject("envelope-shape"), frame=text.replace("{", '{"p\\u0061yload":"e30",', 1)))
+    # §19.4: the introduction cap is of the text received (spec-gap 255)
+    intro = signed(base("introduction", "intro-spaces", F.did("carol-phone"), ttl=604800, to=F.BOB_WEB,
+                        identity={"display_name": "Carol"}), "carol-phone")
+    itext = E.frame(intro)
+    CPH = F.did("carol-phone")
+    for vid, desc, size, exp in (
+            ("introduction-spaced-to-cap", "An introduction whose frame is 32,768 bytes, most of them spaces between two members: "
+             "it is within the cap.", 32768, accept(type="introduction", signer=CPH, identity=CPH)),
+            ("introduction-spaced-over-cap", "One space more. The cap is of the text received, not of the envelope written "
+             "compactly: it is what a holder stores.", 32769, reject("introduction-too-large"))):
+        out.append(tv(vid, desc, ["§19.4", "§13.2"], intro, exp, frame=itext[:-1] + " " * (size - len(itext)) + "}"))
 
     # session traffic before hello
     out.append(tv("session-traffic-before-hello", "An invite arriving on a connection with no verified hello → transport.hello-required.",

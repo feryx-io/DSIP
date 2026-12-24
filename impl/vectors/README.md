@@ -201,7 +201,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `rotation-subject-mismatch` | `key-rotation.from` ≠ `subject` (§7.5) | |
 | `rotation-next-same-as-previous` | `key-rotation.next` = `previous` (§7.5) | |
 | `rotation-signer-not-previous` | `key-rotation` signed by a method other than `previous` without `recovery: true` (§7.5; `context.signer_kid`) | |
-| `introduction-too-large` | encoded introduction envelope > 32,768 bytes, or > 45,056 bytes when the payload carries `sealed` and `dsip.extensions` contains `profile-card/1.0` (§19.4; 1.x, spec-gap 186; the sizes are 2.0's, spec-gap 200). The larger cap needs nothing in `context.supported`: it is the rule of every receiver and holder measured here | |
+| `introduction-too-large` | encoded introduction envelope (`input.frame` as it is, where there is one: 2.0, spec-gap 255) > 32,768 bytes, or > 45,056 bytes when the payload carries `sealed` and `dsip.extensions` contains `profile-card/1.0` (§19.4; 1.x, spec-gap 186; the sizes are 2.0's, spec-gap 200). The larger cap needs nothing in `context.supported`: it is the rule of every receiver and holder measured here | |
 | `grant-unknown-introduction` | `grant.session` references no known introduction (§19.4) and none of `context.held_grants` — the live grants the receiver holds from the signer's identity, which a grant may follow (spec-gap 150; absent = none) | |
 | `hello-in-reply-to-mismatch` | relay `hello.in_reply_to` ≠ the client hello id actually sent (§13.2, §20.5) | |
 | `hello-required` | session traffic before a verified `hello` (§13.2) | `transport.hello-required` |

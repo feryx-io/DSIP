@@ -7870,6 +7870,9 @@ already. Choices considered:
 names all three members twice holds two signed messages, and which one is read depends on the parser; dsip-rs and impl-ts
 kept the last. §10.2 now says it: `envelope-shape`, before a signature is computed.
 
+**The size of an introduction** (likewise). §19.4's cap is of "the encoded envelope"; dsip-rs and Python measured the text
+received and impl-ts the envelope written compactly, so spaces between members passed there. The text received counts.
+
 **A header's strings.** The lone-surrogate rule of spec-gap 188 was of a payload, and a header that broke it was accepted
 by two implementations and refused by dsip-rs, whose parser cannot hold one. **Chosen:** a header is held to all of §10.3.
 
@@ -7887,4 +7890,5 @@ Vectors (hand-authored): `envelope/payload-repeated-member`, `-same-value`, `-ne
 `envelope/delegation-with-repeated-member-names-nothing`, `dht/bundle-repeated-member`,
 `semantic/sealed-plaintext-repeated-member`, `messaging/sealed-introduction-plaintext-repeated-member`,
 `messaging/mls-conversation-bytes-repeated-member`, `presence/open-record-plaintext-repeated-key`,
-`presence/grant-keys-repeated-member`, `wake/hint-repeated-member`, `transport/frame-names-each-member-twice`, `frame-names-payload-twice-escaped`.
+`presence/grant-keys-repeated-member`, `wake/hint-repeated-member`, `transport/frame-names-each-member-twice`, `frame-names-payload-twice-escaped`,
+`transport/introduction-spaced-to-cap`, `-over-cap`.
