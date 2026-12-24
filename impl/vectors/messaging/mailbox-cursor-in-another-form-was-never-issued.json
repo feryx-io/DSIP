@@ -1,0 +1,601 @@
+{
+  "vector": "messaging/mailbox-cursor-in-another-form-was-never-issued",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Ten items, the tenth's cursor ending in `a`. A cursor is an opaque string: the same with `A`, and the one with the number 0, were never issued, as `since` or as `ack_through` (spec-gap 253).",
+  "spec_ref": [
+    "M§5.4"
+  ],
+  "context": {
+    "component": "mailbox",
+    "mailbox": "did:web:mbx.bob.example",
+    "owner": "did:web:example.com:users:bob",
+    "serves": [
+      "did:web:example.com:users:bob"
+    ],
+    "devices": [
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+    ],
+    "now": 1760000000,
+    "mode": "sync",
+    "admit": "grant",
+    "pending_group_ttl": 604800,
+    "pending_group_max_items": 2,
+    "groups": {
+      "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": {
+        "hub": "did:web:mbx.alice.example",
+        "state": "joined"
+      }
+    },
+    "key_packages": {}
+  },
+  "input": {
+    "check": "mailbox-trace",
+    "steps": [
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG002WHVBMHZXKS2T47Q",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 1,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00WNBRGVCKQRP4FHNK",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 2,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00QT0X99VF46FWX84Y",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 3,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG005ANFHSR4P0Z6AXTS",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 4,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00WDJQ1ZNMBF8TMHJ5",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 5,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00HF66ZC65TFQBX2RT",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 6,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG001QNYMBQFKFHF25HJ",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 7,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00YR0WQHAGJ8ZMY9WN",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 8,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG00DHHPRZDHP58HWDXZ",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 9,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "hub_deposit": {
+            "id": "01K742SG0010RKKPVNZ56VNTYA",
+            "from": "did:web:mbx.alice.example",
+            "recipient": "did:web:example.com:users:bob",
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M",
+            "seq": 10,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00YJ5CNFKTK1SATJKQ",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "since": "c:000000000000000A"
+          }
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00NPM1814RWZ3GWQZW",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "since": "c:0000000000000000"
+          }
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00F7HSHJ6KYW1RNVDY",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "since": "c:000000000000000a",
+            "ack_through": "c:000000000000000A"
+          }
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00TFN8XT33NZAWCYV8",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "since": "c:000000000000000a",
+            "ack_through": "c:0000000000000000"
+          }
+        }
+      },
+      {
+        "event": {
+          "sync": {
+            "id": "01K742SG00BR32TBXQXVBZX991",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "since": "c:000000000000000a",
+            "ack_through": "c:000000000000000a"
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG002WHVBMHZXKS2T47Q",
+              "cursor": "c:0000000000000001"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00WNBRGVCKQRP4FHNK",
+              "cursor": "c:0000000000000002"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00QT0X99VF46FWX84Y",
+              "cursor": "c:0000000000000003"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG005ANFHSR4P0Z6AXTS",
+              "cursor": "c:0000000000000004"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00WDJQ1ZNMBF8TMHJ5",
+              "cursor": "c:0000000000000005"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00HF66ZC65TFQBX2RT",
+              "cursor": "c:0000000000000006"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG001QNYMBQFKFHF25HJ",
+              "cursor": "c:0000000000000007"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00YR0WQHAGJ8ZMY9WN",
+              "cursor": "c:0000000000000008"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG00DHHPRZDHP58HWDXZ",
+              "cursor": "c:0000000000000009"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:web:mbx.alice.example",
+              "in_reply_to": "01K742SG0010RKKPVNZ56VNTYA",
+              "cursor": "c:000000000000000a"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00YJ5CNFKTK1SATJKQ",
+              "reason": "mailbox.cursor-invalid"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00NPM1814RWZ3GWQZW",
+              "reason": "mailbox.cursor-invalid"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00F7HSHJ6KYW1RNVDY",
+              "reason": "mailbox.cursor-invalid"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00TFN8XT33NZAWCYV8",
+              "reason": "mailbox.cursor-invalid"
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "items": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00BR32TBXQXVBZX991",
+              "cursors": [],
+              "next": null
+            }
+          }
+        ],
+        "state": {
+          "items": [
+            "c:0000000000000001",
+            "c:0000000000000002",
+            "c:0000000000000003",
+            "c:0000000000000004",
+            "c:0000000000000005",
+            "c:0000000000000006",
+            "c:0000000000000007",
+            "c:0000000000000008",
+            "c:0000000000000009",
+            "c:000000000000000a"
+          ],
+          "groups": {
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M": "joined"
+          },
+          "key_packages": {}
+        }
+      }
+    ]
+  }
+}
