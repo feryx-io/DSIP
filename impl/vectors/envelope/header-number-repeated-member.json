@@ -2,7 +2,7 @@
   "vector": "envelope/header-number-repeated-member",
   "format": 1,
   "kind": "envelope",
-  "description": "The first of two members with one name holds 1e3 and the last an integer: the header too is judged as written.",
+  "description": "The first of two members with one name holds 1e3 and the last an integer: the header is refused for either.",
   "spec_ref": [
     "§10.3",
     "§10.2"

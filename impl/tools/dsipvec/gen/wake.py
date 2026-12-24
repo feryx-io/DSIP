@@ -443,6 +443,9 @@ def hint_vectors() -> list[dict]:
        rej("sealed-plaintext-invalid"))
     hv("leading-spaces", "Leading spaces are JSON whitespace: the hint opens.",
        seal(SESSION, {}, raw=(b"  " + E.encode_payload(full)).ljust(256, b" ")), acc(hint=full))
+    hv("repeated-member", "A hint that names a member twice is no §10.3 JSON (spec-gap 255).",
+       seal(SESSION, {}, raw=(b'{"from":"' + CALLER.encode() + b'","from":"' + CALLER.encode() + b'"}').ljust(256, b" ")),
+       rej("sealed-plaintext-invalid"))
     hv("float", "A number in a hint is refused by §10.3 before the schema.",
        seal(SESSION, {}, raw=(b'{"from":"' + CALLER.encode() + b'","n":1.5}').ljust(256, b" ")),
        rej("sealed-plaintext-invalid"))

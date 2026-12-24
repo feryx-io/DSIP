@@ -179,10 +179,10 @@ def verify_shape_and_header(envelope: Any) -> tuple[Verdict, tuple | None]:
     if prot_b is None or pay_b is None or sig_b is None:
         return Verdict.reject("envelope-shape"), None
     try:
-        header, bad_number, _ = loads_as_written(prot_b.decode("utf-8"))
+        header, bad_number, bad_text = loads_as_written(prot_b.decode("utf-8"))
     except (ValueError, RecursionError):
         return Verdict.reject("header-invalid"), None
-    if bad_number:  # §10.3 (spec-gap 247): a header's numbers are held to the payload's rule
+    if bad_number or bad_text:  # §10.3 (spec-gaps 247, 255): a header is held to the payload's rules
         return Verdict.reject("header-invalid"), None
     if not isinstance(header, dict) or not isinstance(header.get("alg"), str) or not isinstance(header.get("kid"), str):
         return Verdict.reject("header-invalid"), None

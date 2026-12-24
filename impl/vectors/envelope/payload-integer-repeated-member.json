@@ -2,7 +2,7 @@
   "vector": "envelope/payload-integer-repeated-member",
   "format": 1,
   "kind": "envelope",
-  "description": "The first of two members with one name holds 1e3 and the last an integer. A parser that keeps the last never shows the first: the text is what is judged, and it is refused.",
+  "description": "The first of two members with one name holds 1e3 and the last an integer. A text that names a member twice is not a payload (spec-gap 255), so its numbers are not looked at.",
   "spec_ref": [
     "§10.3"
   ],
@@ -143,6 +143,6 @@
   },
   "expect": {
     "verdict": "reject",
-    "code": "payload-float"
+    "code": "payload-not-json"
   }
 }

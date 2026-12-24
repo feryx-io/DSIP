@@ -113,11 +113,29 @@ def vectors() -> list[dict]:
     num("two-to-the-64", "2^64, which no 64-bit integer holds.", "18446744073709551616")
     num("exponent", "1e3 is the integer 1000 written with an exponent: not the wire format's integer.", "1e3")
     num("negative-zero", "-0 is not written as the wire format writes zero.", "-0")
-    num("repeated-member", "The first of two members with one name holds 1e3 and the last an integer. A parser that keeps "
-        "the last never shows the first: the text is what is judged, and it is refused.", '{"n": 1e3, "n": 1}')
+    num("repeated-member", "The first of two members with one name holds 1e3 and the last an integer. A text that names a "
+        "member twice is not a payload (spec-gap 255), so its numbers are not looked at.", '{"n": 1e3, "n": 1}', reject("payload-not-json"))
     out.append(env_vector("payload-lone-surrogate-repeated-member", "Nor a string in the first of two members with one name, "
                           "which a parser that keeps the last never shows.", ["§10.3"],
                           raw_intro("ls-twice", '"x":"\\ud83d","x":"hi"'), reject("payload-not-json")))
+    # §10.3 (spec-gap 255): an object names each member once
+    def twice(vid, desc, label, member, expect=reject("payload-not-json")):
+        out.append(env_vector(f"payload-{vid}", desc, ["§10.3"], raw_intro(label, member), expect))
+    twice("repeated-member", "An object that names a member twice has no one meaning: a parser may keep the first, the last or "
+          "both. The text is not a payload.", "rm-top", '"purpose":"hi","purpose":"ho"')
+    twice("repeated-member-same-value", "Nor when both have the same value.", "rm-same", '"purpose":"hi","purpose":"hi"')
+    twice("repeated-member-nested", "Nor when the object is nested, in a member nothing reads.", "rm-nested",
+          '"x":[{"a":1},{"b":{"c":1,"d":2,"c":1}}]')
+    twice("repeated-member-escaped-name", "Names are compared with their escapes decoded: \"purpose\" and \"\\u0070urpose\" are "
+          "one name.", "rm-escaped", '"purpose":"hi","\\u0070urpose":"ho"')
+    twice("member-names-that-differ-in-case", "Names are compared character by character: \"x_a\" and \"X_a\" are two names. The text "
+          "parses, and the schema of an introduction refuses members it does not know.",
+          "rm-case", '"x_a":1,"X_a":2', reject("schema-invalid"))
+    twice("member-names-that-differ-in-normalization", "Nothing is normalized: one precomposed character and the same letter with a "
+          "combining accent are two names. It parses; the schema refuses it.", "rm-nfc", '"x_\\u00e9":1,"x_e\\u0301":2', reject("schema-invalid"))
+    twice("member-name-in-two-objects", "One name in two objects, one inside the other, is not a repetition. It parses; the schema refuses "
+          "`x`.", "rm-two",
+          '"x":{"x":{"purpose":"a"}},"purpose":"hi"', reject("schema-invalid"))
     edge = json.dumps(inv)
     assert edge.count(f'"issued_at": {NOW}') == 1
     out.append(env_vector("payload-integer-largest", "issued_at is 2^53−1, the largest integer of the wire format: the "
@@ -132,8 +150,19 @@ def vectors() -> list[dict]:
         out.append(env_vector(f"header-number-{vid}", desc, ["§10.3", "§10.2"], E.sign(inv, ap, ap.kid, {"x-count": x}), exp))
     prot = E.b64url_encode(E.encode_payload(E.protected_header(ap.kid)).replace(b"{", b'{"x-count":1e3,"x-count":1,', 1))
     pay = E.b64url_encode(E.encode_payload(inv))
+    def raw_header(vid, desc, member, expect):
+        prot = E.b64url_encode(E.encode_payload(E.protected_header(ap.kid)).replace(b"{", b"{" + member, 1))
+        out.append(env_vector(vid, desc, ["§10.3", "§10.2"], {"protected": prot, "payload": pay,
+                              "signature": E.b64url_encode(ap.sign(f"{prot}.{pay}".encode("ascii")))}, expect))
+    raw_header("header-repeated-member", "A protected header that names a member twice is refused like a payload that does "
+               "(spec-gap 255): here `kid`, the first another key's, the last the signer's.",
+               b'"kid":"' + F.kid("bob-phone").encode() + b'",', reject("header-invalid"))
+    raw_header("header-lone-surrogate", "A lone surrogate escape in a header member that nothing reads: the header is no "
+               "text of the wire format either.", b'"x-note":"\\ud83d",', reject("header-invalid"))
+    raw_header("header-surrogate-pair", "An escaped pair is one character and is accepted.", b'"x-note":"\\ud83d\\ude00",',
+               accept(type="invite", signer=F.did("alice-phone"), identity=F.did("alice-phone")))
     out.append(env_vector("header-number-repeated-member", "The first of two members with one name holds 1e3 and the last an "
-                          "integer: the header too is judged as written.", ["§10.3", "§10.2"],
+                          "integer: the header is refused for either.", ["§10.3", "§10.2"],
                           {"protected": prot, "payload": pay, "signature": E.b64url_encode(ap.sign(f"{prot}.{pay}".encode("ascii")))},
                           reject("header-invalid")))
     out.append(env_vector("payload-not-utf8", "Payload bytes are not valid UTF-8.", ["§10.3"],
@@ -471,6 +500,11 @@ def delegation_edge_vectors(inv: dict) -> list[dict]:
     held("delegation-with-integer-out-of-range-names-nothing", "The delegation's `issued_at` is 2^63−2: §10.3 refuses the "
          "payload (spec-gap 247), so it names no pair and links nothing, as with a float.",
          [custom(lambda p: {**p, "issued_at": 2 ** 63 - 2})], reject("signer-mismatch"))
+
+    held("delegation-with-repeated-member-names-nothing", "The delegation's payload names `expires_at` twice: §10.3 refuses "
+         "the payload (spec-gap 255), so it names no pair and links nothing, as with a float.",
+         [E.sign_bytes(E.encode_payload(F.delegation_payload(ALICE, APH, NOW - 86400, NOW + 86400 * 29)).replace(
+             b"{", b'{"expires_at":%d,' % (NOW - 1), 1), a, a.kid)], reject("signer-mismatch"))
 
     # --- the order of the checks on one delegation: invalid, capability, expired, revoked
     nocap_expired = F.make_delegation(a, ALICE, APH, capabilities=("dsip.media.interactive",), issued_at=NOW - 200000,

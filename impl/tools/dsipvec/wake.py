@@ -159,12 +159,9 @@ def open_hint(i: dict) -> dict:
     bad = reject("sealed-plaintext-invalid")
     if len(pt) != HINT_BYTES:
         return bad
-    from .wire import _IntOnly, FloatFound
-    try:
-        hint = json.loads(pt.rstrip(b" ").decode("utf-8"), cls=_IntOnly)
-    except (UnicodeDecodeError, ValueError, FloatFound, RecursionError):
-        return bad
-    if not schema_ok("wake-hint", hint):
+    from .wire import parse_payload
+    hint = parse_payload(pt, core_shape=False)[1]  # §10.3
+    if hint is None or not schema_ok("wake-hint", hint):
         return bad
     return {"verdict": "accept", "hint": hint}
 
@@ -177,11 +174,11 @@ def scheduled_hint(env, ctx: dict, bundles: list) -> dict | None:
     """W§4.5 check 1: a scheduled hint verifies as the Hints Profile §4 steps 1–2 require, with the clock at its own
     `issued_at`, against the bundles the waker holds for the device and the one the message carries (README, check
     `schedule`). Returns its payload."""
-    from .wire import _IntOnly, FloatFound
+    from .wire import parse_payload
     from . import hints as HINTS
     try:
-        p = json.loads(b64url_decode(env["payload"]).decode("utf-8"), cls=_IntOnly)
-    except (KeyError, TypeError, AttributeError, UnicodeDecodeError, ValueError, FloatFound, RecursionError):
+        p = parse_payload(b64url_decode(env["payload"]), core_shape=False)[1]
+    except (KeyError, TypeError, AttributeError, ValueError):
         return None
     at = p.get("issued_at") if isinstance(p, dict) else None
     if not isinstance(at, int) or isinstance(at, bool):

@@ -7847,3 +7847,40 @@ for what is unaccounted, not for sending, since a lapsed leaf still reads the gr
 the later `issued_at`; only a copy of the key held is joined, which can leave one entry more unaccounted and never one fewer.
 
 Vectors (hand-authored): `key-agreement/own-key-*` (20), `own-key-send-*` (5), `messaging/key-agreement-key-*` (8).
+
+## 255. §10.3, M§12.2 — a member named twice, a header's strings, and old archive records
+
+**Found** 2026-12-23, by comparing the three implementations on spec-gap 247's rule. **Decided (2026-12-24, user): all
+three as below.**
+
+**A member named twice.** §10.3 said nothing of an object that holds two members with one name. RFC 8259 leaves the
+result open and I-JSON (RFC 7493) forbids it. Parsers keep the first, the last or both, so one signed payload could mean
+one thing to a relay and another to an endpoint. Two older kinds of the suite (`did-webvh`, alias transparency) refuse it
+already. Choices considered:
+
+- **(a)** refused as text that is not a payload, at any depth, escapes decoded, equal values included;
+- **(b)** the last one counts, stated: a parser that keeps the first would need replacing just as much, and a reader of a
+  log would still be misled;
+- **(c)** as written.
+
+**Chosen: (a).** `payload-not-json`, and what that is elsewhere: `header-invalid`, `sealed-plaintext-invalid`,
+`presence-plaintext-invalid`, `credentials-invalid`; a delegation or revocation names nothing.
+
+**A header's strings.** The lone-surrogate rule of spec-gap 188 was of a payload, and a header that broke it was accepted
+by two implementations and refused by dsip-rs, whose parser cannot hold one. **Chosen:** a header is held to all of §10.3.
+
+**Old archive records.** Spec-gap 247 bounds the numbers of an MLS plaintext, and an archive record (M§12.2) carries such
+an object from before it did. **Chosen:** a device does not refuse a record it has opened for its numbers. No vector: what
+is done with an opened record is not modelled.
+
+One earlier expectation follows the new rule: `envelope/payload-integer-repeated-member` (spec-gap 247) is
+`payload-not-json`, since a text that is not a payload has no numbers to judge. Receivers in any order: no JSON writer in
+use here names a member twice.
+
+Vectors (hand-authored): `envelope/payload-repeated-member`, `-same-value`, `-nested`, `-escaped-name`,
+`envelope/payload-member-names-that-differ-in-case`, `-in-normalization`, `payload-member-name-in-two-objects`,
+`envelope/header-repeated-member`, `header-lone-surrogate`, `header-surrogate-pair`,
+`envelope/delegation-with-repeated-member-names-nothing`, `dht/bundle-repeated-member`,
+`semantic/sealed-plaintext-repeated-member`, `messaging/sealed-introduction-plaintext-repeated-member`,
+`messaging/mls-conversation-bytes-repeated-member`, `presence/open-record-plaintext-repeated-key`,
+`wake/hint-repeated-member`.

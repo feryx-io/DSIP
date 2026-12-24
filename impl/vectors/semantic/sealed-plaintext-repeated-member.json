@@ -1,0 +1,108 @@
+{
+  "vector": "semantic/sealed-plaintext-repeated-member",
+  "format": 1,
+  "kind": "semantic",
+  "description": "A sealed field named twice breaks §10.3 like one in clear (spec-gap 255).",
+  "spec_ref": [
+    "§10.4"
+  ],
+  "context": {
+    "now": 1760000000,
+    "supported": {
+      "core": "2.0",
+      "profiles": [
+        "interactive-media/1.0",
+        "verified-broadcast/1.0"
+      ],
+      "extensions": [
+        "sealed-body/1.0"
+      ]
+    },
+    "unseal_key_hex": "cb82e5c47c3b1f062bb85ac93a45c455cea53ad70637844870a705d86e7f643d"
+  },
+  "input": {
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "interactive-media/1.0"
+        ],
+        "extensions": [
+          "sealed-body/1.0"
+        ],
+        "critical": [
+          "sealed-body/1.0"
+        ]
+      },
+      "type": "invite",
+      "id": "01K742SG00TVW5ZPDS20WY3HBK",
+      "from": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "to": "did:web:example.com:users:bob",
+      "intent": "interactive",
+      "media": [
+        {
+          "type": "audio",
+          "direction": "sendrecv",
+          "codecs": [
+            {
+              "id": "codec:audio/opus",
+              "sample_rates": [
+                48000
+              ],
+              "channels": [
+                1,
+                2
+              ]
+            },
+            {
+              "id": "codec:audio/pcmu",
+              "sample_rates": [
+                8000
+              ],
+              "channels": [
+                1
+              ]
+            }
+          ]
+        },
+        {
+          "type": "video",
+          "direction": "sendrecv",
+          "codecs": [
+            {
+              "id": "codec:video/h264",
+              "profiles": [
+                "baseline"
+              ]
+            }
+          ]
+        }
+      ],
+      "transports": [
+        {
+          "id": "transport:webrtc",
+          "ice": "trickle"
+        },
+        {
+          "id": "transport:rtp-sdes"
+        }
+      ],
+      "policy": {
+        "recording": "consent-required",
+        "ai_processing": "denied"
+      },
+      "issued_at": 1760000000,
+      "expires_at": 1760000030,
+      "sealed": {
+        "alg": "hpke-base-xwing-sha256-aes256gcm",
+        "enc": "9XxVOKgLt6rdsiO3MNnzXlrzoW5M14NFORUh1qsfcq2IKCw10L5iT_L3PsuDGc_LL8J9GlpkN5TCzIrEN19FNlrJd9Bd_ROagzKr_klvmFElbEy7NYPAbCny-N6VUAZ9lnXM0TkmZlq7K5M2Pk6CH05ewNkuFXfsQEHEyfnC5fCTexYyKluJn_uxh8Ur4QOzggYCUYbr4uoF2rQpL7THUIwYgBbhNyeMNYyl-Pz4PwTN7Tuvs4B4aXWU0GuWXTZxlr0fwMjc0BBxIpQBt3YCCytadBXEQkwPN-P5w88jIroU8L6xbl-iTanzJQd_m4264zp0aWfGL7ydpFzXIAOAAOsedNpHW8IYqof-_PMoHUNRM13vt0YEeVbjtxfcWaioLZ2omP11PYWAHeKWbcCQp_uB6TyhqkBeZsvXOGCc6KW50bD8pafBEiB5T4lRlGoCcdUVH9xCXY3_Mnn4b6ip4nidFcdknRo5VIuCBiCiavgN1wbczSqXETcbmkZ-tN-PEY4joikRm7Ccn-LCTGZ83LuimzhXgYBmRfSC5hTUmV4VeByfy6xdkwntc3mGIV6y1jpX8rY3gnh1258HfQTAQlZGB1KVTCqw0nWw25CIwJIJihjFK1QH0hyB7h09OUWWbmE1ba3EQ-Tx1HhjisnTZqlCrrJV0SSu4EYs4h7CFNIZkaEN2pLoU0tESXk8FJfDx71Xpbdg2gEsrvvreBaZuBNCR6UXfYr0r_bh8aZS-EgMAZNk5R6INrdeNMhpO5a-cAkj8nqJ2RJ8G0c3XhvURshJT_zlEr33p3YgPmwKYA2DxoeGn7W-ZjR2wxshGKD4ElSV3TfCeLvNbwxMrPrwM2_-XQ6Imm4ZCXFPP0vX3NwkS-1boZSBfVPd0KlMsZJjuLJK_GMprA5BcvpH8oYHEY_taiwpl2DziicZnAou36c_JpEaVmesz_ep5AdwV4o2gjeE0NY7P6zAnb5Sf5EI5OPC3KHaci-sh27SMvjtuzLk6iomD4YWWQZwB7dEV7ff5DrwzjYT-6Pnffm9KfzpjeXKsKHR6FEacd5uK6uuhwJ0fMBsnisD17vq3ctIpexktmn6D1y2H8kMIReK3HDTD5kqivrQdFebkj1zmg1k83126-Wuol1ue3hrRn-PaAoropAyzkg1bt5ubpn6vBpqPuWGQZUYgQ-c5arlu5KjFzgzkBJtec-sXciZp7G4D3Z4wCOVV4RP7rFBdsgxfePG_iX37fCItVCas8qSjGw8TdBo8in-d8lX8hYVIeIHq2ow83AUxWbIsuTjnnqombxte-zuXU5CjMACy7NSv5ULkbHuGlACqCROlBByqmXgeEOofGmHdwmUmq7ysr5o2ZN-FbaOioDaWm7phpJhpWa72h6uGeWGMlkBce1iJqEgk4j3jTPhy47jf5iVoUQfI4t4Zhm5sZTz2EtXfdXCnJrwAHpOzBHVjN3CyxQ4QZA7J9YuLxlHo2d3AjpO9hWRQh_oNg",
+        "ct": "UfzqTsrgdbdDgEZTRBncplv9pzJZ6nUF071WtvK5r2KHJZLbRBQ0VfnOWa2zajkokp4Uxq0YYT8JCZp5BHKpfWfNWW6kPaUy9n_dfDTWB988FQFjV8zZpEXqjwQF69RDOaH0GJKkrhft90KBeGSVter4w-k88TupSS1eGI-joqF3a9MvL5id7NcA81eeAdgKQarHd4_6pGXzCRmMF6UnO-oXvwb3WzA1u09AfDgE5MiY0HAq3Zu8r7Dmtf2Ysz6GJ55sqJ1Duf60y8-cqZgRWUMR3ZVQHFZvckAkdn9jS923dmuZXkTR-jiT4GgZzRHmvzMo01vqFX7ogrxURgcTUevXjn572N8qL4DAywGo3Wk"
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "sealed-plaintext-invalid"
+  }
+}

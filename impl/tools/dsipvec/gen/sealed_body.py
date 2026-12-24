@@ -129,6 +129,10 @@ def vectors() -> list[dict]:
     out.append(sv("sealed-plaintext-float", "A float inside the seal breaks §10.3 like one in clear.",
                   seal(inv, ["identity"], BOB_KA_SK, "inv-float", plaintext=padded({"identity": inv["identity"], "intent": 1.5})),
                   reject("sealed-plaintext-invalid")))
+    twice = json.dumps({"identity": inv["identity"]}, separators=(",", ":"))[:-1] + ',"identity":{"display_name":"Bob"}}'
+    out.append(sv("sealed-plaintext-repeated-member", "A sealed field named twice breaks §10.3 like one in clear (spec-gap 255).",
+                  seal(inv, ["identity"], BOB_KA_SK, "inv-twice", plaintext=twice.encode() + b" " * (-len(twice.encode()) % 256)),
+                  reject("sealed-plaintext-invalid")))
     out.append(sv("sealed-routing-field-inside", "A routing field (reason) sealed: only the type's sealable fields may travel inside.",
                   seal(bye, [], BOB_KA_SK, "bye-reason", plaintext=padded({"detail": "x", "reason": "user.busy"})),
                   reject("sealed-field-not-sealable")))
