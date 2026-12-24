@@ -1691,7 +1691,7 @@ The "valid on" column governs the four session message types, `reject`, `cancel`
 | `mailbox.commit-conflict` | A commit for this epoch was already accepted; sync and re-propose | error |
 | `mailbox.stale-epoch` | Traffic for an epoch older than the hub accepts | error |
 | `mailbox.unknown-group` | The hub does not host this group, or the mailbox has no registration for it | error |
-| `mailbox.cursor-invalid` | The `sync` cursor is unknown or expired; re-sync from `null` | error |
+| `mailbox.cursor-invalid` | The `sync` cursor is unknown or expired, or its `ack_through` was never issued; re-sync from `null`, without `ack_through` | error |
 | `mailbox.object-too-large` | A value exceeds the profile's size bound, or a blob exceeds `max_blob_bytes` | error |
 | `mailbox.quota-exceeded` | The owner's quota is exhausted; `retry_after` MAY be present | error |
 | `mailbox.no-key-packages` | No KeyPackage or last resort is available for the target | error |
