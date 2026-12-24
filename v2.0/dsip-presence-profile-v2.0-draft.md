@@ -283,7 +283,8 @@ HKDF is HKDF-SHA256 (RFC 5869) with an empty salt; strings are UTF-8; `‖` is c
 - **Audience tags.** An audience the subject names `L` (a label kept on its own devices, never sent) is written on the
   wire as `k-` followed by the unpadded lower-case base32 (RFC 4648 §6) of the first 10 bytes of
   `HKDF(s, "dsip presence audience v1" ‖ 0x00 ‖ subject ‖ 0x00 ‖ L)`: 18 characters, a P§6 token. Records and grants
-  for a sealed audience carry the tag as `audience` and `presence_audience`.
+  for a sealed audience carry the tag as `audience` and `presence_audience`. An audience named in plain MUST NOT have a
+  name of that form.
 - **Key ids.** A key belongs to a *scope*, `main` for records with no `audience` or the audience's tag, and an
   *epoch*, an integer from 0. Its id is `kid` = scope ‖ `.` ‖ the epoch in decimal without leading zeros (`main.0`,
   `k-mfrggzdfmztwq2lk.3`).
@@ -355,9 +356,22 @@ A client MAY say that it holds presence it cannot read.
   and the grant's audience, if any, except a scope the grant that changed the share carries too (spec-gap 161): the
   scope's epoch rises by one. It rotates a scope at most once per T-Presence-Rotate (P§8): the first time at once,
   then a scope whose grant ends sooner is rotated when that time has passed, with every scope due then.
+- **A new key agreement key** (spec-gaps 215, 236). When the `s` a device holds is another than the one its epochs were
+  reached with (§7.3), every key and every tag of P§12.1 changes with it, and the device rotates every scope at once, whatever
+  T-Presence-Rotate says: until it does, no grantee can read what it seals. Each scope's epoch rises by one. A sealed
+  audience's scope goes on under the tag its label has under the new `s`, at the epoch so reached; `main`, and an
+  audience the subject names in plain, keep their names. A tag whose label the device does not hold is dropped, and the
+  grant that follows one naming it carries no key for it. A rotation that was waiting is done by this one. The device re-grants as
+  below, naming the new tag as `presence_audience`, and publishes its records again under the new tags and keys. A live
+  grant that admits presence to a sealed audience is followed for the new tag even if it carried no keys (P§12.3). A
+  followed grant is not revoked for it, though its audience's tag no longer names any new record: the grantee
+  subscribes again presenting the new grant when `presence_audience` differs. Each device of the subject does this
+  when it is given the new key, a sibling's epochs already risen or not. Until the last of them has it, what that one
+  seals is under the old `s`, and one `kid` can name two keys, of which a grantee may lack one; the rotation the last
+  device makes ends that. A device ignores the epoch of a record under a tag its new key replaced or dropped.
 - **Re-granting.** When a scope's epoch rises, by its own rotation or a sibling's record, the device issues, for each
   live grant it issued that carries that scope's key, a grant that follows it (§19.4, spec-gap 150) with the same
-  `scope`, `valid_until` and `presence_audience` and the new keys. A rotation changes nothing the grantee may do, so the
+  `scope`, `valid_until` and `presence_audience` (for a new key agreement key, the audience's new tag) and the new keys. A rotation changes nothing the grantee may do, so the
   followed grant is not revoked at the authority. A grant issued by an offline sibling is re-granted when that sibling
   returns; until then its grantee cannot read the new epoch.
 - **Rotation chains** (spec-gap 159). The grants that followed one another by re-granting form a chain, which all share

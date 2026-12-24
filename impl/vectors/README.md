@@ -472,6 +472,7 @@ other, `ui error`. An `error` whose `session` is not held is surfaced as before.
 | `{"local":"regrant","grant":ID,"id":ULID,"scope":[…],"valid_until":T,"presence_audience"?:A}` | issue a grant that follows the live grant `grant` we issued, without an introduction (§19.4, spec-gap 150): first `{"revoke": [grant, …]}` as for `revoke` (P§7: the followed grant and its chain are revoked at the authority, spec-gap 159), then `send grant {to: that grant's grantee identity, session: the followed grant's id, id, scope, valid_until, presence_audience?, presence_keys?}`, and the followed grant is withdrawn (no longer in `grants_issued`); a grant we did not issue, already replaced, or whose `valid_until` has passed → `refused unknown-grant`; then an audience that is not a P§6 token → `refused invalid-audience`, nothing sent and the followed grant kept. Then the rotation it causes (below). **A revoked grant** (§19.4 "Granting again after a revocation", spec-gap 216): when `grant` is not in `grants_issued` but is a grant a `revoke` named whose `valid_until > now` and that no `regrant` has followed since, the same `send grant` (to the revoked grant's grantee, `session` the revoked grant's id) with **no** `{"revoke": …}` before it, nothing made due and an empty chain; the revoked grant is then forgotten, so a second `regrant` of it → `refused unknown-grant`. The checks and their order are the same (`unknown-grant`, then `invalid-audience`, which leaves the revoked grant remembered). `regrant_card` and `renew_grant` follow only a grant in `grants_issued` |
 | `{"local":"regrant_card","grant":ID,"id":ULID}` | issue a grant that follows the live grant `grant` we issued only to carry a changed profile card (§19.4, spec-gap 192; the card itself is not in a trace): `send grant {to: that grant's grantee identity, session: the followed grant's id, id, scope, valid_until, presence_audience?, presence_keys?}` with the followed grant's `scope`, `valid_until` and audience and the keys of its scopes at their current epochs. No `revoke` is emitted and nothing rotates; the followed grant is no longer in `grants_issued` and heads the new grant's chain, before the grants it followed itself (as a re-grant for a rotation, below). A grant we did not issue, already followed or revoked, or whose `valid_until` has passed → `refused unknown-grant` |
 | `{"local":"renew_grant","grant":ID,"id":ULID,"valid_until":T}` | issue a grant that follows the live grant `grant` we issued only to last longer (§19.4 "Renewing a grant", spec-gap 213): `send grant {to: that grant's grantee identity, session: the followed grant's id, id, scope, valid_until, presence_audience?, presence_keys?}` with the followed grant's `scope` and audience, the `valid_until` given and the keys of its scopes at their current epochs. No `revoke` is emitted and nothing rotates; the followed grant is no longer in `grants_issued` and heads the new grant's chain, before the grants it followed itself (as for `regrant_card`), so the share ends, and its scopes rotate, at the new `valid_until` and not at the followed grant's. A grant we did not issue, already followed or revoked, or whose `valid_until` has passed → `refused unknown-grant`; then a `valid_until` that is not later than the followed grant's → `refused not-a-renewal`, nothing sent and the followed grant kept |
+| `{"local":"new_key_agreement_key","tags":{OLD:NEW, …}}` | (P§12.5 "A new key agreement key", spec-gaps 215, 236) the device is given its identity's new key agreement key. `tags` maps the tag of each sealed audience whose label the device holds to its tag under the new secret (a trace has no secrets). See "A new key agreement key" under Endpoint presence keys; without `context.presence_keys` nothing happens and nothing is emitted. |
 | `{"local":"issue_token","token":S,"grant_id":ULID}` | pre-authorize an out-of-band contact token: the first introduction carrying it surfaces `introduction_received {token: true}` and is auto-granted at once — id `grant_id`, scope `["dsip.invite"]`, `valid_until` = now + 31,536,000 (Impl) — and the token is consumed |
 
 `context.policy` = `{"first_contact_required": bool, "allow": [identity DIDs]}` (default: off).
@@ -528,6 +529,15 @@ endpoint keeps no key state, no grant carries `presence_keys`, nothing rotates, 
   `presence_audience` and the current key ids. The new grant takes the old one's place in `grants_issued`; the old one
   heads the new grant's **chain**, before the old grant's own chain. A re-grant is not an ending: nothing is due and
   nothing is revoked.
+- **A new key agreement key (P§12.5, spec-gaps 215, 236).** At `new_key_agreement_key` every scope rotates at once,
+  whatever its last rotation. A scope that is not a tag (`k-` and 16 characters from `a`–`z` and `2`–`7`, P§12.1), so `main` or an audience named
+  in plain, keeps its name and is never in `tags`. Each tag that is a key of `tags` is replaced by its value, everywhere the endpoint keeps
+  it: its epochs, the sealed scopes, the audience of every grant issued, whether or not it carried keys, and the scopes of
+  those that did. A tag that is not is dropped from the epochs and the sealed scopes; a grant that names it keeps it as its
+  `presence_audience`. No grant issued from then on carries a key for a tag so replaced or dropped. A `recv` `presence` under a tag so
+  replaced or dropped is ignored with no emission. Every epoch left rises by one, `now` is its last rotation and nothing is due any more. The emissions are those of
+  **Rotating**, under the new tags: `rotated` per scope, then the re-grants of the live grants that carried keys, whose
+  `presence_audience` and key ids name the new tag.
 - **A sibling's epoch.** `{"recv": {"type": "presence", "from": DEVICE, "subject": S, "kid": K}}` is a verified record
   from a notify of our own watch (P§6 rule 1). When `S` is our identity and `K`'s epoch is above the current epoch of
   its scope (or the scope is new), the epoch becomes `K`'s, `{"keys": "seen", "scope", "epoch"}` is emitted, and live
@@ -2443,6 +2453,7 @@ which devices hold so that they open what is sealed to the identity without hold
 |---|---|---|
 | `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
 | `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (the document's `keyAgreement` JWK, or anything else) | `accept {source, key?}` |
+| `after-revocation` | `reason` (the reason an identity revoked a device with, §7.4) | `accept {new_key}`: `must` for `lost` and `compromised`, `should` for any other, registered or not (§7.3, spec-gap 236) |
 
 **Verifying one** (`delegation`): `credential-invalid` unless it passes stages 2–6 of the pipeline as a delegation does
 (shape, header, `kid` resolution under `context`, signature, payload parse with the §10.3 rules; no core-field check, no
@@ -2456,7 +2467,7 @@ under a live delegation); `subject-mismatch` when `input.subject` is given and d
 **The recipient key** (`recipient-key`, §7.3 and §10.4 rule 3): `source` is `document` when
 `document_key_agreement` is an object `{kty: "AKP", alg: "X-Wing", pub}` whose `pub` is the unpadded base64url of
 1,216 bytes (`key` is that `pub`; anything else is a method DSIP does not read, and is ignored); else `delegation`,
-the current one of `delegations`: of those that verify (as above, with `input.did` as the subject) the one with the
+the current one of `delegations`: of those that verify (as above, with `input.did` as the subject, but without the `expired` check: spec-gap 236) the one with the
 greatest `issued_at`, ties to the smaller `key` compared as strings; else `record` for a `did:dsip` of which
 `context.key_records` holds a key record (`key` is the unpadded base64url of the record's 1,216-byte `ka_pub`); else
 `none`, with no `key`. Nothing is derived from a signing key.

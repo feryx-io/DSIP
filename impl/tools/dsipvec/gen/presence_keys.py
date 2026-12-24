@@ -62,6 +62,11 @@ def rotated(scope, epoch):
     return {"keys": "rotated", "scope": scope, "epoch": epoch}
 
 
+def sorted_rotated(epochs):
+    """One rotation's emissions: `main` first, then tags in ascending order."""
+    return [rotated(sc, epochs[sc]) for sc in sorted(epochs, key=lambda sc: (sc != "main", sc))]
+
+
 def seen(scope, epoch):
     return {"keys": "seen", "scope": scope, "epoch": epoch}
 
@@ -282,6 +287,105 @@ def vectors() -> list[dict]:
            keys({"main": 4, FAMILY: 3, OTHER: 0}, {"main": NOW + 60}), []),
         st({"advance": 58}, [rotated("main", 5)], keys({"main": 5, FAMILY: 3, OTHER: 0})),
     ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2, R3]}))
+
+    # ---------------------------------------------------------------- spec-gaps 215, 236: a new key agreement key
+    NEW = did_key_secret("mallory")  # any other secret
+    FAM2 = tag(NEW, BOB, "family")
+    N0, N1, N2 = (f"{FAM2}.{n}" for n in (0, 1, 2))
+    swap = {"local": "new_key_agreement_key", "tags": {FAMILY: FAM2}}
+    INV = ["dsip.invite"]
+    out.append(ktrace("presence-keys-new-secret-rotates",
+                      "P§12.5 (spec-gaps 215, 236): the device is given the identity's new key agreement key. Every scope's "
+                      "epoch rises by one, the audience's under the tag its label has under the new secret, and each live grant "
+                      "that carried keys is followed by one with that tag and the new keys; a grant that carried none is left "
+                      "alone. Nothing is revoked, and a followed grant heads its chain.", [
+        *granting("pk-i1", APH, ALICE, G1, INV_SUB, audience=FAMILY, kids=["main.0", F0]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        *granting("pk-i3", DPH, DAVE, G3, INV),
+        st(swap, [*sorted_rotated({"main": 1, FAM2: 1}),
+                  grant_sent(ALICE, G1, R1, INV_SUB, audience=FAM2, kids=["main.1", N1]),
+                  grant_sent(CAROL, G2, R2, SUB, kids=["main.1"])],
+           keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]}), [G3, R1, R2]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2]}))
+    out.append(ktrace("presence-keys-new-secret-inside-the-interval",
+                      "P§12.5 (spec-gap 236): T-Presence-Rotate does not delay the rotation a new key agreement key makes, and a "
+                      "scope that was waiting is rotated by it once, not again at its time. It counts as the scopes' last "
+                      "rotation: a grant that ends just after waits.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, audience=FAMILY, kids=["main.0", F0]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        *granting("pk-i3", DPH, DAVE, G3, SUB, kids=["main.0"]),
+        st({"local": "revoke", "grant": G2},
+           [{"revoke": [G2]}, rotated("main", 1), grant_sent(ALICE, G1, R1, SUB, audience=FAMILY, kids=["main.1", F0]),
+            grant_sent(DAVE, G3, R2, SUB, kids=["main.1"])],
+           keys({"main": 1, FAMILY: 0}, chains={R1: [G1], R2: [G3]}), [R1, R2]),
+        st({"advance": 10}, []),
+        st({"local": "revoke", "grant": R2}, [{"revoke": [R2, G3]}],
+           keys({"main": 1, FAMILY: 0}, {"main": NOW + 60}, chains={R1: [G1]}), [R1]),
+        st(swap, [*sorted_rotated({"main": 2, FAM2: 1}), grant_sent(ALICE, R1, R3, SUB, audience=FAM2, kids=["main.2", N1])],
+           keys({"main": 2, FAM2: 1}, chains={R3: [R1, G1]}), [R3]),
+        st({"advance": 50}, [], keys({"main": 2, FAM2: 1}, chains={R3: [R1, G1]}), [R3]),
+        st({"local": "revoke", "grant": R3}, [{"revoke": [R3, R1, G1]}],
+           keys({"main": 2, FAM2: 1}, {"main": NOW + 70, FAM2: NOW + 70}), []),
+        st({"advance": 10}, sorted_rotated({"main": 3, FAM2: 2}), keys({"main": 3, FAM2: 2})),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2, R3]}))
+    out.append(ktrace("presence-keys-new-secret-after-a-sibling",
+                      "P§12.5 (spec-gap 236): a sibling was given the new key first and its records already carry a risen epoch, "
+                      "which this device adopts. When it is given the key itself it rotates all the same, above what it saw. A "
+                      "scope it knows only from a sibling's record, whose label it does not hold, is dropped.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, kids=["main.0"]),
+        st({"recv": record(BLA, BOB, f"{OTHER}.3")}, [seen(OTHER, 3)], keys({"main": 0, FAMILY: 0, OTHER: 3})),
+        st({"recv": record(BLA, BOB, "main.1")}, [seen("main", 1), grant_sent(ALICE, G1, R1, SUB, kids=["main.1"])],
+           keys({"main": 1, FAMILY: 0, OTHER: 3}, chains={R1: [G1]}), [R1]),
+        st(swap, [*sorted_rotated({"main": 2, FAM2: 1}), grant_sent(ALICE, R1, R2, SUB, kids=["main.2"])],
+           keys({"main": 2, FAM2: 1}, chains={R2: [R1, G1]}), [R2]),
+        st({"recv": record(BLA, BOB, "main.2")}, [], keys({"main": 2, FAM2: 1}, chains={R2: [R1, G1]})),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2]}))
+    out.append(ktrace("presence-keys-new-secret-ended-grant",
+                      "P§12.5 (spec-gap 236): only live grants are followed. The scopes rotate whether or not any grant carries "
+                      "their keys.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, valid_until=NOW + 100, kids=["main.0"]),
+        st({"advance": 100}, [rotated("main", 1)], keys({"main": 1, FAMILY: 0}), [G1]),
+        st(swap, sorted_rotated({"main": 2, FAM2: 1}), keys({"main": 2, FAM2: 1}), [G1]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": []}))
+    W3 = uid("pk-w3", NOW + 20)
+    out.append(ktrace("presence-keys-new-secret-renames-a-grant-without-keys",
+                      "P§12.5 (spec-gap 236): a grant of calls only that names a sealed audience carried no keys and is not "
+                      "followed, but the audience it names is known by its new tag from then on: its renewal carries that.", [
+        *granting("pk-i1", APH, ALICE, G1, INV, audience=FAMILY),
+        st(swap, sorted_rotated({"main": 1, FAM2: 1}), keys({"main": 1, FAM2: 1}), [G1]),
+        st({"local": "renew_grant", "grant": G1, "id": W3, "valid_until": YEAR + 10},
+           [grant_sent(ALICE, G1, W3, INV, YEAR + 10, audience=FAM2)], keys({"main": 1, FAM2: 1}, chains={W3: [G1]}), [W3]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": []}))
+    out.append(ktrace("presence-keys-new-secret-plain-audience",
+                      "P§12.5 (spec-gap 236): an audience the subject names in plain has no tag, so a new key agreement key does "
+                      "not rename it: its scope keeps its name and its epoch rises with the rest.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, audience="work", kids=["main.0", "work.0"]),
+        st({"local": "new_key_agreement_key", "tags": {}},
+           [rotated("main", 1), rotated("work", 1), grant_sent(ALICE, G1, R1, SUB, audience="work", kids=["main.1", "work.1"])],
+           keys({"main": 1, "work": 1}, chains={R1: [G1]}), [R1]),
+    ], {"sealed": ["main"], "grant_ids": [R1]}))
+    out.append(ktrace("presence-keys-new-secret-label-not-held",
+                      "P§12.5 (spec-gap 236): a live grant names a sealed audience whose label this device does not hold. The "
+                      "tag is dropped: the grant that follows names it still and carries the `main` key alone, now and at the "
+                      "next rotation. A record under a tag the new key replaced or dropped is ignored, whatever its epoch.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB, audience=OTHER, kids=["main.0", f"{OTHER}.0"]),
+        *granting("pk-i2", CAR, CAROL, G2, SUB, kids=["main.0"]),
+        st(swap, [*sorted_rotated({"main": 1, FAM2: 1}), grant_sent(ALICE, G1, R1, SUB, audience=OTHER, kids=["main.1"]),
+                  grant_sent(CAROL, G2, R2, SUB, kids=["main.1"])],
+           keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]}), [R1, R2]),
+        st({"recv": record(BLA, BOB, f"{OTHER}.7")}, [], keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]})),
+        st({"recv": record(BLA, BOB, f"{FAMILY}.7")}, [], keys({"main": 1, FAM2: 1}, chains={R1: [G1], R2: [G2]})),
+        st({"advance": 60}, []),
+        st({"local": "revoke", "grant": R2},
+           [{"revoke": [R2, G2]}, rotated("main", 2), grant_sent(ALICE, R1, R3, SUB, audience=OTHER, kids=["main.2"])],
+           keys({"main": 2, FAM2: 1}, chains={R3: [R1, G1]}), [R3]),
+    ], {"sealed": ["main", FAMILY], "grant_ids": [R1, R2, R3]}))
+    out.append(ktrace("presence-keys-new-secret-off",
+                      "A device that keeps no presence keys has nothing to rotate when the key agreement key changes "
+                      "(spec-gap 236): no grant is followed.", [
+        *granting("pk-i1", APH, ALICE, G1, SUB),
+        st(swap, [], keys(), [G1]),
+    ], None))
 
     # ---------------------------------------------------------------- P§12.4: the grantee's side
     I = uid("pk-intro-a", NOW)

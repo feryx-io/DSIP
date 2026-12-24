@@ -136,12 +136,29 @@ def vectors() -> list[dict]:
     lo, hi = sorted([K2, K3], key=mb)
     rv("recipient-tie-smaller-key", "Two with the same `issued_at`: the smaller `key`, compared as strings.",
        ALICE, [cred(ka(ALICE, hi)), cred(ka(ALICE, lo))], rk("delegation", lo))
-    rv("recipient-ignores-unverified", "Delegations that do not verify for the DID (expired, another subject's, a "
-       "device's) count for nothing: the record's key.", ALICE,
-       [cred(ka(ALICE, K1, issued_at=NOW - 100, life=100)), cred(ka(BOB, K2), "bob"), cred(ka(ALICE, K3), "alice-phone")],
+    rv("recipient-ignores-unverified", "Delegations that do not verify for the DID, expiry aside (a lifetime over the "
+       "cap, another subject's, a device's) count for nothing: the record's key.", ALICE,
+       [cred(ka(ALICE, K1, life=CAP + 1)), cred(ka(BOB, K2), "bob"), cred(ka(ALICE, K3), "alice-phone")],
        rk("record", record_ka("alice")))
-    rv("recipient-expired-newer-falls-back", "The newest has expired: the older one still in force is current.",
-       ALICE, [cred(ka(ALICE, K2, issued_at=NOW - 50, life=40)), cred(good)], rk("delegation", K1))
+    # spec-gap 236: a sender never goes back to a key the identity replaced
+    rv("recipient-expired-newest-stays-current", "The newest has expired and an older one is still in force: the newest "
+       "still supersedes it (spec-gap 236).",
+       ALICE, [cred(ka(ALICE, K2, issued_at=NOW - 50, life=40)), cred(good)], rk("delegation", K2))
+    rv("recipient-expired-not-the-record", "The only delegation has expired: its key, never the record's `#ka` again "
+       "(spec-gap 236).", ALICE, [cred(ka(ALICE, K1, issued_at=NOW - 100, life=100))], rk("delegation", K1))
+    rv("recipient-expired-did-web", "A did:web identity whose document names no keyAgreement, with one expired "
+       "delegation: its key, so what is sent to it is still sealed (spec-gap 236).", F.BOB_WEB,
+       [cred(ka(F.BOB_WEB, K2, issued_at=NOW - 100, life=50), "bob", F.web_kid(F.BOB_WEB))], rk("delegation", K2))
+    rv("recipient-expired-older-replaced", "An expired delegation and a newer one in force: the newer (spec-gap 236).",
+       ALICE, [cred(ka(ALICE, K1, issued_at=NOW - 100, life=50)), cred(ka(ALICE, K2, issued_at=NOW - 30))],
+       rk("delegation", K2))
+    rv("recipient-expired-tie-smaller-key", "Two with the same `issued_at`, the smaller `key` expired: expiry does not "
+       "break the tie (spec-gap 236).", ALICE,
+       [cred(ka(ALICE, hi, issued_at=NOW - 60)), cred(ka(ALICE, lo, issued_at=NOW - 60, life=30))], rk("delegation", lo))
+    rv("recipient-document-before-expired", "The document's keyAgreement method comes before an expired delegation as "
+       "before any (§8.1).", F.BOB_WEB,
+       [cred(ka(F.BOB_WEB, K2, issued_at=NOW - 100, life=50), "bob", F.web_kid(F.BOB_WEB))], rk("document", K3),
+       document=jwk(K3))
     rv("recipient-document-first", "A DID document's keyAgreement method comes first; a delegation is ignored (§8.1).",
        F.BOB_WEB, [cred(web, "bob", F.web_kid(F.BOB_WEB))], rk("document", K3), document=jwk(K3))
     rv("recipient-document-other-alg-ignored", "A keyAgreement JWK of another `alg` is not a method DSIP reads "
@@ -156,4 +173,12 @@ def vectors() -> list[dict]:
        F.BOB_WEB, [cred(web, "bob", F.web_kid(F.BOB_WEB))], rk("delegation", K2))
     rv("recipient-did-web-none", "A did:web identity with neither: no key to seal to (nothing is derived).",
        F.BOB_WEB, [], rk("none"))
+
+    for reason, want in (("lost", "must"), ("compromised", "must"), ("retired", "should"), ("policy", "should"),
+                         ("stolen", "should")):
+        out.append(vector(f"key-agreement/after-revocation-{reason}", "key-agreement",
+                          f"An identity revokes a device with reason `{reason}`"
+                          + (", which the registry does not hold" if reason == "stolen" else "")
+                          + f": it {want.upper()} replace its key agreement key (spec-gap 236).", ["§7.3", "§7.4"], ctx,
+                          {"check": "after-revocation", "reason": reason}, {"verdict": "accept", "new_key": want}))
     return out

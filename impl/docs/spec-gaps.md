@@ -6555,6 +6555,9 @@ causes; neither happens when `s` changes, so dsip-rs went on sealing at the same
 same `kid`, and the grantee, holding `main.0` of the old `s`, opened nothing until its grant was next renewed
 (spec-gap 213: up to 20 days). **Not decided: (a) implemented in dsip-rs v2026.12.14, for the user to confirm.**
 
+**1(a) decided (2026-12-22, user)**, and taken into P§12.5 with spec-gap 236, which also says what becomes of an
+audience's tag; items 2 and 3 stand as implemented.
+
 Three things are open:
 
 1. **What the rotation is.** Choices:
@@ -7737,3 +7740,41 @@ Choices considered:
 
 **Chosen: (d).** M§15.2 "What restored history is worth". No behaviour changes, so there are no vectors. History that
 can be proved to others would need the original sender's signature kept, which is a design of its own.
+
+## 236. §7.3, §10.4, P§12.5, M§12.4 — a revoked device and the identity's key agreement key
+
+**Found** 2026-12-20, reviewing §7.3 with the Presence Profile. **Decided (2026-12-22, user): (a) and (d), with spec-gap
+215's 1(a).**
+
+§10.4: "Every device acting for an identity holds that identity's key agreement private key", and P§12.1 derives every
+sealed-presence key from it. M§12.4 requires a new archive key when a device is removed; nothing required a new key
+agreement key. And in §7.3's order a sender whose delegation had expired sealed to an older one or to `#ka`, which no
+statement can withdraw.
+
+Choices considered, for what a revocation obliges:
+
+- **(a)** a new key agreement key: MUST for `lost` and `compromised`, SHOULD otherwise;
+- **(b)** presence only: a per-epoch secret in P§12.1's derivation. Sealed bodies and introductions keep the old key;
+- **(c)** nothing, stated.
+
+For the fallback:
+
+- **(d)** a sender never goes back to `#ka` or to an older delegation;
+- **(e)** as written.
+
+**Chosen: (a) and (d).** §7.3 "A sender never goes back", "After a device is revoked"; §10.4; M§6.9; M§12.4; P§12.5 "A new
+key agreement key". (d) is put as a rule of the order, not of the sender's history: expiry does not take a delegation out
+of it, whenever the sender first met it. A subject's delegation is its own statement that the older key is replaced,
+and its expiry does not unsay that. How the private half reaches the remaining devices stays the identity's own matter,
+within the limit that the revoked device cannot read it. A sender that never held a delegation still seals to `#ka`,
+which is stated.
+
+**Found while writing it.** 215's 1(a) said every scope's epoch rises and each keyed grant is followed "unchanged". An
+audience's tag is derived from the same secret (P§12.1), so it changes too: a grant that followed with the old tag would
+admit its grantee to an audience no record names any more. The scope goes on under its new tag and the re-grant names it.
+dsip-rs (since v2026.12.14) re-grants with the old tag; `main` alone is right there.
+
+Vectors (hand-authored): `key-agreement/recipient-expired-*` (5), `recipient-document-before-expired`,
+`after-revocation-*` (5), `state/presence-keys-new-secret-*` (8). Three of those come from impl-ts's probes: a tag the
+device cannot derive again, an audience named in plain, and a grant that names a sealed audience and carried no keys. Reversed by hand: `recipient-expired-newer-falls-back`
+(replaced by `recipient-expired-newest-stays-current`); `recipient-ignores-unverified` no longer uses an expired one.

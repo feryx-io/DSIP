@@ -67,6 +67,9 @@ interface Grant {
 const T_PRESENCE_ROTATE = 60;
 const T_PRESENCE_ROTATE_BOUNDS: [number, number] = [0, 3600];
 
+/** A sealed audience's tag: `k-` and the 16 characters of 10 bytes in lower-case base32. Spec: P§12.1 */
+const AUDIENCE_TAG = /^k-[a-z2-7]{16}$/;
+
 /** P§12.1: a key id's scope and epoch, or undefined when it is not `scope.digits`. */
 function parseKid(kid: unknown): [string, number] | undefined {
   if (typeof kid !== "string") return undefined;
@@ -123,6 +126,8 @@ export class Endpoint {
   private readonly epochs = new Map<string, number>();
   private readonly lastRotated = new Map<string, number>();
   private readonly due = new Map<string, number>();
+  /** Tags a new key agreement key replaced or dropped. Spec: P§12.5 (2.0, spec-gap 236) */
+  private readonly retiredTags = new Set<string>();
   private readonly heldKeys = new Map<string, Map<string, Set<number>>>(); // grantor → scope → epochs
   /**
    * Whose device each known device is: the identity, and the instant the link ends — the `expires_at` of the
@@ -525,6 +530,8 @@ export class Endpoint {
         this.endGrant(g, []);
         return this.rotateDue();
       }
+      case "new_key_agreement_key":
+        return this.newKeyAgreementKey(e["tags"] as Record<string, string>);
       case "issue_token":
         this.tokens.set(e["token"] as string, e["grant_id"] as string);
         return;
@@ -549,13 +556,14 @@ export class Endpoint {
 
   /**
    * `session` is the introduction answered, or the grant followed (spec-gap 150). P§12.3: a grant admitting presence
-   * carries the keys of `main` and its audience at their current epochs, when either is sealed.
+   * carries the keys of `main` and its audience at their current epochs, when either is sealed. P§12.5 (spec-gap 236):
+   * never a key for a tag a new key agreement key replaced or dropped.
    */
   private issueGrant(intro: string, grantee: string, id: string, scope: string[], valid_until: number,
     presence_audience?: string, chain: string[] = []): void {
     const keyed = this.ctx.presence_keys !== undefined && scope.includes("dsip.subscribe")
       && (this.sealed.has("main") || (presence_audience !== undefined && this.sealed.has(presence_audience)));
-    const keyScopes = keyed ? ["main", ...(presence_audience !== undefined ? [presence_audience] : [])] : [];
+    const keyScopes = keyed ? ["main", ...(presence_audience !== undefined && !this.retiredTags.has(presence_audience) ? [presence_audience] : [])] : [];
     for (const sc of keyScopes) if (!this.epochs.has(sc)) this.epochs.set(sc, 0);
     this.grantsIssued.set(id, { id, grantee, scope, valid_until, presence_audience, keyScopes, chain, ended: false });
     this.send("grant", grantee, {
@@ -589,6 +597,44 @@ export class Endpoint {
     this.regrant(new Set(scopes));
   }
 
+  /**
+   * The identity has a new key agreement key: every scope rotates now, whatever T-Presence-Rotate says, an audience's
+   * under the tag its label has under the new secret. `tags` maps old tag to new for each label the device holds.
+   *
+   * Spec: P§12.5 "A new key agreement key" (2.0, spec-gaps 215, 236) — each epoch rises by one; `main` and an
+   * audience named in plain keep their names; a tag whose label the device does not hold is dropped, and a grant that
+   * names it keeps it and carries no key for it; a rotation that was waiting is done by this one; the followed grants
+   * are not revoked.
+   */
+  private newKeyAgreementKey(tags: Record<string, string>): void {
+    if (this.ctx.presence_keys === undefined) return;
+    const renamed = new Map(Object.entries(tags));
+    const rename = (scope: string): string => renamed.get(scope) ?? scope;
+    const kept = (scope: string): boolean => !AUDIENCE_TAG.test(scope) || renamed.has(scope);
+    const audiences = [...this.grantsIssued.values()].flatMap((g) => g.presence_audience ?? []);
+    for (const sc of [...renamed.keys(), ...this.epochs.keys(), ...this.sealed, ...audiences]) {
+      if (AUDIENCE_TAG.test(sc)) this.retiredTags.add(sc);
+    }
+    for (const tag of renamed.values()) this.retiredTags.delete(tag); // in use again
+
+    const epochs = [...this.epochs].filter(([sc]) => kept(sc));
+    this.epochs.clear();
+    this.lastRotated.clear();
+    this.due.clear();
+    for (const [sc, epoch] of epochs) {
+      this.epochs.set(rename(sc), epoch);
+      this.due.set(rename(sc), this.now);
+    }
+    const sealed = [...this.sealed].filter(kept).map(rename);
+    this.sealed.clear();
+    for (const sc of sealed) this.sealed.add(sc);
+    for (const g of this.grantsIssued.values()) {
+      g.keyScopes = g.keyScopes.filter(kept).map(rename);
+      if (g.presence_audience !== undefined) g.presence_audience = rename(g.presence_audience);
+    }
+    this.rotateDue();
+  }
+
   /** P§12.5: each live grant carrying a key of `scopes` is followed by one with the current keys; the old heads its chain. */
   private regrant(scopes: Set<string>): void {
     if (scopes.size === 0) return;
@@ -611,6 +657,7 @@ export class Endpoint {
     const kid = parseKid(m["kid"]);
     if (kid === undefined) return;
     const [scope, epoch] = kid;
+    if (this.retiredTags.has(scope)) return; // P§12.5 (spec-gap 236): a tag our new key replaced or dropped
     const ours = this.epochs.get(scope);
     if (ours !== undefined && epoch <= ours) return;
     this.epochs.set(scope, epoch);
