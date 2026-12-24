@@ -199,6 +199,10 @@ also limit the records it accepts from one remote peer and from one HTTP client 
 rejects. None of this is a verdict on a record: a shed record was valid, and its publisher's renewal (§3) restores
 it.
 
+A bundle that no held hint names MUST NOT take the place of a hint and its bundle: any number of such bundles can be
+made, and no hint need ever name them. A publisher puts a bundle before the hint that names it (§3), so a node SHOULD
+keep a part of its bound for them, small beside the rest, in which they give way to each other only.
+
 ## 5. Reading
 
 A reader MUST collect **all** records returned for a key, apply §4 to each (obtaining each bundle as a node
@@ -245,14 +249,16 @@ DHT (§4). **Withholding, or serving an older hint, is a node's only power**: it
 | request | answer |
 |---|---|
 | `GET /dsip/v1/hints/<did>` | 200 `{"hints": ["<record>", …], "credentials": ["<bundle>", …]}`: the §2 records held for the DID, each verified and unexpired, and the bundles they name, each as a JSON string of its bytes; `[]` when there are none |
-| `POST /dsip/v1/hints` | a §2 record: 202 stored; 409 a held record wins (§8.3); 424 the node does not hold the bundle it names; 400 rejected |
-| `POST /dsip/v1/credentials` | a §2.1 bundle, as its bytes: 204 stored, or held already; 400 rejected |
+| `POST /dsip/v1/hints` | a §2 record: 202 stored, or put at other nodes only, which a body with `"held": false` says; 409 a held record wins (§8.3); 424 the node does not hold the bundle it names; 503 no place for it here (§4 "A full store") and no other node took it; 400 rejected |
+| `POST /dsip/v1/credentials` | a §2.1 bundle, as its bytes: 204 stored, or held already; 503 no place for it (§4); 400 rejected |
 | `GET /dsip/v1/tn/<tn>` | 200 `{"bindings": [...]}`: number bindings (Number Attestation N§6, draft), when the node serves numbers; else 404 |
 | `PUT /dsip/v1/tn/<tn>` | a number binding: 204 stored or the same one held; 409 an older one, or the set is full; 400 rejected |
 
 - The Pkarr relay interface (`/<z32>`) of 1.0 is withdrawn with §9 (spec-gap 201).
 - **`/dsip/v1/hints` is the overlay's.** A posted record is verified as §4 requires before it is stored or put on the
   overlay, and §8.3 decides between it and a held record.
+- **503 is no verdict on the record** (2.0, spec-gap 245). It SHOULD carry `Retry-After`, and a publisher then tries
+  another node it knows.
 - **Bundles (2.0, spec-gap 205).** A publisher posts a hint; answered 424, it posts the bundle and then the hint
   again. It never assumes a node still holds a bundle. A posted bundle is checked as §2.1 requires and put on the
   overlay under its own key (§3).
