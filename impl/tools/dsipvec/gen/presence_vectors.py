@@ -740,6 +740,49 @@ def admission_vectors() -> list[dict]:
              subscriptions=subsnap(rs3, 1, ALICE, grant=rs_g["id"])),
         bind(),
     ]))
+    # --- §9.3, §13.3 (spec-gap 249): a target known only by a past binding is seen within the retention window
+    DAVE, DPH = F.did("dave"), F.did("dave-phone")
+    far = NOW + 604800
+    link = lambda what, d, i: step({"relay": what, "device": d, "identity": i}, [])
+    sn_m, sn_d = grant("sn-m", issuer=MAL, until=far), grant("sn-d", issuer=DAVE, until=far)
+    offline = {"event": "presence", "state": "offline"}
+    sn0, sn1, sn2, sn3 = (subscribe(f"sn-{n}", grants=[sn_m], at=at, target=MAL)
+                          for n, at in ((0, NOW), (1, NOW + 10800), (2, NOW + 10801), (3, NOW + 10801)))
+    out.append(trace("presence-target-seen-within-retention",
+                     "A target with no policy and no capability here is seen from its first binding until more than "
+                     "offline_retention_s (3600) after its last one ended, however long it was bound: a grant it issued "
+                     "admits at exactly 3600 s, and a second later the answer is the uniform policy.blocked again, a renewal "
+                     "included. A new binding makes it seen again (§9.3, §13.3, spec-gap 249).", ["§9.3", "§13.3"], [
+        step({"recv": sn0}, [blocked(sn0)]),
+        link("bind", DPH, MAL),
+        adv(7200),
+        link("unbind", DPH, MAL),
+        adv(3600),
+        step({"recv": sn1}, [notify(sn1, 1, offline)]),
+        adv(1),
+        step({"recv": sn2}, [blocked(sn2)]),
+        step({"relay": "bind", "device": DPH, "identity": MAL}, [notify(sn1, 2, {"event": "presence", "state": "available"})]),
+        step({"recv": sn3}, [{"subscription": {"id": sn1["id"], "state": "replaced"}},
+                             notify(sn3, 1, {"event": "presence", "state": "available"})]),
+    ]))
+    out[-1]["context"]["offline_retention_s"] = 3600
+    rm = subscribe("sn-rm", grants=[sn_m], at=NOW + 3601, target=MAL)
+    rd = subscribe("sn-rd", grants=[sn_d], at=NOW + 3601, target=DAVE)
+    out.append(trace("presence-target-seen-across-a-restart",
+                     "Which targets an authority has seen outlasts a restart (§13.3): for Dave, unbound 1000 s before it, the "
+                     "window runs from then; for Mallory, bound when the authority stopped, from the restart. 3601 s after "
+                     "Dave's binding ended he is unseen, and a grant of Mallory's still admits (§9.3, §12.9, spec-gap 249).",
+                     ["§9.3", "§12.9", "§13.3"], [
+        link("bind", DPH, DAVE),
+        link("bind", BPH, MAL),
+        link("unbind", DPH, DAVE),
+        adv(1000),
+        step({"restart": True}, []),
+        adv(2601),
+        step({"recv": rd}, [blocked(rd)]),
+        step({"recv": rm}, [notify(rm, 1, offline)]),
+    ]))
+    out[-1]["context"]["offline_retention_s"] = 3600
     # --- §9.3 (spec-gap 238): a class the authority does not serve contributes nothing
     def classes(label, events, frm=APH, grants=(), target=BOB, at=NOW):
         return {**subscribe(label, frm=frm, grants=grants, target=target, at=at), "events": events}
