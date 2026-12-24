@@ -10,7 +10,8 @@
  */
 import { createCipheriv, createDecipheriv, createHmac } from "node:crypto";
 import type { Json, JsonObject } from "../did.js";
-import { b64urlDecode, utf8Decode } from "../encoding.js";
+import { decodePayload } from "../envelope.js";
+import { b64urlDecode } from "../encoding.js";
 import { HPKE_SEALED_ALG, hpkeOpen } from "../hpke.js";
 import { base32Lower } from "../pq.js";
 import { aggregatePresence, type AggregatePresence, type PresenceRecordView } from "./presence.js";
@@ -116,7 +117,7 @@ export function openRecord(r: SealedRecordFields, sealedState: string, keys: (ki
   } catch {
     return { unreadable: "aead-open-failed" };
   }
-  const body = parseObject(plaintext);
+  const body = plaintextObject(plaintext);
   const state = body?.["state"];
   if (body === null || Object.keys(body).length !== 1 || typeof state !== "string" || state.length > 64 || !TOKEN.test(state)) {
     return { unreadable: "presence-plaintext-invalid" };
@@ -124,16 +125,13 @@ export function openRecord(r: SealedRecordFields, sealedState: string, keys: (ki
   return { state };
 }
 
-/** UTF-8 JSON text (trailing spaces allowed) that is an object, or `null`. */
-function parseObject(bytes: Buffer): JsonObject | null {
-  const text = utf8Decode(bytes);
-  if (text === null) return null;
-  try {
-    const v = JSON.parse(text) as Json;
-    return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as JsonObject) : null;
-  } catch {
-    return null;
-  }
+/**
+ * The object of an opened P§12 plaintext (its padding is trailing spaces, which JSON allows), or `null`.
+ * Spec: §10.3 (2.0, spec-gaps 247, 255) — a sealed plaintext is held to the payload's rules, before its own shape.
+ */
+function plaintextObject(bytes: Buffer): JsonObject | null {
+  const decoded = decodePayload(bytes);
+  return decoded.ok ? decoded.value : null;
 }
 
 /** Why a grant's `presence_keys` cannot be read. Spec: P§12.3 */
@@ -154,7 +152,7 @@ export function openGrantKeys(grant: JsonObject, secret: Buffer): Map<string, Bu
   const plaintext = enc && ct ? hpkeOpen(enc, secret, Buffer.from("dsip presence keys v1"), aad, ct) : null;
   if (plaintext === null) return "sealed-open-failed";
   if (plaintext.length === 0 || plaintext.length % 256 !== 0) return "sealed-plaintext-invalid";
-  const body = parseObject(plaintext);
+  const body = plaintextObject(plaintext);
   const entries = body?.["keys"];
   if (body === null || Object.keys(body).length !== 1 || !Array.isArray(entries)) return "sealed-plaintext-invalid";
   const scopes = new Set([MAIN_SCOPE]);
