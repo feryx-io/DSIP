@@ -1863,7 +1863,8 @@ The device encrypts it with AES-256-GCM under the current archive key: random no
 - *(2.0, spec-gap 255)* **An old record is read as it is.** What a record holds was judged when it came, by the rules of
   that day, and one made before core §10.3 bounded the numbers of a payload may hold a number outside them. A device
   does not refuse a record it has opened for such a number: it is its own identity's record, and refusing it would lose
-  the history. It reads what it can and does not send the object on. What a device archives now obeyed §10.3 when it came.
+  the history. This is of numbers only: a device writes a record from an object it has parsed, so a record names each
+  member once and holds no lone surrogate. It reads what it can and does not send the object on. What a device archives now obeyed §10.3 when it came.
 - *(1.x, spec-gap 194)* **Nothing else is archived.** A device archives content, the receipts above, call events
   (M§13.3), profile cards (M§8.6) and group records (M§6.8; 2.0, spec-gap 220). An object that is none of these, whether one this profile gives another
   handling (M§8.1) or one the device does not know, is not archived and is not a timeline entry; an archive

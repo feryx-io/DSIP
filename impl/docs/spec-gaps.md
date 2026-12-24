@@ -7866,6 +7866,10 @@ already. Choices considered:
 **Chosen: (a).** `payload-not-json`, and what that is elsewhere: `header-invalid`, `sealed-plaintext-invalid`,
 `presence-plaintext-invalid`, `credentials-invalid`; a delegation or revocation names nothing.
 
+**The envelope's own members** (added the same day, from impl-ts's report): the same is so one layer out. A text that
+names all three members twice holds two signed messages, and which one is read depends on the parser; dsip-rs and impl-ts
+kept the last. §10.2 now says it: `envelope-shape`, before a signature is computed.
+
 **A header's strings.** The lone-surrogate rule of spec-gap 188 was of a payload, and a header that broke it was accepted
 by two implementations and refused by dsip-rs, whose parser cannot hold one. **Chosen:** a header is held to all of §10.3.
 
@@ -7883,4 +7887,4 @@ Vectors (hand-authored): `envelope/payload-repeated-member`, `-same-value`, `-ne
 `envelope/delegation-with-repeated-member-names-nothing`, `dht/bundle-repeated-member`,
 `semantic/sealed-plaintext-repeated-member`, `messaging/sealed-introduction-plaintext-repeated-member`,
 `messaging/mls-conversation-bytes-repeated-member`, `presence/open-record-plaintext-repeated-key`,
-`wake/hint-repeated-member`.
+`presence/grant-keys-repeated-member`, `wake/hint-repeated-member`, `transport/frame-names-each-member-twice`, `frame-names-payload-twice-escaped`.

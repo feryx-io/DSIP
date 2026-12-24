@@ -367,6 +367,13 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
     judged at when it is not the receiver's: a hint's own `issued_at`."""
     if frame_text is not None and len(frame_text.encode("utf-8")) > WS_MAX_ENVELOPE_BYTES:
         return Verdict.reject("frame-too-large", "transport.envelope-too-large"), None
+    if frame_text is not None:  # §10.2 (spec-gap 255): the envelope is read from the frame, each member named once
+        try:
+            envelope, bad_number, bad_text = loads_as_written(frame_text)
+        except (ValueError, RecursionError):
+            return Verdict.reject("envelope-shape"), None
+        if bad_number or bad_text:
+            return Verdict.reject("envelope-shape"), None
     if extra_records:
         ctx = replace(ctx, key_records=list(ctx.key_records) + list(extra_records))
     v, ver = verify_raw(envelope, ctx)

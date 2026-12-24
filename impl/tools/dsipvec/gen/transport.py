@@ -58,6 +58,16 @@ def vectors() -> list[dict]:
     if exact_env is not None:
         out.append(tv("frame-exactly-at-cap", "A 524,288-byte frame is allowed (limit is inclusive).", ["§13.2"],
                       exact_env, accept(type="invite", signer=APH, identity=APH), frame=E.frame(exact_env)))
+    # §10.2 (spec-gap 255): the envelope's own members, each named once
+    text = E.frame(small_env)
+    other = E.frame(signed({**inv, "to": F.did("carol-phone")}, "alice-phone"))
+    out.append(tv("frame-names-each-member-twice", "Two envelopes the signer signed, written as one object: a receiver that keeps the "
+                  "first of two members with one name reads one message, a receiver that keeps the last the other, and both "
+                  "signatures verify. It is no envelope.", ["§10.2", "§10.3"],
+                  small_env, reject("envelope-shape"), frame=other[:-1] + "," + text[1:]))
+    out.append(tv("frame-names-payload-twice-escaped", "One member twice, its name once with an escape: names are compared with their "
+                  "escapes decoded, and the shape is judged before the signature.", ["§10.2", "§10.3"],
+                  small_env, reject("envelope-shape"), frame=text.replace("{", '{"p\\u0061yload":"e30",', 1)))
 
     # session traffic before hello
     out.append(tv("session-traffic-before-hello", "An invite arriving on a connection with no verified hello → transport.hello-required.",

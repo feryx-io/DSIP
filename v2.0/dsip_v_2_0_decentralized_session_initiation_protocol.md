@@ -832,6 +832,8 @@ The signature must cover the exact payload bytes. Implementations must not rely 
 }
 ```
 
+The envelope is a UTF-8 JSON object of exactly these three members, each named once, all strings. A receiver refuses a text that names one twice, as it refuses one that lacks one, before it computes a signature: two receivers that kept different ones would read different messages *(2.0, spec-gap 255; names are compared as in §10.3)*.
+
 Mandatory algorithm set for 2.0 (spec-gap 197): **`ML-DSA-65-Ed25519` MUST be implemented, and every other `alg` —
 `EdDSA` and `ES256` included — MUST be rejected.** `ML-DSA-65-Ed25519` is the composite of ML-DSA-65 (FIPS 204) and
 Ed25519 (RFC 8032) that RFC 10073 defines as `id-MLDSA65-Ed25519-SHA512`, used in a JWS the way
