@@ -7891,4 +7891,4 @@ Vectors (hand-authored): `envelope/payload-repeated-member`, `-same-value`, `-ne
 `semantic/sealed-plaintext-repeated-member`, `messaging/sealed-introduction-plaintext-repeated-member`,
 `messaging/mls-conversation-bytes-repeated-member`, `presence/open-record-plaintext-repeated-key`,
 `presence/grant-keys-repeated-member`, `wake/hint-repeated-member`, `transport/frame-names-each-member-twice`, `frame-names-payload-twice-escaped`,
-`transport/introduction-spaced-to-cap`, `-over-cap`.
+`transport/introduction-spaced-to-cap`, `-over-cap`, `transport/frame-is-an-array` (dsip-rs took it).

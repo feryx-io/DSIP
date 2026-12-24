@@ -68,6 +68,9 @@ def vectors() -> list[dict]:
     out.append(tv("frame-names-payload-twice-escaped", "One member twice, its name once with an escape: names are compared with their "
                   "escapes decoded, and the shape is judged before the signature.", ["§10.2", "§10.3"],
                   small_env, reject("envelope-shape"), frame=text.replace("{", '{"p\\u0061yload":"e30",', 1)))
+    out.append(tv("frame-is-an-array", "The envelope's three strings in an array, in their order: a decoder that fills a record from "
+                  "an array would take it. An envelope is an object.", ["§10.2"], small_env, reject("envelope-shape"),
+                  frame=json.dumps([small_env[k] for k in ("protected", "payload", "signature")])))
     # §19.4: the introduction cap is of the text received (spec-gap 255)
     intro = signed(base("introduction", "intro-spaces", F.did("carol-phone"), ttl=604800, to=F.BOB_WEB,
                         identity={"display_name": "Carol"}), "carol-phone")
