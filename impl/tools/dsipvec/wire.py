@@ -44,9 +44,30 @@ def has_lone_surrogate(v) -> bool:
 MAX_INTEGER = 2 ** 53 - 1  # §10.3 (spec-gap 247): the I-JSON range
 
 
-def parse_int(text: str):
-    """§10.3 (spec-gap 247): `-0` is not an integer of the wire format; it is kept as a float so that it is refused."""
-    return -0.0 if text == "-0" else int(text)
+def loads_as_written(text: str) -> tuple[object, bool, bool]:
+    """The JSON value of `text`, whether it holds a number that is no integer of the wire format (§10.3, spec-gap 247),
+    and whether a string or member name in it holds a lone surrogate (spec-gap 188). Both are asked of the text: of two
+    members with one name the parser keeps the last, and what the first holds counts too."""
+    bad = {"number": False, "surrogate": False}
+
+    def integer(s):
+        n = int(s) if len(s) <= 17 else MAX_INTEGER + 1
+        if s == "-0" or abs(n) > MAX_INTEGER:
+            bad["number"] = True
+        return n
+
+    def other(s):
+        bad["number"] = True
+        return 0.5
+
+    def pairs(ps):
+        # what is nested in a value has been through here already
+        if any(has_lone_surrogate(k) or (isinstance(v, (str, list)) and has_lone_surrogate(v)) for k, v in ps):
+            bad["surrogate"] = True
+        return dict(ps)
+
+    v = json.loads(text, parse_constant=_no_constant, parse_int=integer, parse_float=other, object_pairs_hook=pairs)
+    return v, bad["number"], bad["surrogate"] or has_lone_surrogate(v)
 
 
 def _has_float(v) -> bool:
@@ -69,13 +90,13 @@ def parse_payload(raw: bytes, core_shape: bool = True) -> tuple[Verdict, dict | 
     except UnicodeDecodeError:
         return Verdict.reject("payload-not-utf8"), None
     try:
-        payload = json.loads(text, parse_constant=_no_constant, parse_int=parse_int)
+        payload, bad_number, surrogate = loads_as_written(text)
     except (ValueError, RecursionError):
         return Verdict.reject("payload-not-json"), None
     # §10.3 (spec-gap 188): a lone surrogate, escaped or not, in any string or member name is not a payload
-    if not isinstance(payload, dict) or has_lone_surrogate(payload):
+    if not isinstance(payload, dict) or surrogate:
         return Verdict.reject("payload-not-json"), None
-    if _has_float(payload):
+    if bad_number:
         return Verdict.reject("payload-float"), None
     if core_shape:
         v = check_core_shape(payload)
