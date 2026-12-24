@@ -1274,6 +1274,50 @@ def mailbox_vectors():
                          ({"sync": {"id": uid("s3"), "device": BLA, "since": c(2), "ack_through": c(2)}},
                           [{"items": {"to": BLA, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], ms([], J)),
                      ]))
+    out.append(trace("mailbox-ack-through-never-issued-refused",
+                     "Two items in queue mode. Each device acknowledges a cursor the mailbox never issued, one of them asking for "
+                     "live delivery: both are refused, nothing is deleted and nothing bound. The third item, which comes after, "
+                     "is not acknowledged by that: it stays when both devices have acknowledged the first two (spec-gap 253).",
+                     ["M§5.4", "M§4.4"], T, mbx_ctx(mode="queue", groups=QJ), [
+                         (hubdep("h1", 1), [macc(HUB_A, "h1", c(1))], ms([c(1)], J)),
+                         (hubdep("h2", 2), [macc(HUB_A, "h2", c(2))], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s1"), "device": BPH, "since": c(1), "ack_through": c(9), "live": True}},
+                          [err(BPH, "s1", "mailbox.cursor-invalid")], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s2"), "device": BLA, "since": None, "ack_through": c(3)}},
+                          [err(BLA, "s2", "mailbox.cursor-invalid")], ms([c(1), c(2)], J)),
+                         (hubdep("h3", 3), [macc(HUB_A, "h3", c(3))], ms([c(1), c(2), c(3)], J)),
+                         ({"sync": {"id": uid("s3"), "device": BPH, "since": c(3), "ack_through": c(2)}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], ms([c(1), c(2), c(3)], J)),
+                         ({"sync": {"id": uid("s4"), "device": BLA, "since": c(3), "ack_through": c(2)}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s4"), "cursors": [], "next": None}}], ms([c(3)], J)),
+                     ]))
+    inv = lambda s: [err(BPH, s, "mailbox.cursor-invalid")]
+    out.append(trace("mailbox-cursor-in-another-form-was-never-issued",
+                     "Ten items, the tenth's cursor ending in `a`. A cursor is an opaque string: the same with `A`, and the one "
+                     "with the number 0, were never issued, as `since` or as `ack_through` (spec-gap 253).", ["M§5.4"], T,
+                     mbx_ctx(groups=QJ), [
+                         *[(hubdep(f"h{n}", n), [macc(HUB_A, f"h{n}", c(n))], ms([c(k) for k in range(1, n + 1)], J)) for n in range(1, 11)],
+                         *[({"sync": {"id": uid(f"s{i}"), "device": BPH, **m}}, inv(f"s{i}"), ms([c(k) for k in range(1, 11)], J))
+                           for i, m in enumerate([{"since": c(10).upper().replace("C:", "c:")}, {"since": c(0)},
+                                                  {"since": c(10), "ack_through": c(10).upper().replace("C:", "c:")},
+                                                  {"since": c(10), "ack_through": c(0)}])],
+                         ({"sync": {"id": uid("s9"), "device": BPH, "since": c(10), "ack_through": c(10)}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s9"), "cursors": [], "next": None}}],
+                          ms([c(k) for k in range(1, 11)], J)),
+                     ]))
+    out.append(trace("mailbox-lower-ack-through-takes-nothing-back",
+                     "In queue mode a device acknowledges two items and then, from an older state, only the first. The second is "
+                     "still acknowledged by it, and goes when the other device has acknowledged both (spec-gap 253).",
+                     ["M§5.4", "M§4.4"], T, mbx_ctx(mode="queue", groups=QJ), [
+                         (hubdep("h1", 1), [macc(HUB_A, "h1", c(1))], ms([c(1)], J)),
+                         (hubdep("h2", 2), [macc(HUB_A, "h2", c(2))], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s1"), "device": BPH, "since": c(2), "ack_through": c(2)}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s1"), "cursors": [], "next": None}}], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s2"), "device": BPH, "since": c(2), "ack_through": c(1)}},
+                          [{"items": {"to": BPH, "in_reply_to": uid("s2"), "cursors": [], "next": None}}], ms([c(1), c(2)], J)),
+                         ({"sync": {"id": uid("s3"), "device": BLA, "since": c(2), "ack_through": c(2)}},
+                          [{"items": {"to": BLA, "in_reply_to": uid("s3"), "cursors": [], "next": None}}], ms([], J)),
+                     ]))
     out.append(trace("mailbox-sync-mode-retains-after-ack",
                      "In sync mode acknowledged items are retained so later devices can reconstruct history.",
                      ["M§4.4", "M§12"], T, mbx_ctx(groups=QJ), [
