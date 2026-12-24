@@ -7707,5 +7707,9 @@ This changes three vectors by hand (a release no longer emits `released` in its 
 `messaging/enrolment-release-frees-the-place`, `enrolment-admission-bound-first`,
 `enrolment-admission-not-applied-with-release`.
 
+Two sentences added when dsip-rs did it (2026-12-24): `release_at` travels in a `hello`, which a device that stays bound
+does not get again, so the mailbox sees to it that bound devices learn of a release and of its cancellation (M§4.1); and
+a device cancels at its user's word, not by itself (M§5.7). No vector: neither is modelled.
+
 Vectors (hand-authored): those three, `messaging/enrolment-release-cancelled`, `enrolment-release-asked-twice`,
 `enrolment-release-false-with-nothing-to-cancel`, `enrolment-release-waiting-ends-otherwise`.
