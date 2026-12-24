@@ -44,8 +44,16 @@ const ULID_TOLERANCE_S = 300;
 /** Spec: M§8.2 — a reaction is one emoji grapheme cluster of at most 32 bytes. */
 const MAX_REACTION_BYTES = 32;
 
+/**
+ * Whether a decrypted object, given already parsed, holds a number that cannot be an integer of the wire format: a
+ * fraction, a value outside −(2^53−1) … 2^53−1 (every integer written outside the range parses to one), or −0.
+ * How a number was written (`1.0`, `1e3`) is not visible on a parsed value; the text is judged where it is read
+ * (`hasNonWireNumber`).
+ *
+ * Spec: §10.3 (2.0, spec-gap 247)
+ */
 function hasFloat(value: Json): boolean {
-  if (typeof value === "number") return !Number.isInteger(value);
+  if (typeof value === "number") return !Number.isSafeInteger(value) || Object.is(value, -0);
   if (Array.isArray(value)) return value.some(hasFloat);
   return value !== null && typeof value === "object" && Object.values(value).some(hasFloat);
 }

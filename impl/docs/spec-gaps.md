@@ -7643,3 +7643,40 @@ acknowledgement back (impl-ts did). No wire change.
 
 Vectors (hand-authored): `messaging/mailbox-ack-through-never-issued-refused`,
 `mailbox-cursor-in-another-form-was-never-issued`, `mailbox-lower-ack-through-takes-nothing-back`.
+
+## 247. §10.3, schemas — the range of an integer in a payload
+
+**Found** 2026-12-20, reviewing §10.3 with the schemas. **Decided (2026-12-22, user): (a).**
+
+§10.3: "Avoid floating point values", "Use integer timestamps". The schemas' `timestamp` is `{"type": "integer",
+"minimum": 0}`. Nothing bounded an integer. Three other kinds in the suite already state I-JSON's range (`did-webvh`,
+the transparency and number kinds), after spec-gap 101; the envelope pipeline stated none, and no envelope vector
+carried an integer above 2^53. Also unsaid: whether `1.0`, `1e3` or `-0` is "non-integer" for `payload-float`.
+
+Observed before the change (actual against actual, with the vectors below): the Python harness and impl-ts both
+refused `1e3` and accepted 2^53, −2^53, 2^64 and `-0` in a payload, and accepted any number in a protected header.
+dsip-rs was not observed; it is measured when its change lands.
+
+Choices considered:
+
+- **(a)** the I-JSON range, at the parse: every number in a payload, a protected header, a sealed plaintext and a
+  bundle is an integer from −(2^53−1) to 2^53−1 written with digits only; anything else is `payload-float`;
+- **(b)** bound timestamps only, in the schema;
+- **(c)** as written.
+
+**Chosen: (a), keeping the code `payload-float`** (`header-invalid` for a header, `credentials-invalid` for a bundle;
+a delegation or revocation holding such a number names nothing, by the one parse of spec-gap 207). `-0` is refused:
+it is not how the format writes zero, and parsers disagree on what it is. §10.3; vectors README (`payload-float`,
+`header-invalid`). Receivers in any order; no honest sender is affected.
+
+Vectors (hand-authored): `envelope/payload-integer-above-range`, `-below-range`, `-two-to-the-64`, `-exponent`,
+`-negative-zero`, `-largest` (2^53−1 parses; `expiry-order`), `envelope/header-number-above-range`, `-float`,
+`envelope/delegation-with-integer-out-of-range-names-nothing`, `dht/bundle-integer-out-of-range`,
+`messaging/mls-conversation-bytes-integer-out-of-range`, `-negative-zero`.
+
+Found when the three implementations were compared on 105 spellings in 11 positions (2026-12-23): "as written" is of the
+text, so a number in the first of two members with one name counts, though a parser keeps the last. The Python harness
+judged the parsed value and accepted it; dsip-rs and impl-ts refused it. Also `NaN`, which is not JSON, in
+`mls-conversation-bytes`. Vectors (hand-authored): `envelope/payload-integer-repeated-member`,
+`envelope/payload-lone-surrogate-repeated-member`, `envelope/header-number-repeated-member`,
+`messaging/mls-conversation-bytes-nan`.

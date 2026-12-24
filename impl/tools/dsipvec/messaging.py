@@ -119,15 +119,9 @@ def validator(name: str) -> Draft202012Validator:
 
 
 def has_float(v) -> bool:
-    if isinstance(v, bool):
-        return False
-    if isinstance(v, float):
-        return True
-    if isinstance(v, dict):
-        return any(has_float(x) for x in v.values())
-    if isinstance(v, list):
-        return any(has_float(x) for x in v)
-    return False
+    """§10.3 (spec-gap 247): a number that is not an integer of the wire format, anywhere in `v`."""
+    from .wire import _has_float
+    return _has_float(v)
 
 
 def decoded_len(b64: str) -> int:
@@ -2354,13 +2348,13 @@ def check_conversation_bytes(data: bytes) -> dict:
     except UnicodeDecodeError:
         return reject("payload-not-utf8")
     try:
-        obj = json.loads(text)
-    except ValueError:
+        from .wire import loads_as_written
+        obj, bad_number, surrogate = loads_as_written(text)
+    except (ValueError, RecursionError):
         return reject("payload-not-json")
-    from .wire import has_lone_surrogate
-    if not isinstance(obj, dict) or has_lone_surrogate(obj):  # §10.3, spec-gap 188
+    if not isinstance(obj, dict) or surrogate:  # §10.3, spec-gap 188
         return reject("payload-not-json")
-    if has_float(obj):
+    if bad_number:
         return reject("payload-float")
     return check_conversation_ext(obj)
 

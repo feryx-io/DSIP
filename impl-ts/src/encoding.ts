@@ -1,7 +1,7 @@
 /**
  * Byte and text encodings the wire format depends on.
  *
- * Spec: §10.2 (base64url envelope members), §10.3 (UTF-8, no floats, ULID ids), did:webvh v1.0 (base58btc multibase and Ed25519 Multikey values, used by `did/webvh.ts` only; `did:key` is not a 2.0 method, §7.2).
+ * Spec: §10.2 (base64url envelope members), §10.3 (UTF-8, numbers that are integers of the wire format, ULID ids), did:webvh v1.0 (base58btc multibase and Ed25519 Multikey values, used by `did/webvh.ts` only; `did:key` is not a 2.0 method, §7.2).
  */
 
 const B64URL = /^[A-Za-z0-9_-]*$/;
@@ -21,14 +21,33 @@ export function utf8Decode(bytes: Uint8Array): string | null {
   }
 }
 
+/** The digits of 2^53−1, the largest magnitude of a wire-format integer. Spec: §10.3 (2.0, spec-gap 247) */
+const MAX_INTEGER_DIGITS = "9007199254740991";
+
 /**
- * True when any JSON number in `text` is written with a fraction or an exponent.
+ * True when `token`, one JSON number as written, is an integer of the wire format: `0`, or an optional `-`, a digit
+ * from 1 to 9 and further digits, from −(2^53−1) to 2^53−1. `1.0`, `1e3`, `-0` and 2^53 are not.
  *
- * Spec: §10.3 — floats are forbidden even when integral (`1760000000.0`).
- * Impl: the check is lexical, on the signed text, because `JSON.parse` erases the difference
- * between `1.0` and `1`. `text` must already be known to be valid JSON.
+ * Spec: §10.3 (2.0, spec-gap 247) — "A receiver refuses a payload that holds any other number, as written and
+ * whatever value its parser would give it". The range is judged on the digits (their count, then their order as
+ * text against those of 2^53−1), never on a parsed value: `JSON.parse` reads 2^53 + 1 as 2^53 and `1.0` as `1`.
  */
-export function hasFloat(text: string): boolean {
+export function isWireInteger(token: string): boolean {
+  if (!/^(?:0|-?[1-9][0-9]*)$/.test(token)) return false;
+  const digits = token.startsWith("-") ? token.slice(1) : token;
+  return digits.length < MAX_INTEGER_DIGITS.length || (digits.length === MAX_INTEGER_DIGITS.length && digits <= MAX_INTEGER_DIGITS);
+}
+
+/**
+ * True when any JSON number in `text` is not an integer of the wire format (`isWireInteger`): the one reading of
+ * numbers for a payload, a protected header, a sealed plaintext, a delegation or revocation payload and a
+ * credential bundle.
+ *
+ * Spec: §10.3 (2.0, spec-gap 247) — the rule is of the number as written, so the scan is of the text that was
+ * signed or opened: every number token outside a string, a member the parser would drop for a repeated name
+ * included. `text` must already be known to be valid JSON (`JSON.parse` has read it).
+ */
+export function hasNonWireNumber(text: string): boolean {
   let i = 0;
   while (i < text.length) {
     const c = text[i]!;
@@ -39,10 +58,28 @@ export function hasFloat(text: string): boolean {
     } else if (c === "-" || (c >= "0" && c <= "9")) {
       const start = i;
       while (i < text.length && /[-+0-9.eE]/.test(text[i]!)) i++;
-      if (/[.eE]/.test(text.slice(start, i))) return true;
+      if (!isWireInteger(text.slice(start, i))) return true;
     } else {
       i++;
     }
+  }
+  return false;
+}
+
+/**
+ * True when any string or member name in `text` holds an unpaired surrogate, which `JSON.parse` lets through from an
+ * escape such as `"\\ud83d"`. An escaped pair is one character.
+ *
+ * Spec: §10.3 (1.x, spec-gap 188; 2.0, spec-gap 247) — the scan is of the text, as for numbers (`hasNonWireNumber`),
+ * so a member the parser would drop for a repeated name is judged too. `text` must already be known to be valid JSON.
+ */
+export function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '"') continue;
+    const start = i++;
+    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    // with `u`, only an unpaired surrogate matches
+    if (/[\uD800-\uDFFF]/u.test(JSON.parse(text.slice(start, i + 1)) as string)) return true;
   }
   return false;
 }
