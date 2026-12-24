@@ -7559,6 +7559,8 @@ Choices considered:
 
 **Chosen: (a), as SHOULDs.** Hints §4 "A full store", a sentence in §7. A node with no overlay id sheds by expiry
 (the one case of (b)). Nodes only. No vectors: nothing here is a verdict, and the vectors README says so.
+Writing the Rust left two things to say (2026-12-23, user): a bundle no held hint names never takes the place of a hint
+and its bundle (§4), and what the HTTP interface answers when there is no place (§10: 503, and `held`).
 
 ## 252. Hints §3, §4 — a bundle's own nodes hold no hint that names it
 
@@ -7614,11 +7616,36 @@ Choices considered:
 
 **Chosen: (a).** §12.9 (replay window, "What survives a restart"), §19.4 "Validity of a grant's delivery", M§14.1; vectors
 README (`grant-validity`, pipeline stage 9). `valid_until` bounds the permission as before. Order of deployment: none is
-needed. An earlier mailbox holds such a grant for as long as it says; an earlier endpoint refuses one that is older than
-300 s, which it would have lost before.
+needed. An earlier mailbox holds such a grant for as long as it says, and refuses to be given one that is already older
+than 300 s. An earlier endpoint takes one of any age from its mailbox (M§14.1) and refuses one older than 300 s that a
+relay delivers, which it would have lost before.
 
 Vectors (hand-authored): `envelope/grant-valid-7-day`, `-held-accepted`, `-held-replayed`, `-held-at-expiry`,
 `-short-lived-expired`, `-future-rejected`, `-validity-over-cap`.
+
+## 253. M§5.4 — an `ack_through` the mailbox never issued
+
+**Found** 2026-12-23, by random traces over a mailbox: impl-ts disagreed with the other two. **Decided (2026-12-23,
+user): (a).**
+
+M§5.4 refuses "an unknown or expired cursor" with `mailbox.cursor-invalid` under `since`, and says nothing of
+`ack_through`. Accepted, one beyond every cursor issued acknowledges what has not come yet: in `queue` mode (M§4.4) the
+held items are deleted unread, and so are later ones as they arrive. A device can hold such a cursor without fault, when a
+mailbox was restored from an older copy.
+
+Choices considered:
+
+- **(a)** refused like `since`, with nothing of the `sync` applied; the device re-syncs from `null` without it;
+- **(b)** taken as the highest cursor issued: deletes items the device may not have;
+- **(c)** ignored, and the rest of the `sync` answered: the device does not learn that the mailbox is behind it.
+
+**Chosen: (a).** M§5.4, M§16, §15. A cursor that was issued is accepted whether or not its item is still held. dsip-rs and
+the Python harness did this already. Two readings of M§5.4 the text left open go with it: a cursor is the string that was
+issued (Python and dsip-rs took another spelling of its number, and the number 0), and a lower `ack_through` takes no
+acknowledgement back (impl-ts did). No wire change.
+
+Vectors (hand-authored): `messaging/mailbox-ack-through-never-issued-refused`,
+`mailbox-cursor-in-another-form-was-never-issued`, `mailbox-lower-ack-through-takes-nothing-back`.
 
 ## 247. §10.3, schemas — the range of an integer in a payload
 
