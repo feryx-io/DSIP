@@ -7674,6 +7674,13 @@ Vectors (hand-authored): `envelope/payload-integer-above-range`, `-below-range`,
 `envelope/delegation-with-integer-out-of-range-names-nothing`, `dht/bundle-integer-out-of-range`,
 `messaging/mls-conversation-bytes-integer-out-of-range`, `-negative-zero`.
 
+Found when the three implementations were compared on 105 spellings in 11 positions (2026-12-23): "as written" is of the
+text, so a number in the first of two members with one name counts, though a parser keeps the last. The Python harness
+judged the parsed value and accepted it; dsip-rs and impl-ts refused it. Also `NaN`, which is not JSON, in
+`mls-conversation-bytes`. Vectors (hand-authored): `envelope/payload-integer-repeated-member`,
+`envelope/payload-lone-surrogate-repeated-member`, `envelope/header-number-repeated-member`,
+`messaging/mls-conversation-bytes-nan`.
+
 ## 237. M§4.1, M§5.7 — a release takes effect at once, and is one device's to ask
 
 **Found** 2026-12-20, reviewing M§4.1. **Decided (2026-12-22, user): (a).**
