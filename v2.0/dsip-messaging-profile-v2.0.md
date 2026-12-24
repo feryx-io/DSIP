@@ -517,7 +517,10 @@ An owner's device reads its mailbox with `sync`:
   retained item. An unknown or expired cursor is refused with `mailbox.cursor-invalid`; the device
   re-syncs from `null`.
 - `ack_through` — this device has durably processed every item up to and including this cursor
-  (M§4.4 deletion input). Acknowledgement is per device. *Durably processed* (spec-gap 44) means
+  (M§4.4 deletion input). *(2.0, spec-gap 253)* A cursor this mailbox has not issued is refused with
+  `mailbox.cursor-invalid`, as for `since`: nothing is acknowledged, deleted or bound, or items that no device has
+  received would count as acknowledged. One it has issued is accepted whether or not the item is still held,
+  and one lower than the device acknowledged before takes nothing back. Cursors are compared as strings. Acknowledgement is per device. *Durably processed* (spec-gap 44) means
   the MLS state change an item caused, the device's ack position and its per-group `seq` positions
   (M§8.5) are committed together: a device MUST NOT acknowledge an item whose MLS state change could
   still be lost, and SHOULD commit each item's MLS state and delivery state atomically, so that a
@@ -2171,7 +2174,7 @@ re-sync, retry once, then surface the failure.
 | `mailbox.commit-conflict` | A commit for this epoch was already accepted; sync and re-propose | error |
 | `mailbox.stale-epoch` | Application or handshake traffic for an epoch older than the hub accepts | error |
 | `mailbox.unknown-group` | The hub does not host this group, or the mailbox has no registration for it | error |
-| `mailbox.cursor-invalid` | The `sync` cursor is unknown or expired; re-sync from `null` | error |
+| `mailbox.cursor-invalid` | The `sync` cursor is unknown or expired, or its `ack_through` was never issued; re-sync from `null`, without `ack_through` | error |
 | `mailbox.object-too-large` | A value exceeds `MAX_MLS_BYTES`, or a blob exceeds `max_blob_bytes` | error |
 | `mailbox.blob-mismatch` | An uploaded blob's length or SHA-256 differs from its `blob-put` (spec-gap 48) | error |
 | `mailbox.quota-exceeded` | The owner's quota is exhausted; `retry_after` MAY be present | error |
@@ -2445,6 +2448,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 253 | M§5.4, M§16 | an `ack_through` the mailbox never issued is refused `mailbox.cursor-invalid` and changes nothing |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
 | 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
