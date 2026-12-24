@@ -1442,6 +1442,7 @@ only, no floats). Its `object` member discriminates:
 | `content` | a message: text, media, file, reaction, voicemail, … | M§8 |
 | `receipt` | delivered / read / played | M§10 |
 | `archive-key` | a new archive key, personal group only | M§12 |
+| `key-agreement-key` | the identity's key agreement key after it was replaced, personal group only (2.0, spec-gap 251) | M§12.4 |
 | `call-event` | call history, personal group only | M§13.3 |
 | `recording-acceptance` | the user's acceptance of a recorded conversation, personal group only (v0.10) | Recording Profile C§5 |
 | `call-record` | one call leg's record for the organisation's record-keeper, direct conversations only (v0.13) | Recording Profile C§9 |
@@ -1897,8 +1898,8 @@ When a device is lost, revoked, or its delegation lapses:
 - A remaining device MUST create a new archive key and send it to the personal group, which no
   longer contains the removed device. New archive records are unreadable to it.
 - *(2.0, spec-gap 236)* The identity replaces its key agreement key (§7.3), which the removed device also holds: a MUST
-  when the device was lost or compromised. Its private half can reach the remaining messaging devices as the archive key
-  does, once the personal group no longer contains the removed device.
+  when the device was lost or compromised. Its private half can reach the remaining messaging devices in a
+  `key-agreement-key` object, below, once the personal group no longer contains the removed device.
 - Records archived before removal stay readable by anything that exfiltrated them and their key.
   Re-encrypting old archive under the new key is OPTIONAL (costly, and it cannot recall copies
   already taken).
@@ -1907,6 +1908,45 @@ When a device is lost, revoked, or its delegation lapses:
   holds a delegation that verifies until it expires. The identity publishes the revocation in its DID
   document and sends it to its mailboxes; other identities' mailboxes and group members then see the
   delegation fail too, which is what lets "other members MAY remove it" (M§7.3) happen.
+
+**The `key-agreement-key` object** *(2.0, spec-gap 251)*. It carries a key agreement key that replaced another (core §7.3)
+to the identity's other messaging devices:
+
+```json
+{
+  "object": "key-agreement-key",
+  "key": "<the X-Wing decapsulation key: its 32-byte seed, unpadded base64url>",
+  "delegation": { "protected": "…", "payload": "…", "signature": "…" },
+  "withheld": { "did:dsip:<revoked device>": 1790000000 }
+}
+```
+
+- `delegation` is the identity's `KeyAgreementDelegation` for the key, an envelope object. It is present for an identity
+  whose DID document names the key too.
+- `withheld` names every device the key was made to exclude, each with the `revoked_at` of its revocation: the devices
+  revoked when it was made, and those the key before it excluded. It MAY be absent, which is the same as empty.
+- **Sending.** A device sends it to the personal group and nowhere else, and only while no leaf there belongs to a
+  device in `withheld` under a delegation its revocation covers: one whose `issued_at` is not after that `revoked_at`,
+  whether or not it has expired since, because a lapsed leaf still reads the group. A device enrolled again since then is
+  not excluded.
+- **Receiving.** A device takes it from the personal group only (M§7.1). It verifies `delegation` as §7.3 says, expiry
+  aside, for its own identity, and that the delegation names the encapsulation key of `key`; otherwise it ignores the
+  object. Of the key it holds and the one received, the one whose delegation has the greater `issued_at`, ties to the
+  smaller encapsulation key (§7.3), is its key agreement key. The delegation it holds was verified when it was taken and is
+  not verified again: an identity that has changed its signing key since does not go back to an older key. The device
+  keeps the other key to open what was sealed to it, and changes its presence keys with the key (P§12.5). A copy of
+  the key it holds is that key: its delegation is then the one with the greater `issued_at`, and its `withheld` has the
+  entries of both, the later `revoked_at` for a device in both. A copy of a key it keeps only as an older one is not joined
+  with that one.
+- **Two devices that revoke at once.** Each makes a key without knowing of the other's revocation, so the current one may
+  have been given to a device the other excludes. A device keeps, as **unaccounted**, every entry of the other key's
+  `withheld` that the current key's does not have, or has with an earlier `revoked_at`, together with those it kept
+  before, until a current key has them. A device that holds the identity's signing key and has an unaccounted entry
+  replaces the key once more, excluding those devices too. An entry stops being unaccounted at D-Delegation (§7.4)
+  after its `revoked_at`: the revocation covers no delegation that is live after that.
+- For an identity whose DID document names the key, senders read the document (§7.3); its devices choose among the
+  delegations they receive all the same, and the identity names the current key in the document.
+- It is not archived (M§12.2) and is not a timeline entry. A device added later is given the key when it is enrolled.
 
 ### M§12.5 What is lost, stated
 
@@ -2470,6 +2510,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 251 | M§8.1, M§12.4 | a replaced key agreement key reaches the identity's other devices in a `key-agreement-key` object in the personal group (new object), once no excluded device has a leaf there; pinned as `own-key` and `own-key-send` |
 | 253 | M§5.4, M§16 | an `ack_through` the mailbox never issued is refused `mailbox.cursor-invalid` and changes nothing |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
 | 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |

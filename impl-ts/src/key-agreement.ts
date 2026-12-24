@@ -1,15 +1,15 @@
 /**
  * Key agreement delegation: an identity-signed credential naming an X-Wing key, and the X-Wing key
- * agreement key a sender seals to.
+ * agreement key a sender seals to; and which private half a device of the identity uses once the key was replaced.
  *
  * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179; 2.0, spec-gaps 197, 199, 236), §10.4 rule 3
- * (the recipient key), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
+ * (the recipient key), M§12.4 "The `key-agreement-key` object" (2.0, spec-gap 251), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
  * `impl/vectors/README.md`, "Kind: `key-agreement`".
  */
-import { akpPublicKey, type Json, type JsonObject } from "./did.js";
+import { akpPublicKey, exactB64url, type Json, type JsonObject } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
-import { decodePayload, keySources, openCredential, type ReceiverContext } from "./envelope.js";
-import { isDidDsip, recordKeyAgreementKey, XWING_PUBLIC_BYTES, type KeyRecords } from "./pq.js";
+import { decodePayload, keySources, MAX_DELEGATION_LIFETIME_S, openCredential, type ReceiverContext } from "./envelope.js";
+import { isDidDsip, recordKeyAgreementKey, XWING_PUBLIC_BYTES, XWING_SEED_BYTES, xwingPublic, type KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { reject, type Verdict } from "./verdict.js";
 
@@ -79,6 +79,15 @@ function isDelegation(v: KeyAgreementDelegation | ReturnType<typeof reject>): v 
 }
 
 /**
+ * Whether delegation `a` is current over `b`: the greater `issued_at`, ties to the smaller `key` (compared as strings).
+ *
+ * Spec: §7.3 ("A newer one replaces an older one")
+ */
+function supersedes(a: KeyAgreementDelegation, b: KeyAgreementDelegation): boolean {
+  return a.issued_at > b.issued_at || (a.issued_at === b.issued_at && a.key < b.key);
+}
+
+/**
  * The current key agreement delegation among `candidates` for `did`: of those that verify with expiry
  * set aside, the greatest `issued_at`, ties to the smaller `key` (compared as strings).
  *
@@ -95,7 +104,7 @@ export function currentKeyAgreement(
   for (const c of candidates) {
     const d = verifyKeyAgreement(c, ctx, schemas, { subject: did, expiredCounts: true });
     if (!isDelegation(d)) continue;
-    if (!best || d.issued_at > best.issued_at || (d.issued_at === best.issued_at && d.key < best.key)) best = d;
+    if (!best || supersedes(d, best)) best = d;
   }
   return best;
 }
@@ -145,7 +154,138 @@ export function newKeyAfterRevocation(reason: Json | undefined): "must" | "shoul
   return reason === "lost" || reason === "compromised" ? "must" : "should";
 }
 
-/** Kind `key-agreement`: checks `delegation`, `recipient-key` and `after-revocation`. Contract: README "Kind: `key-agreement`". */
+/** Devices by DID, such as those a key was made to exclude, each with the `revoked_at` of its revocation. Spec: M§12.4 (2.0, spec-gap 251) */
+export type Withheld = Record<string, number>;
+
+/** A key agreement key of its own identity that a device holds. Spec: M§12.4 (2.0, spec-gap 251) */
+export interface OwnKey {
+  /** The X-Wing decapsulation key: its 32-byte seed, unpadded base64url. */
+  key: string;
+  /** The identity's delegation for it, verified when the key was taken. */
+  delegation: KeyAgreementDelegation;
+  withheld: Withheld;
+}
+
+/** The key agreement key a device uses, with what it remembers beside it. Spec: M§12.4 (2.0, spec-gap 251) */
+export interface CurrentOwnKey extends OwnKey {
+  /**
+   * The revocations other keys were made for and this one does not account for: when there is one, a device that holds
+   * the identity's signing key replaces the key once more, excluding those devices too.
+   */
+  unaccounted: Withheld;
+}
+
+/** What a device holds once it has taken a `key-agreement-key` object. Spec: M§12.4 (2.0, spec-gap 251) */
+export interface OwnKeys {
+  /** The device's key agreement key. */
+  current: CurrentOwnKey;
+  /** The other key, kept to open what was sealed to it; `null` when there is none. */
+  older: OwnKey | null;
+}
+
+/**
+ * Read the members of a `key-agreement-key` object as a key of `identity`, or say why the object is ignored.
+ *
+ * Spec: M§12.4 "Receiving" (2.0, spec-gap 251) — `delegation` verifies as §7.3 says, expiry aside, for the device's
+ * own identity, and names the encapsulation key of `key`. Refusal order: README "A device's own key".
+ */
+export function openOwnKey(
+  identity: string,
+  offered: JsonObject,
+  ctx: ReceiverContext,
+  schemas: SchemaSet,
+): OwnKey | ReturnType<typeof reject> {
+  const delegation = verifyKeyAgreement(offered["delegation"], ctx, schemas, { subject: identity, expiredCounts: true });
+  if (!isDelegation(delegation)) return delegation;
+  // the object has passed its schema, whose pattern admits exactly the unpadded base64url of 32 bytes as `key`;
+  // anything else is no seed, and no delegation names its encapsulation key
+  const seed = exactB64url(offered["key"], XWING_SEED_BYTES);
+  if (!seed || xwingPublic(seed).toString("base64url") !== delegation.key) return reject("key-mismatch");
+  return { key: offered["key"] as string, delegation, withheld: (offered["withheld"] ?? {}) as Withheld };
+}
+
+/**
+ * The entries of both, the later `revoked_at` for a device in both.
+ *
+ * Spec: M§12.4 "Receiving" (two copies of one key), "Two devices that revoke at once" (2.0, spec-gap 251)
+ */
+export function joinWithheld(a: Withheld, b: Withheld): Withheld {
+  const joined = { ...a };
+  for (const [device, revokedAt] of Object.entries(b)) {
+    if (!Object.hasOwn(joined, device) || joined[device]! < revokedAt) joined[device] = revokedAt;
+  }
+  return joined;
+}
+
+/**
+ * Of `entries`, those a current key with `withheld` does not account for at `now`: it does not have them, or has them
+ * with an earlier `revoked_at`.
+ *
+ * Spec: M§12.4 "Two devices that revoke at once" (2.0, spec-gap 251) — an entry stops being unaccounted at
+ * D-Delegation (§7.4) after its `revoked_at`.
+ */
+export function unaccountedRevocations(withheld: Withheld, entries: Withheld, now: number): Withheld {
+  return Object.fromEntries(
+    Object.entries(entries).filter(([device, revokedAt]) =>
+      now < revokedAt + MAX_DELEGATION_LIFETIME_S && (!Object.hasOwn(withheld, device) || withheld[device]! < revokedAt)),
+  );
+}
+
+/**
+ * Which of the key a device holds and the one it received is its key agreement key, and what it keeps of the other.
+ *
+ * Spec: M§12.4 "Receiving", "Two devices that revoke at once" (2.0, spec-gap 251), §7.3 (which delegation is current).
+ * `held` is not verified again. Two copies of one key (both delegations name the same `key`) are one key with the
+ * `withheld` of both and the delegation with the greater `issued_at`. A copy of a key kept only as an older one is not
+ * joined with it.
+ */
+export function takeOwnKey(held: CurrentOwnKey | null, offered: OwnKey, now: number): OwnKeys {
+  if (!held) return { current: { ...offered, unaccounted: {} }, older: null };
+  const offeredIsCurrent = supersedes(offered.delegation, held.delegation);
+  if (offered.delegation.key === held.delegation.key) {
+    const withheld = joinWithheld(held.withheld, offered.withheld);
+    const delegation = offeredIsCurrent ? offered.delegation : held.delegation;
+    return { current: { key: held.key, delegation, withheld, unaccounted: unaccountedRevocations(withheld, held.unaccounted, now) }, older: null };
+  }
+  const [current, older]: [OwnKey, OwnKey] = offeredIsCurrent ? [offered, held] : [held, offered];
+  const entries = joinWithheld(held.unaccounted, older.withheld);
+  return { current: { ...current, unaccounted: unaccountedRevocations(current.withheld, entries, now) }, older };
+}
+
+/** A leaf of the personal group: its device, and the `issued_at` of the delegation in its credential. */
+export interface PersonalLeaf {
+  device: string;
+  delegated_at: number;
+}
+
+/**
+ * Whether a device may send its `key-agreement-key` object to the personal group now.
+ *
+ * Spec: M§12.4 "Sending" (2.0, spec-gap 251) — only while no leaf belongs to a device in `withheld` under a delegation
+ * its revocation covers, one whose `issued_at` is not after the `revoked_at` (§7.4), expired since or not: a lapsed
+ * leaf still reads the group. A device enrolled again since is not excluded.
+ */
+export function maySendOwnKey(withheld: Withheld, leaves: PersonalLeaf[]): boolean {
+  return !leaves.some((leaf) => Object.hasOwn(withheld, leaf.device) && leaf.delegated_at <= withheld[leaf.device]!);
+}
+
+/** A key the vectors say is held: its delegation is read, not verified again. Contract: README "A device's own key". */
+function readHeldKey(held: JsonObject): CurrentOwnKey {
+  const payload = (held["delegation"] as JsonObject)["payload"] as string;
+  const decoded = decodePayload(b64urlDecode(payload)!);
+  if (!decoded.ok) throw new Error("a held key's delegation has been verified, and this one has no payload");
+  return {
+    key: held["key"] as string,
+    delegation: decoded.value as unknown as KeyAgreementDelegation,
+    withheld: (held["withheld"] ?? {}) as Withheld,
+    unaccounted: (held["unaccounted"] ?? {}) as Withheld,
+  };
+}
+
+/**
+ * Kind `key-agreement`: checks `delegation`, `recipient-key`, `after-revocation`, `own-key` and `own-key-send`. Contract:
+ * README "Kind: `key-agreement`".
+ */
 export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: SchemaSet): Verdict {
   const rctx = ctx as unknown as ReceiverContext;
   switch (input["check"]) {
@@ -159,6 +299,18 @@ export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: Sch
       return recipientKey(input["did"] as string, (input["delegations"] ?? []) as Json[], input["document_key_agreement"], rctx, schemas) as Verdict;
     case "after-revocation":
       return { verdict: "accept", new_key: newKeyAfterRevocation(input["reason"]) };
+    case "own-key": {
+      const offered = openOwnKey(input["identity"] as string, input["offered"] as JsonObject, rctx, schemas);
+      if ("verdict" in offered) return offered;
+      const held = input["held"] ? readHeldKey(input["held"] as JsonObject) : null;
+      const { current, older } = takeOwnKey(held, offered, rctx.now);
+      return {
+        verdict: "accept", current: current.key, older: older ? [older.key] : [],
+        issued_at: current.delegation.issued_at, withheld: current.withheld, unaccounted: current.unaccounted,
+      };
+    }
+    case "own-key-send":
+      return { verdict: "accept", send: maySendOwnKey((input["withheld"] ?? {}) as Withheld, input["leaves"] as unknown as PersonalLeaf[]) };
     default:
       throw new Error(`unknown key-agreement check ${String(input["check"])}`);
   }

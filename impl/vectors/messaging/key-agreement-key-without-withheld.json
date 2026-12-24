@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/key-agreement-key-without-withheld",
+  "format": 1,
+  "kind": "messaging",
+  "description": "`withheld` may be absent.",
+  "spec_ref": [
+    "M§12.4",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "key-agreement-key",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "delegation": {
+        "protected": "e30",
+        "payload": "e30",
+        "signature": "AA"
+      }
+    }
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

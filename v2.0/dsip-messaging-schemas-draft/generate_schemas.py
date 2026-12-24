@@ -347,6 +347,17 @@ OBJECTS = {
         "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{43}$"},
         "created_at": {"$ref": "#/$defs/timestamp"},
     }, ["akid", "key", "created_at"], "Identity archive key, personal group only (M§12.1)."),
+    "key-agreement-key": content_object("key-agreement-key", {
+        # exactly the unpadded base64url of 32 bytes: the last character holds two bits no byte uses, both 0
+        "key": {"type": "string", "pattern": "^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$"},
+        "delegation": {
+            "type": "object",
+            "properties": {k: {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"} for k in ("protected", "payload", "signature")},
+            "required": ["protected", "payload", "signature"],
+            "additionalProperties": False,
+        },
+        "withheld": {"type": "object", "propertyNames": {"$ref": "#/$defs/did"}, "additionalProperties": {"$ref": "#/$defs/timestamp"}},
+    }, ["key", "delegation"], "A key agreement key that replaced another, personal group only (M§12.4, spec-gap 251)."),
     "call-event": content_object("call-event", {
         "session": {"$ref": "#/$defs/ulid"},
         "peer": {"$ref": "#/$defs/did"},

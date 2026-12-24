@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/key-agreement-key-no-delegation",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The identity's statement naming the key is required.",
+  "spec_ref": [
+    "M§12.4",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "key-agreement-key",
+      "key": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "withheld": {
+        "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": 1759999940
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

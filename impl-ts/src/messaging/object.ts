@@ -4,7 +4,8 @@
  * Spec: M§8.1 (objects, sender/conversation/ULID rules), M§8.2 (kind and purpose, with fallback),
  * M§10 (receipts), M§10.5 (the personal-group read watermark, spec-gap 52), M§11.1 (activity),
  * M§12 / M§13.3 (archive keys and call events live in the personal group only), C§5 (recording acceptances
- * too, v0.10), C§9 (call records, at the record-keeper only, v0.13), M§8.6 (profile cards, direct conversations
+ * too, v0.10), M§12.4 (a replaced key agreement key too, 2.0, spec-gap 251; what a device does with one is
+ * `takeOwnKey` in `key-agreement.ts`), C§9 (call records, at the record-keeper only, v0.13), M§8.6 (profile cards, direct conversations
  * only, spec-gap 193), M§6.8 (group records, personal group only, spec-gap 220), §10.3 (no floats), M§7.1 (everything
  * in a personal group is the identity's own to send, spec-gap 225).
  */
@@ -18,13 +19,14 @@ import { messagingSchemas } from "./schemas.js";
 const OBJECTS: Record<string, string> = {
   content: "content", receipt: "receipt", activity: "activity", "archive-key": "archive-key", "call-event": "call-event",
   "recording-acceptance": "recording-acceptance", "call-record": "call-record", "profile-card": "profile-card",
-  "group-record": "group-record",
+  "group-record": "group-record", "key-agreement-key": "key-agreement-key",
 };
 /**
- * Spec: M§12, M§13.3, C§5, M§6.8 / M§8.1 (`group-record`, spec-gap 220) — objects that would disclose the identity's
+ * Spec: M§12, M§12.4 (`key-agreement-key`, 2.0, spec-gap 251), M§13.3, C§5, M§6.8 / M§8.1 (`group-record`,
+ * spec-gap 220) — objects that would disclose the identity's
  * own state to a peer anywhere else.
  */
-const PERSONAL_ONLY = ["archive-key", "call-event", "recording-acceptance", "group-record"];
+const PERSONAL_ONLY = ["archive-key", "key-agreement-key", "call-event", "recording-acceptance", "group-record"];
 
 /**
  * Registry `dsip-content-kind` → the body members the kind MUST carry.

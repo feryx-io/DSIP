@@ -364,6 +364,23 @@ def object_vectors():
       ctx={**OBJ_CTX, "conversation_kind": "personal"})
     o("archive-key-outside-personal-group-refused", "An archive key in a direct conversation would disclose it to the peer.",
       ["M§12.1"], ak, reject("personal-group-only"))
+    PERSONAL = {**OBJ_CTX, "conversation_kind": "personal"}
+    kk = {"object": "key-agreement-key", "key": KEY32, "delegation": {"protected": "e30", "payload": "e30", "signature": "AA"},
+          "withheld": {APH: NOW - 60}}
+    KR = ["M§12.4", "M§8.1"]
+    o("key-agreement-key-in-personal-group", "A replaced key agreement key goes to the identity's own devices (spec-gap 251). "
+      "Whether its delegation verifies is asked after this (`own-key`).", KR, kk, accept(), ctx=PERSONAL)
+    o("key-agreement-key-outside-personal-group-refused", "Anywhere else it would disclose the key.", KR, kk, reject("personal-group-only"))
+    o("key-agreement-key-from-another-identity-refused", "Nothing in a personal group is another's to send.", ["M§12.4", "M§7.1"], kk,
+      reject("personal-foreign-sender"), ctx={**PERSONAL, "self": ALICE, "leaf_identity": BOB})
+    o("key-agreement-key-without-withheld", "`withheld` may be absent.", KR, {k: v for k, v in kk.items() if k != "withheld"}, accept(), ctx=PERSONAL)
+    o("key-agreement-key-no-delegation", "The identity's statement naming the key is required.", KR,
+      {k: v for k, v in kk.items() if k != "delegation"}, reject("schema-invalid"), ctx=PERSONAL)
+    o("key-agreement-key-short", "`key` is a 32-byte seed.", KR, {**kk, "key": KEY32[:-1]}, reject("schema-invalid"), ctx=PERSONAL)
+    o("key-agreement-key-stray-bits", "43 characters whose last holds bits no byte uses are not the unpadded base64url of 32 bytes.",
+      KR, {**kk, "key": KEY32[:-1] + "9"}, reject("schema-invalid"), ctx=PERSONAL)
+    o("key-agreement-key-withheld-not-a-did", "`withheld` is keyed by device DIDs.", KR, {**kk, "withheld": {"tablet": NOW}},
+      reject("schema-invalid"), ctx=PERSONAL)
     gr = {"object": "group-record", "group": GROUP, "conversation": uid("gr-conv"), "kind": "group", "hub": HUB_A, "epoch": 7,
           "roster": [ALICE, BOB, CAROL], "at": NOW}
     o("group-record-in-personal-group", "A device tells its siblings what it knows of a group it is in (spec-gap 220).",

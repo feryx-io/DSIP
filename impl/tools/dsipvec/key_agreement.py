@@ -13,7 +13,7 @@ from pathlib import Path
 
 from . import envelope as E
 from . import pq
-from .crypto import b64url_encode
+from .crypto import b64url_decode, b64url_encode
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA = REPO_ROOT / "v2.0" / "dsip-schemas-v2.0" / "dsip-schemas" / "schemas" / "key-agreement-delegation.schema.json"
@@ -83,6 +83,43 @@ def recipient_key(did: str, document_key, delegations: list, now: int, ctx: dict
     return {"source": "none"}
 
 
+D_DELEGATION_S = 2_592_000   # §7.4
+
+
+def _later(a: dict, b: dict) -> dict:
+    """Two maps of device to `revoked_at` as one, the later time for a device in both."""
+    return {d: max(a.get(d, -1), b.get(d, -1)) for d in {**a, **b}}
+
+
+def own_key(held: dict | None, offered: dict, subject: str, now: int, ctx: dict | None = None) -> dict:
+    """M§12.4 (spec-gap 251): a device of `subject` that holds `held` takes the `key-agreement-key` object `offered`.
+    `{key, delegation, withheld?}`, and `unaccounted?` in `held`: what the device has then. `held` is not verified
+    again; which of two keys is current is decided by their delegations' `issued_at` and `key`."""
+    p, code = verify(offered["delegation"], now, subject, ctx, expiry=False)
+    if p is None:
+        return {"verdict": "reject", "code": code}
+    if p["key"] != b64url_encode(pq.xwing_public(b64url_decode(offered["key"]))):
+        return {"verdict": "reject", "code": "key-mismatch"}
+    theirs = offered.get("withheld", {})
+    if held is None:
+        return {"verdict": "accept", "current": offered["key"], "issued_at": p["issued_at"], "older": [], "withheld": theirs, "unaccounted": {}}
+    h, ours, owed = json.loads(b64url_decode(held["delegation"]["payload"])), held.get("withheld", {}), held.get("unaccounted", {})
+    if h["key"] == p["key"]:
+        cur, older, withheld, at = held, [], _later(ours, theirs), max(h["issued_at"], p["issued_at"])
+    elif (-p["issued_at"], p["key"]) < (-h["issued_at"], h["key"]):
+        cur, older, withheld, owed, at = offered, [held["key"]], theirs, _later(owed, ours), p["issued_at"]
+    else:
+        cur, older, withheld, owed, at = held, [offered["key"]], ours, _later(owed, theirs), h["issued_at"]
+    owed = {d: t for d, t in owed.items() if t + D_DELEGATION_S > now and withheld.get(d, -1) < t}
+    return {"verdict": "accept", "current": cur["key"], "issued_at": at, "older": older, "withheld": withheld, "unaccounted": owed}
+
+
+def own_key_send(withheld: dict, leaves: list) -> dict:
+    """M§12.4 (spec-gap 251): not while an excluded device has a leaf under a delegation its revocation covers."""
+    return {"verdict": "accept",
+            "send": not any(l["device"] in withheld and l["delegated_at"] <= withheld[l["device"]] for l in leaves)}
+
+
 def run(v: dict) -> dict:
     i, ctx = v["input"], v["context"]
     now = ctx["now"]
@@ -96,4 +133,8 @@ def run(v: dict) -> dict:
     if i["check"] == "after-revocation":
         # §7.3 (spec-gap 236): what revoking a device obliges; an unregistered reason is "any other"
         return {"verdict": "accept", "new_key": "must" if i["reason"] in ("lost", "compromised") else "should"}
+    if i["check"] == "own-key":
+        return own_key(i.get("held"), i["offered"], i["identity"], now, ctx)
+    if i["check"] == "own-key-send":
+        return own_key_send(i["withheld"], i["leaves"])
     raise ValueError(f"unknown key-agreement check {i['check']}")

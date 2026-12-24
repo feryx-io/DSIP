@@ -43,7 +43,12 @@ export interface KeySources {
   records: KeyRecords;
 }
 
-function b64url(text: Json | undefined, length: number): Buffer | null {
+/**
+ * The `length` bytes `text` is exactly the unpadded base64url of, or `null`: stray bits in its last character refuse it.
+ *
+ * Spec: §7.2 (a JWK's `pub`), §10.2 (base64url)
+ */
+export function exactB64url(text: Json | undefined, length: number): Buffer | null {
   if (typeof text !== "string" || !/^[A-Za-z0-9_-]*$/.test(text)) return null;
   const bytes = Buffer.from(text, "base64url");
   // unpadded and canonical: the text is exactly what these bytes encode
@@ -54,7 +59,7 @@ function b64url(text: Json | undefined, length: number): Buffer | null {
 export function akpPublicKey(jwk: Json | undefined, alg: string, length: number): Buffer | null {
   if (!jwk || typeof jwk !== "object" || Array.isArray(jwk)) return null;
   if (jwk["kty"] !== "AKP" || jwk["alg"] !== alg) return null;
-  return b64url(jwk["pub"], length);
+  return exactB64url(jwk["pub"], length);
 }
 
 /**
