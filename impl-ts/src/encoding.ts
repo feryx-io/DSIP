@@ -66,6 +66,24 @@ export function hasNonWireNumber(text: string): boolean {
   return false;
 }
 
+/**
+ * True when any string or member name in `text` holds an unpaired surrogate, which `JSON.parse` lets through from an
+ * escape such as `"\\ud83d"`. An escaped pair is one character.
+ *
+ * Spec: §10.3 (1.x, spec-gap 188; 2.0, spec-gap 247) — the scan is of the text, as for numbers (`hasNonWireNumber`),
+ * so a member the parser would drop for a repeated name is judged too. `text` must already be known to be valid JSON.
+ */
+export function hasLoneSurrogate(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] !== '"') continue;
+    const start = i++;
+    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+    // with `u`, only an unpaired surrogate matches
+    if (/[\uD800-\uDFFF]/u.test(JSON.parse(text.slice(start, i + 1)) as string)) return true;
+  }
+  return false;
+}
+
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
 
 /** Decode base58btc; `null` on a character outside the alphabet. */

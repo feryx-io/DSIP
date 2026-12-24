@@ -151,6 +151,9 @@ nothing kept.
   other devices have to notice. Until then the mailbox serves the identity exactly as before, and any device of the
   identity cancels the release with `mailbox-config` `release: false`. A second `release: true` does not move the
   time. While a release waits, the mailbox says so to every device of the identity that binds (`release_at`, M§4.3).
+  A device that is already bound MUST learn of it too, and of its cancellation: a mailbox that has no other way ends the
+  binding of the identity's other devices once when a release begins to wait and once when it is cancelled, and they are
+  told as they bind again.
   A device whose delegation has ended asks nothing of the mailbox, a release included (M§4.3, spec-gap 234). A configured identity cannot be released this way: the mailbox refuses
   `mailbox.not-enrolled` and changes nothing; its operator ends it. A device SHOULD release only once its identity no
   longer advertises this mailbox (M§4.2), because the hubs of its groups find the new mailbox, or none, at their next
@@ -766,7 +769,7 @@ An owner device configures its own mailbox:
   fields of the same message are not applied. A configured identity is refused `mailbox.not-enrolled`. `false` cancels
   a release that has not taken effect (answered `accepted`, its other fields applied as usual) and is otherwise the
   same as absent. A device that sees a release it did not ask for (M§4.3: the mailbox's `hello` to a device of an
-  identity whose release is waiting carries `release_at`, the time it takes effect) SHOULD tell its user and cancel.
+  identity whose release is waiting carries `release_at`, the time it takes effect) SHOULD tell its user, and cancel when the user says so. It does not cancel by itself: an identity with two devices could then never be released.
 - `admission` (1.0, spec-gap 185): an admission code (string, 1–256 characters, opaque), which enrols an identity the
   mailbox does not serve at a mailbox that admits by code (M§4.1). Sent only to a mailbox whose `hello` says
   `enrolment: "admission"` (M§4.3). Ignored, and nothing spent, for an identity already served; not applied with

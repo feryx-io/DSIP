@@ -8,7 +8,7 @@
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
 import { didOf, isWellFormedKid, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
-import { b64urlDecode, hasNonWireNumber, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
+import { b64urlDecode, hasLoneSurrogate, hasNonWireNumber, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
 import { COMPOSITE_ALG, compositeVerify, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { checkPayload, type SemanticContext } from "./semantic.js";
@@ -207,7 +207,8 @@ export type Decoded = { ok: true; value: JsonObject } | { ok: false; error: Reje
  * a payload, a sealed plaintext, a delegation or revocation payload and a credential bundle.
  *
  * Spec: §10.3; §10.3 (2.0, spec-gap 247) — `payload-float` for a fraction, an exponent, `-0`, or an integer outside
- * −(2^53−1) … 2^53−1, judged as written.
+ * −(2^53−1) … 2^53−1. That and a lone surrogate (`payload-not-json`, which comes first) are judged as written, also in
+ * a member that a later one of the same name replaces.
  */
 export function decodePayload(bytes: Uint8Array): Decoded {
   const fail = (code: string): Decoded => ({ ok: false, error: reject(code) });
@@ -220,25 +221,10 @@ export function decodePayload(bytes: Uint8Array): Decoded {
     return fail("payload-not-json");
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return fail("payload-not-json");
-  // §10.3: a lone surrogate, escaped or not, in any string or member name is not a payload
-  if (hasLoneSurrogate(value)) return fail("payload-not-json");
+  // §10.3: a lone surrogate, escaped or not, in any string or member name is not a payload; judged as written
+  if (hasLoneSurrogate(text)) return fail("payload-not-json");
   if (hasNonWireNumber(text)) return fail("payload-float");
   return { ok: true, value };
-}
-
-/**
- * Whether any string or member name in `value` holds an unpaired surrogate, which `JSON.parse` lets through from an
- * escape such as `"\\ud83d"`.
- *
- * Spec: §10.3
- */
-export function hasLoneSurrogate(value: Json): boolean {
-  if (typeof value === "string") return /[\uD800-\uDFFF]/u.test(value); // with `u`, only an unpaired one matches
-  if (Array.isArray(value)) return value.some(hasLoneSurrogate);
-  if (value !== null && typeof value === "object") {
-    return Object.entries(value).some(([k, v]) => hasLoneSurrogate(k) || hasLoneSurrogate(v as Json));
-  }
-  return false;
 }
 
 /** True for a rejection verdict. */
