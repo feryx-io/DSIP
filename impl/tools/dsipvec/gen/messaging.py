@@ -2288,6 +2288,8 @@ def mls_layer_vectors():
          json.dumps({**ext, "version": 2 ** 53}).encode(), reject("payload-float"))
     conv("negative-zero", "-0 likewise.", json.dumps({**ext, "version": 0}).replace('"version": 0', '"version": -0').encode(),
          reject("payload-float"))
+    conv("nan", "NaN is no number of JSON: the data is not JSON, and not a float.",
+         json.dumps({**ext, "version": 0}).replace('"version": 0', '"version": NaN').encode(), reject("payload-not-json"))
     conv("missing-hub", "The hub is required.", json.dumps({"conversation": CONV, "kind": "group"}).encode(), reject("schema-invalid"))
 
     # --- AES-GCM formats: stored = nonce(12) ‖ ciphertext ‖ tag(16). Expected values come from pyca/cryptography;
