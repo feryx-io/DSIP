@@ -2348,14 +2348,13 @@ def check_conversation_bytes(data: bytes) -> dict:
     except UnicodeDecodeError:
         return reject("payload-not-utf8")
     try:
-        from .wire import parse_int
-        obj = json.loads(text, parse_int=parse_int)
-    except ValueError:
+        from .wire import loads_as_written
+        obj, bad_number, surrogate = loads_as_written(text)
+    except (ValueError, RecursionError):
         return reject("payload-not-json")
-    from .wire import has_lone_surrogate
-    if not isinstance(obj, dict) or has_lone_surrogate(obj):  # §10.3, spec-gap 188
+    if not isinstance(obj, dict) or surrogate:  # §10.3, spec-gap 188
         return reject("payload-not-json")
-    if has_float(obj):
+    if bad_number:
         return reject("payload-float")
     return check_conversation_ext(obj)
 

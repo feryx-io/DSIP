@@ -13,7 +13,7 @@ from typing import Any
 from .crypto import KeyPair, b64url_decode, b64url_encode
 from . import pq
 from .verdict import Verdict
-from .wire import parse_payload, DID_RE, _has_float as wire_has_float, parse_int as wire_parse_int
+from .wire import parse_payload, DID_RE, loads_as_written
 from . import ulid as ulid_mod
 
 REPLAY_WINDOW_S = 300          # §12.9
@@ -179,10 +179,10 @@ def verify_shape_and_header(envelope: Any) -> tuple[Verdict, tuple | None]:
     if prot_b is None or pay_b is None or sig_b is None:
         return Verdict.reject("envelope-shape"), None
     try:
-        header = json.loads(prot_b.decode("utf-8"), parse_int=wire_parse_int)
-    except (ValueError, UnicodeDecodeError):
+        header, bad_number, _ = loads_as_written(prot_b.decode("utf-8"))
+    except (ValueError, RecursionError):
         return Verdict.reject("header-invalid"), None
-    if wire_has_float(header):  # §10.3 (spec-gap 247): a header's numbers are held to the payload's rule
+    if bad_number:  # §10.3 (spec-gap 247): a header's numbers are held to the payload's rule
         return Verdict.reject("header-invalid"), None
     if not isinstance(header, dict) or not isinstance(header.get("alg"), str) or not isinstance(header.get("kid"), str):
         return Verdict.reject("header-invalid"), None
