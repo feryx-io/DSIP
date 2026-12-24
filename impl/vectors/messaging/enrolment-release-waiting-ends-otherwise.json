@@ -1,0 +1,211 @@
+{
+  "vector": "messaging/enrolment-release-waiting-ends-otherwise",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An enrolment whose release is waiting still ends by the operator, or for idleness, and then for that cause: nothing is left waiting.",
+  "spec_ref": [
+    "M§4.1",
+    "M§4.4"
+  ],
+  "context": {
+    "component": "enrolment",
+    "now": 1760000000,
+    "configured": [
+      "did:web:alice.example"
+    ],
+    "serve_any": 2,
+    "expire_idle": true,
+    "mls_retention_s": 1000
+  },
+  "input": {
+    "check": "enrolment-trace",
+    "steps": [
+      {
+        "event": {
+          "owner_op": {
+            "identity": "did:web:example.com:users:bob",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "id": "01K742SG0041EXMEJSTFY0873E"
+          }
+        }
+      },
+      {
+        "event": {
+          "owner_op": {
+            "identity": "did:web:carol.example",
+            "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "id": "01K742SG0037NNY7G8WCVB1HFW"
+          }
+        }
+      },
+      {
+        "event": {
+          "release": {
+            "identity": "did:web:example.com:users:bob",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "id": "01K742SG00JWQ8E3NXW8VWV0EB"
+          }
+        }
+      },
+      {
+        "event": {
+          "release": {
+            "identity": "did:web:carol.example",
+            "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "id": "01K742SG001K2BDY93N9D6TCDW"
+          }
+        }
+      },
+      {
+        "event": {
+          "operator_release": {
+            "identity": "did:web:example.com:users:bob"
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 1000
+        }
+      },
+      {
+        "event": {
+          "advance": 1
+        }
+      },
+      {
+        "event": {
+          "advance": 604800
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "enrolled": {
+              "identity": "did:web:example.com:users:bob"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob"
+          ],
+          "free": 1
+        }
+      },
+      {
+        "emit": [
+          {
+            "enrolled": {
+              "identity": "did:web:carol.example"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob",
+            "did:web:carol.example"
+          ],
+          "free": 0
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00JWQ8E3NXW8VWV0EB"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob",
+            "did:web:carol.example"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:example.com:users:bob": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+              "in_reply_to": "01K742SG001K2BDY93N9D6TCDW"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob",
+            "did:web:carol.example"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:example.com:users:bob": 1760604800,
+            "did:web:carol.example": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "released": {
+              "identity": "did:web:example.com:users:bob",
+              "cause": "operator"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:carol.example"
+          ],
+          "free": 1,
+          "ending": {
+            "did:web:carol.example": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "enrolled": [
+            "did:web:carol.example"
+          ],
+          "free": 1,
+          "ending": {
+            "did:web:carol.example": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "released": {
+              "identity": "did:web:carol.example",
+              "cause": "idle"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [],
+          "free": 2
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "enrolled": [],
+          "free": 2
+        }
+      }
+    ]
+  }
+}

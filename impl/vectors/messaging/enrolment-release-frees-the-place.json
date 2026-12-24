@@ -2,7 +2,7 @@
   "vector": "messaging/enrolment-release-frees-the-place",
   "format": 1,
   "kind": "messaging",
-  "description": "mailbox-config release: true is answered accepted, then the enrolment ends: everything held for the identity is deleted (released) and its place is free for the next identity. A released identity is not served; it enrols afresh, with nothing kept, only while the bound has room.",
+  "description": "mailbox-config release: true is answered accepted, and the enrolment ends T-Release (604,800 s) later (spec-gap 237; it ended at once): the place is not free meanwhile. Then everything held for the identity is deleted (released) and its place is free for the next identity. A released identity is not served; it enrols afresh, with nothing kept, only while the bound has room.",
   "spec_ref": [
     "M§4.1",
     "M§5.7"
@@ -50,6 +50,25 @@
           "owner_op": {
             "identity": "did:web:carol.example",
             "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "id": "01K742SG00FP4SF955XFP0VRX8"
+          }
+        }
+      },
+      {
+        "event": {
+          "advance": 604799
+        }
+      },
+      {
+        "event": {
+          "advance": 1
+        }
+      },
+      {
+        "event": {
+          "owner_op": {
+            "identity": "did:web:carol.example",
+            "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "id": "01K742SG00E3A48FEXNT7HXKCR"
           }
         }
@@ -70,6 +89,11 @@
             "device": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
             "id": "01K742SG00XMR82S6T5JQKE7GQ"
           }
+        }
+      },
+      {
+        "event": {
+          "advance": 604800
         }
       },
       {
@@ -124,7 +148,52 @@
               "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
               "in_reply_to": "01K742SG00MAJKEBP1VNZR8XHW"
             }
-          },
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:example.com:users:bob": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+              "in_reply_to": "01K742SG00FP4SF955XFP0VRX8",
+              "reason": "mailbox.not-served"
+            }
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:example.com:users:bob": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "enrolled": [
+            "did:web:example.com:users:bob"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:example.com:users:bob": 1760604800
+          }
+        }
+      },
+      {
+        "emit": [
           {
             "released": {
               "identity": "did:web:example.com:users:bob",
@@ -176,7 +245,20 @@
               "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
               "in_reply_to": "01K742SG00XMR82S6T5JQKE7GQ"
             }
-          },
+          }
+        ],
+        "state": {
+          "enrolled": [
+            "did:web:carol.example"
+          ],
+          "free": 0,
+          "ending": {
+            "did:web:carol.example": 1761209600
+          }
+        }
+      },
+      {
+        "emit": [
           {
             "released": {
               "identity": "did:web:carol.example",

@@ -7680,3 +7680,36 @@ judged the parsed value and accepted it; dsip-rs and impl-ts refused it. Also `N
 `mls-conversation-bytes`. Vectors (hand-authored): `envelope/payload-integer-repeated-member`,
 `envelope/payload-lone-surrogate-repeated-member`, `envelope/header-number-repeated-member`,
 `messaging/mls-conversation-bytes-nan`.
+
+## 237. M§4.1, M§5.7 — a release takes effect at once, and is one device's to ask
+
+**Found** 2026-12-20, reviewing M§4.1. **Decided (2026-12-22, user): (a).**
+
+M§4.1: on `release: true` the mailbox "deletes everything it holds for the identity (retained items, KeyPackages,
+blobs, group registrations, held introductions and grants, M§5.7 state)". Any one delegated device asks it, it takes
+effect at once and nothing brings the data back, so a single device's mistake, or a device no longer in its
+owner's hands and not yet revoked, decides what the identity keeps.
+
+Choices considered:
+
+- **(a)** a release takes effect after a wait: `accepted`, then deletion at T-Release (604,800 s) unless any device
+  of the identity sends `release: false` first; served as before meanwhile;
+- **(b)** the identity key authorises it: of no use where every device holds that key;
+- **(c)** stated only (M§15).
+
+**Chosen: (a).** M§4.1 "Release", M§5.7 `release` (`false` now cancels; otherwise still the same as absent), M§4.3
+`release_at` in the mailbox's `hello` while a release waits (a MUST; `hello` composition is not in the suite, so no
+vector pins it). Removing a sibling device from a group (M§7.3) stays as it is: M§12.4 needs any remaining device to
+be able to remove a lost one, and a removed device is re-added by a Welcome. Mailbox only; a client changes only to
+show `release_at` and cancel.
+
+This changes three vectors by hand (a release no longer emits `released` in its own step):
+`messaging/enrolment-release-frees-the-place`, `enrolment-admission-bound-first`,
+`enrolment-admission-not-applied-with-release`.
+
+Two sentences added when dsip-rs did it (2026-12-24): `release_at` travels in a `hello`, which a device that stays bound
+does not get again, so the mailbox sees to it that bound devices learn of a release and of its cancellation (M§4.1); and
+a device cancels at its user's word, not by itself (M§5.7). No vector: neither is modelled.
+
+Vectors (hand-authored): those three, `messaging/enrolment-release-cancelled`, `enrolment-release-asked-twice`,
+`enrolment-release-false-with-nothing-to-cancel`, `enrolment-release-waiting-ends-otherwise`.

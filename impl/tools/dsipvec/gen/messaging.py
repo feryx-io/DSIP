@@ -4232,8 +4232,14 @@ def enrolment_vectors():
     refs = ["M§4.1"]
     ctx = {"component": "enrolment", "now": NOW, "configured": [ALICE], "serve_any": 2}
 
-    def snap(*enrolled, free):
-        return {"enrolled": list(enrolled), "free": free}
+    def snap(*enrolled, free, ending=None):
+        return {"enrolled": list(enrolled), "free": free, **({"ending": ending} if ending else {})}
+
+    WAIT = 604800  # T-Release (M§4.1, spec-gap 237)
+    acc = lambda device, label: {"accepted": {"to": device, "in_reply_to": uid(label)}}
+
+    def cancel(identity, device, label):
+        return {"release_cancel": {"identity": identity, "device": device, "id": uid(label)}}
 
     def op(identity, device, label):
         return {"owner_op": {"identity": identity, "device": device, "id": uid(label)}}
@@ -4274,19 +4280,69 @@ def enrolment_vectors():
 
     # --- release
     out.append(trace("enrolment-release-frees-the-place",
-                     "mailbox-config release: true is answered accepted, then the enrolment ends: everything held for the "
+                     "mailbox-config release: true is answered accepted, and the enrolment ends T-Release (604,800 s) later "
+                     "(spec-gap 237; it ended at once): the place is not free meanwhile. Then everything held for the "
                      "identity is deleted (released) and its place is free for the next identity. A released identity is "
                      "not served; it enrols afresh, with nothing kept, only while the bound has room.",
                      refs + ["M§5.7"], T, {**ctx, "serve_any": 1}, [
                          (op(BOB, BPH, "r1"), enrolled(BOB), snap(BOB, free=0)),
                          (op(CAROL, CPH, "r2"), refused(CPH, "r2", "mailbox.not-served"), snap(BOB, free=0)),
-                         (release(BOB, BPH, "r3"), [{"accepted": {"to": BPH, "in_reply_to": uid("r3")}}, released(BOB, "owner")],
-                          snap(free=1)),
+                         (release(BOB, BPH, "r3"), [acc(BPH, "r3")], snap(BOB, free=0, ending={BOB: NOW + WAIT})),
+                         (op(CAROL, CPH, "r3b"), refused(CPH, "r3b", "mailbox.not-served"),
+                          snap(BOB, free=0, ending={BOB: NOW + WAIT})),
+                         ({"advance": WAIT - 1}, [], snap(BOB, free=0, ending={BOB: NOW + WAIT})),
+                         ({"advance": 1}, [released(BOB, "owner")], snap(free=1)),
                          (op(CAROL, CPH, "r4"), enrolled(CAROL), snap(CAROL, free=0)),
                          (op(BOB, BPH, "r5"), refused(BPH, "r5", "mailbox.not-served"), snap(CAROL, free=0)),
-                         (release(CAROL, CPH, "r6"), [{"accepted": {"to": CPH, "in_reply_to": uid("r6")}}, released(CAROL, "owner")],
-                          snap(free=1)),
+                         (release(CAROL, CPH, "r6"), [acc(CPH, "r6")], snap(CAROL, free=0, ending={CAROL: NOW + 2 * WAIT})),
+                         ({"advance": WAIT}, [released(CAROL, "owner")], snap(free=1)),
                          (op(BOB, BLA, "r7"), enrolled(BOB), snap(BOB, free=0)),
+                     ]))
+    out.append(trace("enrolment-release-cancelled",
+                     "Any device of the identity cancels a release that has not taken effect, with mailbox-config release: "
+                     "false: the enrolment goes on and nothing is deleted (spec-gap 237).", refs + ["M§5.7"], T, ctx, [
+                         (op(BOB, BPH, "c1"), enrolled(BOB), snap(BOB, free=1)),
+                         (release(BOB, BPH, "c2"), [acc(BPH, "c2")], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         (op(BOB, BLA, "c3"), [], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         ({"advance": 3600}, [], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         (cancel(BOB, BLA, "c4"), [acc(BLA, "c4"), {"release_cancelled": {"identity": BOB}}], snap(BOB, free=1)),
+                         ({"advance": WAIT}, [], snap(BOB, free=1)),
+                     ]))
+    out.append(trace("enrolment-release-asked-twice",
+                     "A second release does not move the time the first one set; a release after a cancelled one starts its "
+                     "own wait.", refs + ["M§5.7"], T, ctx, [
+                         (op(BOB, BPH, "t1"), enrolled(BOB), snap(BOB, free=1)),
+                         (release(BOB, BPH, "t2"), [acc(BPH, "t2")], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         ({"advance": 100}, [], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         (release(BOB, BLA, "t3"), [acc(BLA, "t3")], snap(BOB, free=1, ending={BOB: NOW + WAIT})),
+                         (cancel(BOB, BPH, "t4"), [acc(BPH, "t4"), {"release_cancelled": {"identity": BOB}}], snap(BOB, free=1)),
+                         (release(BOB, BPH, "t5"), [acc(BPH, "t5")], snap(BOB, free=1, ending={BOB: NOW + 100 + WAIT})),
+                         ({"advance": WAIT - 1}, [], snap(BOB, free=1, ending={BOB: NOW + 100 + WAIT})),
+                         ({"advance": 1}, [released(BOB, "owner")], snap(free=2)),
+                     ]))
+    out.append(trace("enrolment-release-false-with-nothing-to-cancel",
+                     "With no release waiting, release: false is the same as absent: an owner operation like any other. It "
+                     "emits nothing for a served identity, enrols another while there is room, and is refused at the bound.",
+                     refs + ["M§5.7"], T, {**ctx, "serve_any": 1}, [
+                         (cancel(ALICE, APH, "f1"), [], snap(free=1)),
+                         (cancel(BOB, BPH, "f2"), enrolled(BOB), snap(BOB, free=0)),
+                         (cancel(BOB, BPH, "f3"), [], snap(BOB, free=0)),
+                         (cancel(CAROL, CPH, "f4"), refused(CPH, "f4", "mailbox.not-served"), snap(BOB, free=0)),
+                     ]))
+    out.append(trace("enrolment-release-waiting-ends-otherwise",
+                     "An enrolment whose release is waiting still ends by the operator, or for idleness, and then for that "
+                     "cause: nothing is left waiting.", refs + ["M§4.4"], T,
+                     {**ctx, "expire_idle": True, "mls_retention_s": 1000}, [
+                         (op(BOB, BPH, "w1"), enrolled(BOB), snap(BOB, free=1)),
+                         (op(CAROL, CPH, "w2"), enrolled(CAROL), snap(BOB, CAROL, free=0)),
+                         (release(BOB, BPH, "w3"), [acc(BPH, "w3")], snap(BOB, CAROL, free=0, ending={BOB: NOW + WAIT})),
+                         (release(CAROL, CPH, "w4"), [acc(CPH, "w4")],
+                          snap(BOB, CAROL, free=0, ending={BOB: NOW + WAIT, CAROL: NOW + WAIT})),
+                         ({"operator_release": {"identity": BOB}}, [released(BOB, "operator")],
+                          snap(CAROL, free=1, ending={CAROL: NOW + WAIT})),
+                         ({"advance": 1000}, [], snap(CAROL, free=1, ending={CAROL: NOW + WAIT})),
+                         ({"advance": 1}, [released(CAROL, "idle")], snap(free=2)),
+                         ({"advance": WAIT}, [], snap(free=2)),
                      ]))
     out.append(trace("enrolment-release-configured-refused",
                      "A configured identity cannot release itself: refused mailbox.not-enrolled, nothing changes, and it "
@@ -4399,8 +4455,8 @@ def enrolment_vectors():
             ev["owner_op"]["admission"] = code
         return ev
 
-    def asnap(*enrolled, free, codes):
-        return {"enrolled": list(enrolled), "free": free, "codes": codes}
+    def asnap(*enrolled, free, codes, ending=None):
+        return {"enrolled": list(enrolled), "free": free, "codes": codes, **({"ending": ending} if ending else {})}
 
     actx = {"component": "enrolment", "now": NOW, "configured": [ALICE], "serve_any": 2,
             "admission": [{"code": CODE_1}, {"code": CODE_2, "uses": 2}]}
@@ -4448,8 +4504,9 @@ def enrolment_vectors():
                           asnap(BOB, free=0, codes={CODE_1: 0, CODE_2: 2})),
                          (aop(CAROL, CPH, "b3", CODE_2), refused(CPH, "b3", "mailbox.not-served"),
                           asnap(BOB, free=0, codes={CODE_1: 0, CODE_2: 2})),
-                         (release(BOB, BPH, "b4"), [{"accepted": {"to": BPH, "in_reply_to": uid("b4")}}, released(BOB, "owner")],
-                          asnap(free=1, codes={CODE_1: 0, CODE_2: 2})),
+                         (release(BOB, BPH, "b4"), [{"accepted": {"to": BPH, "in_reply_to": uid("b4")}}],
+                          asnap(BOB, free=0, codes={CODE_1: 0, CODE_2: 2}, ending={BOB: NOW + 604800})),
+                         ({"advance": 604800}, [released(BOB, "owner")], asnap(free=1, codes={CODE_1: 0, CODE_2: 2})),
                          (aop(CAROL, CPH, "b5", CODE_2), enrolled(CAROL), asnap(CAROL, free=0, codes={CODE_1: 0, CODE_2: 1})),
                      ]))
     out.append(trace("enrolment-admission-served-identity-spends-nothing",
@@ -4466,14 +4523,15 @@ def enrolment_vectors():
         return ev
     out.append(trace("enrolment-admission-not-applied-with-release",
                      "In a release the code is not applied: an identity the mailbox does not serve is refused "
-                     "mailbox.not-served and nothing is spent (a release never enrols); an enrolled one is released and "
-                     "nothing is spent.", arefs + ["M§5.7"], T, actx, [
+                     "mailbox.not-served and nothing is spent (a release never enrols); an enrolled one is released, after "
+                     "the wait (spec-gap 237), and nothing is spent.", arefs + ["M§5.7"], T, actx, [
                          (arelease(BOB, BPH, "n1", CODE_1), refused(BPH, "n1", "mailbox.not-served"),
                           asnap(free=2, codes={CODE_1: 1, CODE_2: 2})),
                          (aop(CAROL, CPH, "n2", CODE_2), enrolled(CAROL), asnap(CAROL, free=1, codes={CODE_1: 1, CODE_2: 1})),
                          (arelease(CAROL, CPH, "n3", CODE_1),
-                          [{"accepted": {"to": CPH, "in_reply_to": uid("n3")}}, released(CAROL, "owner")],
-                          asnap(free=2, codes={CODE_1: 1, CODE_2: 1})),
+                          [{"accepted": {"to": CPH, "in_reply_to": uid("n3")}}],
+                          asnap(CAROL, free=1, codes={CODE_1: 1, CODE_2: 1}, ending={CAROL: NOW + 604800})),
+                         ({"advance": 604800}, [released(CAROL, "owner")], asnap(free=2, codes={CODE_1: 1, CODE_2: 1})),
                      ]))
 
     # --- the wire field (M§5.7)

@@ -146,7 +146,15 @@ grants, M§5.7 state), closes the identity's bindings, and frees its place. A la
 nothing kept.
 
 - **Release.** A device of the identity sends `mailbox-config` with `release: true` (M§5.7). The mailbox answers
-  `accepted` and then ends the enrolment. A configured identity cannot be released this way: the mailbox refuses
+  `accepted` and ends the enrolment **T-Release (604,800 s) later** *(2.0, spec-gap 237; it ended at once)*: what a
+  release deletes cannot be brought back, and it is asked by one device, so the wait is the time the identity's
+  other devices have to notice. Until then the mailbox serves the identity exactly as before, and any device of the
+  identity cancels the release with `mailbox-config` `release: false`. A second `release: true` does not move the
+  time. While a release waits, the mailbox says so to every device of the identity that binds (`release_at`, M§4.3).
+  A device that is already bound MUST learn of it too, and of its cancellation: a mailbox that has no other way ends the
+  binding of the identity's other devices once when a release begins to wait and once when it is cancelled, and they are
+  told as they bind again.
+  A device whose delegation has ended asks nothing of the mailbox, a release included (M§4.3, spec-gap 234). A configured identity cannot be released this way: the mailbox refuses
   `mailbox.not-enrolled` and changes nothing; its operator ends it. A device SHOULD release only once its identity no
   longer advertises this mailbox (M§4.2), because the hubs of its groups find the new mailbox, or none, at their next
   delivery (M§6.5 rule 5). Released while still advertised, every later delivery is refused
@@ -289,7 +297,7 @@ The mailbox's `hello` `capabilities` object carries a `mailbox` member:
 Values are informative (§13.2 capability rule); enforcement is server-side. `enrolment` (1.0, spec-gap 185) says how an
 identity the mailbox does not serve comes to be served (M§4.1): `open` (it enrols by its first owner operation while
 the bound has room), `admission` (only with an admission code), or `closed` (only identities its operator configures).
-Absent says nothing; a device then learns it from the refusal.
+Absent says nothing; a device then learns it from the refusal. `release_at` *(2.0, spec-gap 237)* is present, in a `hello` to a device of an identity whose release is waiting (M§4.1), and is the time (integer seconds) that release takes effect: a mailbox MUST send it, since it is how the identity's other devices learn of a release in time to cancel it.
 
 ### M§4.4 Modes and retention
 
@@ -757,8 +765,11 @@ An owner device configures its own mailbox:
   them from then on (§19.4 "revocation is local policy at the granting side" — this is its
   propagation to the mailbox).
 - `release` (v0.16, spec-gap 130): `true` ends the identity's enrolment at this mailbox (M§4.1). The mailbox answers
-  `accepted`, then deletes everything it holds for the identity; the other fields of the same message are not applied.
-  A configured identity is refused `mailbox.not-enrolled`. `false` is the same as absent.
+  `accepted`, and T-Release later deletes everything it holds for the identity (M§4.1; 2.0, spec-gap 237); the other
+  fields of the same message are not applied. A configured identity is refused `mailbox.not-enrolled`. `false` cancels
+  a release that has not taken effect (answered `accepted`, its other fields applied as usual) and is otherwise the
+  same as absent. A device that sees a release it did not ask for (M§4.3: the mailbox's `hello` to a device of an
+  identity whose release is waiting carries `release_at`, the time it takes effect) SHOULD tell its user, and cancel when the user says so. It does not cancel by itself: an identity with two devices could then never be released.
 - `admission` (1.0, spec-gap 185): an admission code (string, 1–256 characters, opaque), which enrols an identity the
   mailbox does not serve at a mailbox that admits by code (M§4.1). Sent only to a mailbox whose `hello` says
   `enrolment: "admission"` (M§4.3). Ignored, and nothing spent, for an identity already served; not applied with
