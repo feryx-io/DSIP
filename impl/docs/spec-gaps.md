@@ -7713,3 +7713,27 @@ a device cancels at its user's word, not by itself (M§5.7). No vector: neither 
 
 Vectors (hand-authored): those three, `messaging/enrolment-release-cancelled`, `enrolment-release-asked-twice`,
 `enrolment-release-false-with-nothing-to-cancel`, `enrolment-release-waiting-ends-otherwise`.
+
+## 248. M§12.2, M§15.2 — what a restored archive record is worth
+
+**Found** 2026-12-20, reviewing the Messaging Profile. **Decided (2026-12-22, user): (d).**
+
+M§15.2 said what the archive costs in confidentiality and nothing about its integrity. A record is sealed under a key
+every device of the identity holds, `sender` is a member of it, and a mailbox keeps the first record per
+(`ref_group`, `ref_seq`), whether or not the group has reached that `seq`. What M§6.10 says about who sent a message
+is about MLS items, and nothing said it stops there.
+
+Choices considered:
+
+- **(a)** a mailbox refuses a record whose `ref_seq` is above the highest it has stored for the group. Does not work
+  as the profile stands: the hub fans out to the **primary** mailbox only (M§6.5 rule 5) and a record goes to every
+  mailbox (M§12.2), so a secondary mailbox, or one the identity just moved to, would refuse valid history;
+- **(a″)** the deposit carries the hub's `accepted` for that `seq`: a wire change at every client, and it shows only
+  that the `seq` was reached, not what was sent or by whom;
+- **(b)** the archiving device signs the record: names the sibling that wrote it, still that sibling's word for
+  `sender`, at about 4.5 KB a record;
+- **(c)** keep the MLS bytes: not verifiable later, since the epoch's keys are gone by design;
+- **(d)** say it.
+
+**Chosen: (d).** M§15.2 "What restored history is worth". No behaviour changes, so there are no vectors. History that
+can be proved to others would need the original sender's signature kept, which is a design of its own.

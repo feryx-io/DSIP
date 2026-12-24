@@ -2140,6 +2140,14 @@ recovery arrangement, reads all archive records under that key held by any mailb
 keeps MLS forward secrecy end to end and has no history. Clients MUST explain the difference when
 the user chooses.
 
+*(2.0, spec-gap 248)* **What restored history is worth.** Every device of an identity holds the archive key, and
+an archive record's `sender` and `sender_device` are members a device wrote, not a signature by the sender. Restored
+history is therefore the word of the identity's own devices, and no stronger than the weakest holder of the
+archive key: a record can state content its `sender` never sent, and since a mailbox keeps the first record
+per (`ref_group`, `ref_seq`) (M§12.2), one deposited ahead of the item it names stands in place of the true one.
+A record proves nothing to a third party about who sent it. What M§6.10 says of an item received over MLS does not
+hold for a record restored from the archive.
+
 ### M§15.3 Hub powers
 
 A hub can withhold, delay, or refuse fan-out for a group it hosts. It cannot forge, read, or
