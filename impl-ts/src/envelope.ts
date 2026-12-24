@@ -616,14 +616,33 @@ export function encodedSize(envelope: Json): number {
 }
 
 /**
+ * The value a text frame holds, or `undefined` when it is no JSON text as §10.3 has it, which `envelope-shape` refuses.
+ *
+ * Spec: §10.2, §10.3 (2.0, spec-gap 255) — the envelope names each of its members once, compared with escapes decoded;
+ * a text that names one twice is refused before a signature is computed.
+ * Impl: a number that is not of the wire format needs no check here, since an envelope that holds any number fails its shape.
+ */
+function readFrame(frame: string): Json | undefined {
+  try {
+    const value = JSON.parse(frame) as Json;
+    return hasSoundStrings(frame) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Verify a received envelope: stages 1–14, first failure wins.
  *
- * `frame`, when given, is the exact text frame the envelope arrived in (§13.2 size cap).
+ * `frame`, when given, is the exact text frame the envelope arrived in: its size is held to the §13.2 cap, and the
+ * envelope is read from it (§10.2; 2.0, spec-gap 255), `received` being what some parser made of it.
  */
-export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
+export function verifyEnvelope(received: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
   if (frame !== undefined && Buffer.byteLength(frame, "utf8") > MAX_FRAME_BYTES) {
     return reject("frame-too-large", "transport.envelope-too-large");
   }
+  const envelope = frame === undefined ? received : readFrame(frame);
+  if (envelope === undefined) return reject("envelope-shape");
   const opened = open(envelope, keySources(ctx));
   if (isReject(opened)) return opened;
   const core = decodeCore(opened.bytes);
