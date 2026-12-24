@@ -650,9 +650,11 @@ export function verifyEnvelope(received: Json, ctx: ReceiverContext, schemas: Sc
   const bound = bindAndWindow(opened, core, ctx, opened.sources);
   if (isReject(bound)) return bound;
 
+  // §19.4 (2.0, spec-gap 255): an introduction's cap is of the text received, where there is one
+  const size = ctx.encoded_size ?? encodedSize(frame ?? envelope);
   const verdict = checkPayload(
     core.payload,
-    { ...ctx, signer_kid: opened.kid, encoded_size: ctx.encoded_size ?? encodedSize(envelope) },
+    { ...ctx, signer_kid: opened.kid, encoded_size: size },
     schemas,
   );
   if (verdict.verdict === "reject") return verdict;
