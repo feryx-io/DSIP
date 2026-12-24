@@ -1079,6 +1079,8 @@ names, and no others: a delegation one of them could cover was verified with the
 always among these, and a revocation in a bundle that carries no record of the subject is verified all the same. The
 node's own held revocations are verified with the same records.
 
+What a node does when its store is full (Hints Profile §4, spec-gap 245) is not a verdict and has no vector.
+
 **Which bundles a node keeps** (Hints Profile §4, spec-gap 244), `input.check: "bundle-store"`: a trace, with no
 envelope. `context.now` is the clock at the start. `input.steps` are, each one of: `{"put_bundle": {subject, name}}` (a
 bundle that passed its check; `name` stands for its name and is any string), `{"put_hint": {subject, credentials,
