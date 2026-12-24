@@ -88,6 +88,9 @@ class Relay:
             self.attempts[a.session] = a
         elif ev["relay"] == "bind":
             device, identity = ev["device"], ev["identity"]
+            was = self.devices.get(device)
+            if was is not None and was != identity:
+                self.unbind(device, was)  # §13.2 (spec-gap 250): the newer connection ends the older one's binding
             self.bindings.setdefault(identity, set()).add(device)
             self.devices[device] = identity
             self.until.pop(device, None)  # a `hello` replaces the prior binding, and its end
@@ -122,6 +125,8 @@ class Relay:
             raise ValueError(ev)
 
     def unbind(self, device: str, identity: str) -> None:
+        if device not in self.bindings.get(identity, set()):
+            return  # an older connection, replaced since, closes: its binding ended then (§13.2, spec-gap 250)
         self.bindings.get(identity, set()).discard(device)
         self.until.pop(device, None)
         self.last_bound[device] = self.now

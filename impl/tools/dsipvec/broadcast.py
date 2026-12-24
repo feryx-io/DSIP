@@ -44,7 +44,7 @@ class Authority:
         self.retention = ctx.get("offline_retention_s", 86400)
         # (subject, device, audience) → the device's current record for that audience (P§3, P§6; "" = no audience)
         self.records: dict[tuple[str, str, str], dict] = {}
-        self.grace_until: dict[str, int] = {}        # device → when its records are dropped, after an unbind (P§3)
+        self.grace_until: dict[tuple[str, str], int] = {}  # (identity, device) → when its records are dropped, after an unbind (P§3)
         self.last_accepted: dict[tuple[str, str], int] = {}  # (device, audience) → its last accepted record (P§8, P§6)
         self.revoked: dict[tuple[str, str], int] = {}  # (granting identity, grant id) → the grant's valid_until (P§7)
         self.grace = ctx.get("presence_grace", PRESENCE_GRACE_S)  # P§8 T-Presence-Grace, the authority's choice
@@ -76,27 +76,19 @@ class Authority:
             self.unbound_at |= {identity: self.now for identity, devices in self.bound.items() if devices}
             for identity in sorted(self.bound):
                 for device in sorted(self.bound[identity]):
-                    if self.holds_record(identity, device) and device not in self.grace_until:
-                        if self.grace == 0:
-                            self.drop_device(identity, device)
-                        else:
-                            self.grace_until[device] = self.now + self.grace
+                    self.start_grace(identity, device)
             self.bound = {}
         elif "relay" in event:
             identity, device = event["identity"], event["device"]
             if event["relay"] == "bind":
+                # §13.2 (spec-gap 250): a device is bound for one identity; its newer connection ends an older one's binding
+                other = next((i for i, devices in self.bound.items() if device in devices and i != identity), None)
+                if other is not None:
+                    self.end_binding(other, device)
                 self.bound.setdefault(identity, set()).add(device)
-                self.grace_until.pop(device, None)  # P§3: back within the grace, the record stays
+                self.grace_until.pop((identity, device), None)  # P§3: back within the grace, the record stays
             elif event["relay"] == "unbind":
-                if self.bound.get(identity) == {device}:
-                    self.unbound_at[identity] = self.now
-                self.bound.get(identity, set()).discard(device)
-                if self.holds_record(identity, device) and device not in self.grace_until:
-                    # P§3: the records outlive the binding by T-Presence-Grace, from the first unbind; 0 drops them now
-                    if self.grace == 0:
-                        self.drop_device(identity, device)
-                    else:
-                        self.grace_until[device] = self.now + self.grace
+                self.end_binding(identity, device)
             # P§3, P§6: a binding change notifies only the subscriptions whose body it changes
             self.presence_changed(identity)
         else:
@@ -208,11 +200,29 @@ class Authority:
     def holds_record(self, subject: str, device: str) -> bool:
         return any(s == subject and d == device for (s, d, _) in self.records)
 
+    def start_grace(self, identity: str, device: str) -> None:
+        """P§3: the records outlive the binding by T-Presence-Grace, from the first unbind; 0 drops them now."""
+        if self.holds_record(identity, device) and (identity, device) not in self.grace_until:
+            if self.grace == 0:
+                self.drop_device(identity, device)
+            else:
+                self.grace_until[(identity, device)] = self.now + self.grace
+
+    def end_binding(self, identity: str, device: str) -> None:
+        """§13.2, P§3: the device is no longer bound for the identity, whose subscribers hear of it if their body changed."""
+        if any(device in devices for i, devices in self.bound.items() if i != identity):
+            return  # an older connection, replaced since, closes: its binding ended then (spec-gap 250)
+        if self.bound.get(identity) == {device}:
+            self.unbound_at[identity] = self.now
+        self.bound.get(identity, set()).discard(device)
+        self.start_grace(identity, device)
+        self.presence_changed(identity)
+
     def drop_device(self, subject: str, device: str) -> None:
         """P§3: a device whose grace ran out loses every record, and their seqs are forgotten."""
         for key in [k for k in self.records if k[0] == subject and k[1] == device]:
             del self.records[key]
-        self.grace_until.pop(device, None)
+        self.grace_until.pop((subject, device), None)
 
     def presence_body(self, subject: str, sub: dict | None = None) -> dict:
         """P§3, P§6: over the records `sub` sees, the assertion for the bound devices that hold none of them, and those
@@ -360,7 +370,7 @@ class Authority:
         for (subject, device, audience), rec in sorted(self.records.items()):
             if (subject, device, audience) not in self.records:
                 continue  # dropped with its device's other records
-            if self.grace_until.get(device, self.now + 1) <= self.now:
+            if self.grace_until.get((subject, device), self.now + 1) <= self.now:
                 self.drop_device(subject, device)
                 changed.add(subject)
             elif rec["expires_at"] <= self.now:
@@ -382,8 +392,8 @@ class Authority:
         for (subject, device, audience), r in sorted(self.records.items()):
             snap = {"seq": r["seq"], **({"state": r["state"]} if "state" in r else {"kid": r["kid"]}),
                     "expires_at": r["expires_at"]}
-            if device in self.grace_until:
-                snap["grace_until"] = self.grace_until[device]
+            if (subject, device) in self.grace_until:
+                snap["grace_until"] = self.grace_until[(subject, device)]
             out.setdefault(subject, {})[f"{device}/{audience}" if audience else device] = snap
         return out
 

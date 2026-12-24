@@ -96,7 +96,8 @@ export class Relay {
     } else if (e["relay"] === "bind") {
       this.bind(e["device"] as string, e["identity"] as string, e["until"] as number | undefined);
     } else if (e["relay"] === "unbind") {
-      this.unbind(e["device"] as string);
+      // spec-gap 250: an unbind naming an identity the device is not bound for (a connection already replaced) does nothing
+      if (this.bound.get(e["device"] as string) === e["identity"]) this.unbind(e["device"] as string);
     } else if (e["relay"] === "revoked") {
       // §7.4 (spec-gap 234): a revocation that covers a bound device's delegation ends that binding at once;
       // nothing for a device not bound
@@ -247,10 +248,13 @@ export class Relay {
 
   /**
    * Spec: §13.2 — a `hello` on an established connection replaces the prior binding.
+   * Spec: §13.2 (2.0, spec-gap 250) — a device has one binding: when the new `hello` names another identity, the
+   * binding for the earlier one "ends at that instant as if its connection had closed".
    * Spec: §7.4 (2.0, spec-gap 234) — and with it the binding's end: `until` is the new delegation's `expires_at`;
    * without one the binding has no end in the trace.
    */
   private bind(device: string, identity: string, until?: number): void {
+    if (this.bound.get(device) !== identity) this.unbind(device);
     this.bound.set(device, identity);
     if (until === undefined) this.boundUntil.delete(device);
     else this.boundUntil.set(device, until);

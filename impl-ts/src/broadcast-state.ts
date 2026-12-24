@@ -91,6 +91,11 @@ function recordKey(device: string, audience: string | undefined): string {
   return audience === undefined ? device : `${device}/${audience}`;
 }
 
+/** The key a grace is held under: the identity the ended binding was for, and the device. Spec: P§3, §13.2 (spec-gap 250) */
+function graceKey(identity: string, device: string): string {
+  return `${identity}\n${device}`;
+}
+
 /** P§6 order: by device, then by audience, a record without one first. */
 function recordOrder(a: PresenceRecord, b: PresenceRecord): number {
   const d = byCodePoint(a.device, b.device);
@@ -117,7 +122,10 @@ export class Authority {
    */
   private readonly lastEnded = new Map<string, number>();
   private readonly records = new Map<string, Map<string, PresenceRecord>>(); // subject → recordKey → record
-  /** device → when its unbind grace runs out. Spec: P§3, P§6 — the grace is per device. */
+  /**
+   * {@link graceKey} → when the unbind grace runs out. Spec: P§3, P§6 — the grace is per device.
+   * Spec: §13.2 (2.0, spec-gap 250) — and of the binding that ended: a binding for another identity does not cancel it.
+   */
   private readonly graceUntil = new Map<string, number>();
   private readonly lastAccepted = new Map<string, number>(); // recordKey → when its last record was accepted
   /** `target identity \n grant id` → the grant's `valid_until`. Spec: P§7 */
@@ -169,7 +177,7 @@ export class Authority {
         if (held.size === 0) continue;
         presence[subject] = Object.fromEntries(
           [...held].map(([key, r]) => {
-            const grace = this.graceUntil.get(r.device);
+            const grace = this.graceUntil.get(graceKey(subject, r.device));
             const form: JsonObject = r.state !== undefined ? { state: r.state } : { kid: r.kid! };
             return [key, { seq: r.seq, ...form, expires_at: r.expires_at, ...(grace !== undefined ? { grace_until: grace } : {}) }];
           }),
@@ -304,15 +312,15 @@ export class Authority {
     for (const [key, until] of this.revoked) if (until <= this.now) this.revoked.delete(key);
     // P§3, P§6: each record past its expires_at, and every record of a device whose unbind grace has run out,
     // is dropped and its seq forgotten.
-    for (const held of this.records.values()) {
+    for (const [subject, held] of this.records) {
       for (const [key, r] of [...held]) {
-        const grace = this.graceUntil.get(r.device);
+        const grace = this.graceUntil.get(graceKey(subject, r.device));
         if (r.expires_at <= this.now || (grace !== undefined && grace <= this.now)) held.delete(key);
       }
     }
     // P§3: the grace is the device's, from its first unbind; it outlives a record that expires meanwhile, so a record
     // accepted within it is still dropped when it runs out.
-    for (const [device, until] of this.graceUntil) if (until <= this.now) this.graceUntil.delete(device);
+    for (const [key, until] of this.graceUntil) if (until <= this.now) this.graceUntil.delete(key);
     // §9.3, §13.3 (spec-gap 249): at exactly `offline_retention_s` after its last binding ended a target is still known.
     const retention = this.ctx.offline_retention_s ?? OFFLINE_RETENTION_DEFAULT_S;
     for (const [identity, ended] of this.lastEnded) if (this.now - ended > retention) this.lastEnded.delete(identity);
@@ -324,31 +332,49 @@ export class Authority {
    * Spec: P§3, P§6 — an unbound device keeps its records for T-Presence-Grace (0 drops them at the unbind),
    * counted from the first unbind; a bind within the grace keeps them as if the device had never left. The grace
    * is per device and covers all of its records. Subscribers hear only a changed body.
-   * Spec: §9.3, §13.3 (2.0, spec-gap 249) — the end of a binding starts its identity's retention window; an unbind
-   * of a device that is not bound ends nothing.
-   * Spec: §13.2 — a new binding of a device replaces its prior one, which ends then when it was for another identity.
+   * Spec: §13.2 (2.0, spec-gap 250) — a device has one binding: a bind for another identity first ends the earlier
+   * one as its unbind would, its notifies first; an unbind of the earlier one after that does nothing.
+   * Impl (spec-gap 250): an unbind of a device with no binding at all ends none, but starts the grace of the records it published
+   * for that identity (P§3 speaks of "a device that unbinds"; the vectors README, of "a device holding a record").
    */
   private bindingChange(e: JsonObject): void {
     const identity = e["identity"] as string;
     const device = e["device"] as string;
-    const held = this.records.get(identity);
-    const holds = held !== undefined && [...held.values()].some((r) => r.device === device);
     const before = this.bound.get(device);
-    if (before !== undefined && (e["relay"] === "unbind" || before !== identity)) this.lastEnded.set(before, this.now);
     if (e["relay"] === "bind") {
+      if (before !== undefined && before !== identity) this.unbind(device, before);
       this.bound.set(device, identity);
-      this.graceUntil.delete(device);
-    } else {
-      this.bound.delete(device);
-      // P§3: the grace runs from the first unbind; a further unbind while it runs changes nothing.
-      if (holds && !this.graceUntil.has(device)) {
-        const grace = this.ctx.presence_grace ?? PRESENCE_GRACE_DEFAULT_S;
-        if (grace === 0) {
-          for (const [key, r] of [...held!]) if (r.device === device) held!.delete(key);
-        } else this.graceUntil.set(device, this.now + grace);
-      }
+      this.graceUntil.delete(graceKey(identity, device));
+      this.notifyChanged();
+    } else if (before === identity) {
+      this.unbind(device, identity);
+    } else if (before === undefined) {
+      this.startGrace(device, identity);
+      this.notifyChanged();
     }
+  }
+
+  /**
+   * End a device's binding: its records there enter their grace, and the identity's retention window starts.
+   * Spec: §9.3, §13.3 (2.0, spec-gap 249) — the window runs from the end of the identity's last binding.
+   */
+  private unbind(device: string, identity: string): void {
+    this.bound.delete(device);
+    this.lastEnded.set(identity, this.now);
+    this.startGrace(device, identity);
     this.notifyChanged();
+  }
+
+  /** Spec: P§3 — the grace runs from the first unbind; 0 drops the device's records at once. */
+  private startGrace(device: string, identity: string): void {
+    const held = this.records.get(identity);
+    const mine = [...(held ?? [])].filter(([, r]) => r.device === device);
+    const key = graceKey(identity, device);
+    if (mine.length > 0 && !this.graceUntil.has(key)) {
+      const grace = this.ctx.presence_grace ?? PRESENCE_GRACE_DEFAULT_S;
+      if (grace === 0) for (const [k] of mine) held!.delete(k);
+      else this.graceUntil.set(key, this.now + grace);
+    }
   }
 
   /**
@@ -367,7 +393,7 @@ export class Authority {
   private restart(): void {
     // Subscriptions first: with none left, the unbinds below have nobody to notify.
     this.subscriptions = [];
-    for (const [device, identity] of [...this.bound]) this.bindingChange({ relay: "unbind", device, identity });
+    for (const [device, identity] of [...this.bound]) this.unbind(device, identity);
   }
 
   /**

@@ -783,6 +783,50 @@ def admission_vectors() -> list[dict]:
         step({"recv": rm}, [notify(rm, 1, offline)]),
     ]))
     out[-1]["context"]["offline_retention_s"] = 3600
+    # --- §13.2 (spec-gap 250): a newer binding of the device, for another identity, ends the older one
+    rb_m, rb_b = subscribe("rb-m", grants=[sn_m], target=MAL), subscribe("rb-b", grants=[grant("rb-g")])
+    rb_r = rec("rb-r")
+    avail = {"event": "presence", "state": "available"}
+    out.append(trace("presence-newer-binding-replaces-another-identitys",
+                     "Bob's phone, bound for Bob with a record published, binds for Mallory. Bob's binding ends then: his "
+                     "record goes on through the grace (60 s) and is dropped at its end, the new binding not cancelling it, "
+                     "and Mallory is asserted available. The replaced connection closing later changes nothing (§13.2, P§3, "
+                     "spec-gap 250).", ["§13.2", "P§3"], [
+        link("bind", DPH, MAL),
+        bind(),
+        step({"recv": rb_b}, [notify(rb_b, 1, body("available"))]),
+        step({"recv": rb_r}, [notify(rb_b, 2, body("offline", rb_r))]),
+        link("unbind", DPH, MAL),
+        step({"recv": rb_m}, [notify(rb_m, 1, offline)]),
+        step({"relay": "bind", "device": BPH, "identity": MAL}, [notify(rb_m, 2, avail)]),
+        adv(30),
+        link("unbind", BPH, BOB),
+        adv(29),
+        adv(1, [notify(rb_b, 3, body("offline"))]),
+    ]))
+    out.append(trace("presence-unbind-of-a-replaced-binding-does-nothing",
+                     "Bob's phone is bound for Mallory and publishes for Bob, whose device it still is. An unbind naming Bob "
+                     "is an older connection closing: his binding ended when the newer one began, so no grace starts and the "
+                     "record stays for its own lifetime (§13.2, P§3, spec-gap 250).", ["§13.2", "P§3"], [
+        bind(),
+        link("bind", BPH, MAL),
+        step({"recv": rb_r}, []),
+        step({"recv": rb_b}, [notify(rb_b, 1, body("offline", rb_r))]),
+        link("unbind", BPH, BOB),
+        adv(299),
+        adv(1, [notify(rb_b, 2, body("offline"))]),
+    ]))
+    rb_b2 = subscribe("rb-b2", grants=[grant("rb-g")])
+    out.append(trace("presence-newer-binding-notifies-the-identity-it-left",
+                     "With no record held, the assertion changes for both: Bob's subscriber hears offline, then Mallory's "
+                     "hears available (§13.2, spec-gap 250).", ["§13.2", "§9.3"], [
+        link("bind", DPH, MAL),
+        link("unbind", DPH, MAL),
+        bind(),
+        step({"recv": rb_b2}, [notify(rb_b2, 1, body("available"))]),
+        step({"recv": rb_m}, [notify(rb_m, 1, offline)]),
+        step({"relay": "bind", "device": BPH, "identity": MAL}, [notify(rb_b2, 2, body("offline")), notify(rb_m, 2, avail)]),
+    ]))
     # --- §9.3 (spec-gap 238): a class the authority does not serve contributes nothing
     def classes(label, events, frm=APH, grants=(), target=BOB, at=NOW):
         return {**subscribe(label, frm=frm, grants=grants, target=target, at=at), "events": events}
