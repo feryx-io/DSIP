@@ -113,6 +113,11 @@ def vectors() -> list[dict]:
     num("two-to-the-64", "2^64, which no 64-bit integer holds.", "18446744073709551616")
     num("exponent", "1e3 is the integer 1000 written with an exponent: not the wire format's integer.", "1e3")
     num("negative-zero", "-0 is not written as the wire format writes zero.", "-0")
+    num("repeated-member", "The first of two members with one name holds 1e3 and the last an integer. A parser that keeps "
+        "the last never shows the first: the text is what is judged, and it is refused.", '{"n": 1e3, "n": 1}')
+    out.append(env_vector("payload-lone-surrogate-repeated-member", "Nor a string in the first of two members with one name, "
+                          "which a parser that keeps the last never shows.", ["§10.3"],
+                          raw_intro("ls-twice", '"x":"\\ud83d","x":"hi"'), reject("payload-not-json")))
     edge = json.dumps(inv)
     assert edge.count(f'"issued_at": {NOW}') == 1
     out.append(env_vector("payload-integer-largest", "issued_at is 2^53−1, the largest integer of the wire format: the "
@@ -125,6 +130,12 @@ def vectors() -> list[dict]:
              reject("header-invalid")),
             ("float", "A float in the protected header.", 1.5, reject("header-invalid"))):
         out.append(env_vector(f"header-number-{vid}", desc, ["§10.3", "§10.2"], E.sign(inv, ap, ap.kid, {"x-count": x}), exp))
+    prot = E.b64url_encode(E.encode_payload(E.protected_header(ap.kid)).replace(b"{", b'{"x-count":1e3,"x-count":1,', 1))
+    pay = E.b64url_encode(E.encode_payload(inv))
+    out.append(env_vector("header-number-repeated-member", "The first of two members with one name holds 1e3 and the last an "
+                          "integer: the header too is judged as written.", ["§10.3", "§10.2"],
+                          {"protected": prot, "payload": pay, "signature": E.b64url_encode(ap.sign(f"{prot}.{pay}".encode("ascii")))},
+                          reject("header-invalid")))
     out.append(env_vector("payload-not-utf8", "Payload bytes are not valid UTF-8.", ["§10.3"],
                           E.sign_bytes(b'{"type":"invite","x":"\xff\xfe"}', F.KEYS["alice-phone"], F.kid("alice-phone")),
                           reject("payload-not-utf8")))
