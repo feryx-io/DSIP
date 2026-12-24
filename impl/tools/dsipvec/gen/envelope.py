@@ -358,6 +358,27 @@ def vectors() -> list[dict]:
                           "Introduction validity one second over the 604,800 s cap is rejected: the cap bounds how long "
                           "its id stays replay-tracked (Impl: spec-gap 31).", ["§19.4", "§12.9"],
                           signed(over, "carol-phone"), reject("introduction-validity")))
+    # --- held grants (§19.4; spec-gap 254): the same bounds as an introduction's
+    def grant_env(name, desc, issued, expires, expect, refs=("§19.4", "§12.9"), **kw):
+        g = {"dsip": F.VERSION, "type": "grant", "id": uid(name, issued), "session": uid("intro-of-" + name, issued),
+             "from": F.did("carol-phone"), "to": F.did("bob-phone"), "scope": ["dsip.invite"],
+             "valid_until": issued + 31536000, "issued_at": issued, "expires_at": expires}
+        ctx = default_context(seen_ids=[g["id"]]) if kw.get("seen") else None
+        out.append(env_vector(name, desc, list(refs), signed(g, "carol-phone"), expect, ctx=ctx))
+    took = accept(type="grant", signer=carol, identity=carol)
+    grant_env("grant-valid-7-day", "Grant with the maximum 7-day delivery validity (spec-gap 254).", NOW, NOW + 604800, took)
+    grant_env("grant-held-accepted", "Grant delivered two days after signing, inside its 7-day delivery validity: the 300 s age "
+              "bound does not apply to grants (spec-gap 254).", held_at, held_at + 604800, took, refs=("§19.4", "§12.9", "§13.3"))
+    grant_env("grant-held-replayed", "A held grant whose id was already seen is a duplicate: grant ids are tracked until "
+              "expires_at (spec-gap 254).", held_at, held_at + 604800, reject("duplicate-id"), seen=True)
+    grant_env("grant-held-at-expiry", "Held grant delivered at exactly its expires_at is expired, though its valid_until is a "
+              "year off: valid_until bounds the permission, not the delivery (spec-gaps 141, 254).", edge_at, NOW, reject("expired"))
+    grant_env("grant-short-lived-expired", "A grant signed for 30 s is expired at 30 s: the cap is no floor (spec-gap 254).",
+              NOW - 30, NOW, reject("expired"))
+    grant_env("grant-future-rejected", "The future bound of the replay window still applies to grants (spec-gap 254).",
+              NOW + 301, NOW + 301 + 604800, reject("replay-window"))
+    grant_env("grant-validity-over-cap", "Grant delivery validity one second over the 604,800 s cap is rejected (spec-gap 254).",
+              NOW, NOW + 604801, reject("grant-validity"))
     big = {**intro, "identity": {"display_name": "Carol", "claims": [{"blob": "x" * 32000}]}}
     out.append(env_vector("introduction-too-large", "Encoded introduction envelope exceeds the 32,768-byte core constant.", ["§19.4"],
                           signed(big, "carol-phone"), reject("introduction-too-large")))
