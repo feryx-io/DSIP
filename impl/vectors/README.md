@@ -1081,6 +1081,14 @@ node's own held revocations are verified with the same records.
 
 What a node does when its store is full (Hints Profile §4, spec-gap 245) is not a verdict and has no vector.
 
+**Where a record is put** (Hints Profile §3, spec-gap 252), `input.check: "puts"`: `input.hint` is `{subject,
+credentials?}` of a hint to put on the overlay. Expect `{"verdict": "accept", "puts": [...]}`, in this order, each `{record, key,
+near}`: with `credentials`, the bundle (`record: "bundle"`, stored under its key, near its key), the hint (`record:
+"hint"`, under the subject's key, near it), and the hint again (under the subject's key, near the bundle's key); without,
+the hint near the subject's key alone. `key` is what the record is stored under and `near` the key whose closest nodes
+store it. Keys are §3's multihashes in lower-case hex: `1220` and the SHA-256 of the normalized subject DID, or of the
+bundle's bytes, which is what `credentials` holds in base64url.
+
 **Which bundles a node keeps** (Hints Profile §4, spec-gap 244), `input.check: "bundle-store"`: a trace, with no
 envelope. `context.now` is the clock at the start. `input.steps` are, each one of: `{"put_bundle": {subject, name}}` (a
 bundle that passed its check; `name` stands for its name and is any string), `{"put_hint": {subject, credentials,

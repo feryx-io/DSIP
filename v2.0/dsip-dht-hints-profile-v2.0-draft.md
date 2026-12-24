@@ -119,12 +119,28 @@ hints already signed keep naming the old one, and stay verifiable for as long as
 ## 3. Keying and transport
 
 - DHT key = multihash `sha2-256` (`0x12 0x20` ‖ digest) of the **normalized** subject DID:
-  `did:` prefix and method lower-cased, method-specific id untouched.
+  `did:` prefix and method lower-cased, method-specific id untouched (so a publisher and a reader need the same
+  spelling of the DID).
 - Value = the envelope's text frame (compact JSON), forwarded byte-for-byte.
 - A credential bundle is a record of its own: DHT key = multihash `sha2-256` of the bundle's bytes, value = those
   bytes. It is content-addressed, so a node checks that the value hashes to the key, and then §2.1, before it
   stores or returns it. A publisher puts the bundle before the first hint that names it, and puts it again as it
   does its hints.
+- **Where a record is put (2.0, spec-gap 252).** A Kademlia put stores a record at the nodes closest to a key. A
+  bundle is put at the nodes closest to its own key. A hint is put, under its own key, at two places: at the nodes
+  closest to that key, and at the nodes closest to the key of the bundle it names. In an overlay with more nodes than
+  hold one record the two are different nodes, and a node that held a bundle and no hint that names it would drop
+  the bundle after T-Bundle (§4) while the hint is still being read elsewhere. A hint that names no bundle goes to its
+  own key's nodes only. Whoever puts a hint on the overlay MUST do all of this each time: a publisher that is a node,
+  a node a client publishes through (§10; the client need not post the bundle again), and a node that puts again what
+  it holds. The bundle goes first, so that a node that is sent the hint can verify it; a put that fails does not stop
+  the others, and the next time repeats them all. A node SHOULD put again what it holds at least every 1,200 s, a
+  third of a hint's longest validity: a node that has come nearest to a key since has it from then. A node MUST NOT
+  refuse a record because other nodes are closer to its key (what a full store sheds is §4's). Common
+  libp2p Kademlia implementations shorten a record's lifetime for each closer node they know, to nothing in the end, and
+  acknowledge a record they have not kept (rust-libp2p's `set_record_ttl`, on by default): they must be configured not
+  to, a hint having its own `expires_at`. A reader asks for a hint
+  by the subject's key alone: the copies beside a bundle are there to keep it.
 - Overlay: libp2p Kademlia, protocol `/dsip/hints/2.0` (2.0, spec-gap 200), server mode for nodes that
   accept storage. A node MUST accept Kademlia messages of up to 65,536 bytes, so that a response holds a
   bundle at its 32,768-byte cap and its closer peers. Common libp2p Kademlia implementations default to
@@ -169,12 +185,15 @@ that names it (§3), and any number of distinct valid bundles can be made for a 
   provisional longest (of two as old, the one put first). The named bundle is not counted and never dropped for it.
 
 A publisher puts the bundle immediately before the hint that names it, and again with each renewal; a waker posts
-the bundle a scheduled hint names where a node lacks it (W§4.5).
+the bundle a scheduled hint names where a node lacks it (W§4.5). The hint is put beside its bundle too (§3), so the nodes
+that hold the bundle hold what names it.
 
 **A full store (2.0, spec-gap 245).** A node's store is bounded, in bytes, at a size the node chooses. At the bound
 a node SHOULD shed and not refuse: it makes room for a record that verifies by dropping the hint, with the bundle
-it names, whose key is farthest from the node's own id (the one a node of the overlay is least responsible for,
-and that nodes nearer its key still hold), and drops the newcomer only when the newcomer's key is the farthest. A
+it names, that is farthest from the node's own id (the one a node of the overlay is least responsible for,
+and that nodes nearer still hold), and drops the newcomer only when the newcomer is the farthest. *(2.0, spec-gap
+252)* A hint is as far as the nearer of two keys, its own and that of the bundle it names: a node near the bundle's
+key holds the pair for the bundle's sake (§3), and would otherwise shed it first. A
 node that only serves the HTTP interface (§10) and has no id sheds the hint nearest its `expires_at`. A node SHOULD
 also limit the records it accepts from one remote peer and from one HTTP client in a period, not only the ones it
 rejects. None of this is a verdict on a record: a shed record was valid, and its publisher's renewal (§3) restores
