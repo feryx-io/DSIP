@@ -7945,7 +7945,7 @@ Vectors (hand-authored): `messaging/delegation-renewal-*` (31, five of them of t
 
 ## 257. §10.4 — a key that could not be looked up is taken for no key, and the call goes out in clear
 
-**Found** 2026-12-24, from a headless browser test in which a hints node answered 429. **Proposed, not decided.**
+**Found** 2026-12-24, from a headless browser test in which a hints node answered 429. **Decided (2026-12-24, user): (a).**
 
 §10.4 "Who seals" (218) has an endpoint seal whenever it "can resolve" a key agreement key for `to`, and send in clear
 "only when it can resolve none", with a `did:web` document that names none as the example. It does not say which of the two
@@ -7965,7 +7965,7 @@ Choices:
 - **(d) An empty `invite` first, the bodies once the answer brought the key.** Nothing is exposed and nobody is asked, but it
   changes the offer and answer model (§16) and every implementation's state machine.
 
-**Proposed: (a).** §10.4 "Who seals" and "A key that was not found". Decided with it:
+**Chosen: (a).** §10.4 "Who seals" and "A key that was not found". Decided with it:
 
 - An answer of "no record" is treated as a failure is: a node can give either, and for a `did:dsip` both leave the same
   thing unknown.
@@ -7977,5 +7977,7 @@ Choices:
 Nothing changes on the wire, and there is no order of deployment. In dsip-rs a caller that is given only a `did:dsip` and no
 hints node has to say that it sends in clear, the command-line tools included.
 
-Vectors: to be hand-authored once the choice is made. An engine trace does not say what a message seals (218), so the
-decision needs a table of its own: what is held, what the lookup gave and what the user chose, against seal, ask or clear.
+An engine trace does not say what a message seals (218), so the decision has a check of its own: what is held, what the lookup
+gave and what the user chose, against sealed, clear or not sent. How long a sender looks again is a SHOULD and has no vector.
+
+Vectors (hand-authored): `key-agreement/bodies-*` (18).

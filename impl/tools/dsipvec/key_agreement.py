@@ -83,6 +83,16 @@ def recipient_key(did: str, document_key, delegations: list, now: int, ctx: dict
     return {"source": "none"}
 
 
+def bodies(i: dict) -> str:
+    """§10.4 "Who seals", "A key that was not found" (2.0, spec-gap 257): what becomes of the sealable fields of a message to
+    `to`. What the lookup answered is not read: no answer to it says that there is no key."""
+    if i["source"] != "none":
+        return "sealed"
+    if not i["to"].startswith(pq.DID_DSIP) and i.get("document_obtained") is True:
+        return "clear"   # its document names no key: there is none
+    return "clear" if i["attempt"] in i.get("clear_chosen", []) else "not-sent"
+
+
 D_DELEGATION_S = 2_592_000   # §7.4
 
 
@@ -130,6 +140,8 @@ def run(v: dict) -> dict:
         return {"verdict": "accept", "subject": p["subject"], "key": p["key"], "expires_at": p["expires_at"]}
     if i["check"] == "recipient-key":
         return {"verdict": "accept", **recipient_key(i["did"], i.get("document_key_agreement"), i.get("delegations", []), now, ctx)}
+    if i["check"] == "bodies":
+        return {"verdict": "accept", "bodies": bodies(i)}
     if i["check"] == "after-revocation":
         # §7.3 (spec-gap 236): what revoking a device obliges; an unregistered reason is "any other"
         return {"verdict": "accept", "new_key": "must" if i["reason"] in ("lost", "compromised") else "should"}
