@@ -996,8 +996,8 @@ The hub MUST:
    mailbox in `seq` order, retrying an unacknowledged deposit before sending later ones.
    *(2.0, spec-gap 227)* One refusal is not retried: a member's mailbox that answers `mailbox.object-too-large`
    would answer every retry so, and the hub MUST drop that item for that member and go on to the next. *(2.0, spec-gap 258)*
-   So it MUST an item whose deposit to that mailbox does not fit the binding's envelope (§13.2): it cannot be sent at all,
-   and no refusal comes back. The
+   So it MUST an item whose deposit to that mailbox does not fit the binding's envelope (§13.2), or whose members break the
+   limits of M§5.1 (one taken before they applied): it cannot be sent, or not be taken, at any retry. The
    member's devices find the missing `seq` as a gap (M§6.6) and recover as from any other. A commit
    that adds identities also sends a `welcome` to each added identity; a commit that is an external
    join sends none, since the joiner joined by its own commit. (spec-gap 50) "Added identity" means
