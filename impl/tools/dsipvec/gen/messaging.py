@@ -4815,6 +4815,49 @@ def successor_introduction_vectors():
     return out
 
 
+def member_length_vectors():
+    """M§5.1 (spec-gap 258): the lengths of what a hop copies and the deposit budget does not count: 2,048 characters of a
+    URI or a DID, 128 of a group id. Expectations authored from the rule's text."""
+    out = []
+    bad = reject("schema-invalid")
+
+    def m(vid, desc, payload, expect):
+        out.append(mv(vid, desc, ["M§5.1"], {"check": "message", "payload": payload}, expect))
+
+    def uri(n, scheme="https", fill="a"):
+        """A URI of exactly n characters."""
+        head = f"{scheme}://blobs.example/"
+        return head + fill * (n - len(head))
+    blob = lambda u: {"uri": u, "sha256": "ab" * 32, "size": 1}
+    m("deposit-blob-uri-at-limit-accepted", "A blob's URI of 2,048 characters.", deposit(blobs=[blob(uri(2048))]), accept())
+    m("deposit-blob-uri-too-long-refused", "One character more.", deposit(blobs=[blob(uri(2049))]), bad)
+    m("deposit-blob-uris-sixteen-at-limit-accepted", "The limit is each URI's own: sixteen of 2,048 are taken.",
+      deposit(blobs=[blob(uri(2048)) for _ in range(16)]), accept())
+    m("deposit-blob-uri-last-too-long-refused", "One of them too long, wherever it stands.",
+      deposit(blobs=[blob(uri(100)) for _ in range(15)] + [blob(uri(2049))]), bad)
+    m("deposit-blob-uri-not-ascii-refused", "A URI has only the characters of RFC 3986, so that a character is a byte: a letter "
+      "outside ASCII is written percent-encoded.", deposit(blobs=[blob("https://blobs.example/\u00e9")]), bad)
+    m("deposit-blob-uri-percent-encoded-accepted", "The same letter as a URI writes it.",
+      deposit(blobs=[blob("https://blobs.example/%C3%A9")]), accept())
+    m("deposit-blob-uri-quote-refused", "Nor a character that JSON would escape.", deposit(blobs=[blob('https://blobs.example/"')]), bad)
+    m("deposit-blob-uri-every-character-accepted", "Every character RFC 3986 allows, an IPv6 host among them.",
+      deposit(blobs=[blob("https://[2001:db8::1]:8443/Az09-._~!$&'()*+,;=:@/%20?q=/?#frag")]), accept())
+    m("deposit-blob-uri-empty-refused", "A scheme alone names nothing.", deposit(blobs=[blob("https://")]), bad)
+    hs = lambda u: deposit(cls="handshake", ratchet_tree_blob=blob(u))
+    m("deposit-tree-uri-at-limit-accepted", "A ratchet tree's URI has the same limit.", hs(uri(2048)), accept())
+    m("deposit-tree-uri-too-long-refused", "And one character more is refused.", hs(uri(2049)), bad)
+    m("deposit-group-at-limit-accepted", "A group id of 128 characters.", deposit(group="A" * 128), accept())
+    m("deposit-group-too-long-refused", "Of 129.", deposit(group="A" * 129), bad)
+    m("deposit-recipient-at-limit-accepted", "A DID of 2,048 characters.",
+      deposit(recipient="did:web:" + "a" * 2040), accept())
+    m("deposit-recipient-too-long-refused", "Of 2,049.", deposit(recipient="did:web:" + "a" * 2041), bad)
+    cfg = lambda u: msg("mailbox-config", "cfg-uri", BPH, MBX_B, subject=BOB,
+                        groups=[{"group": GROUP, "hub": HUB_A, "hub_uri": u, "state": "joined"}])
+    m("mailbox-config-hub-uri-at-limit-accepted", "The hub's URI a device registers a group with.", cfg(uri(2048, "wss")), accept())
+    m("mailbox-config-hub-uri-too-long-refused", "One character more.", cfg(uri(2049, "wss")), bad)
+    return out
+
+
 def deposit_budget_vectors():
     """M§5.1, M§6.5 rule 5 (spec-gap 227): expectations authored from the rule's text and its arithmetic."""
     out = []
@@ -4856,6 +4899,7 @@ def deposit_budget_vectors():
       reject("schema-invalid"))
     m("deposit-grants-seventeen-refused", "So are seventeen grants.", hs_dep(welcome=b(8), origin="o", grants=["g"] * 17),
       reject("schema-invalid"))
+    out += member_length_vectors()
 
     R = {ALICE: [ALA, APH], BOB: [BPH]}
     out.append(trace("hub-fanout-refused-too-large-is-skipped",

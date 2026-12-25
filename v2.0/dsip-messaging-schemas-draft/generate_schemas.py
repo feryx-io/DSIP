@@ -28,7 +28,7 @@ NS = "https://dsip.org/schema/messaging/2.0/"  # placeholder; final $id base pen
 
 DEFS = {
     "ulid": {"type": "string", "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$"},
-    "did": {"type": "string", "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
+    "did": {"type": "string", "maxLength": 2048, "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
             # §7.2 (spec-gap 246): a did:dsip has one spelling
             "if": {"pattern": "^did:dsip:"}, "then": {"pattern": "^did:dsip:[a-z2-7]{52}(:[A-Za-z0-9.%_-]+)*$"}},
     "timestamp": {"type": "integer", "minimum": 0},
@@ -52,8 +52,11 @@ DEFS = {
               "description": "Registry token; membership is a semantic check with a stated fallback."},
     "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hex SHA-256."},
     "cursor": {"type": "string", "minLength": 1, "maxLength": 64, "description": "Opaque mailbox cursor (M§5.4)."},
-    "httpsUri": {"type": "string", "pattern": "^https://"},
-    "wssUri": {"type": "string", "pattern": "^wss://"},
+    # M§5.1 (spec-gap 258): what a hop copies is bounded; only the characters of RFC 3986, so that a character is a byte
+    "httpsUri": {"type": "string", "maxLength": 2048, "pattern": "^https://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$"},
+    "wssUri": {"type": "string", "maxLength": 2048, "pattern": "^wss://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$"},
+    "groupId": {"type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9_-]+$",
+                "description": "Unpadded base64url of an MLS group_id (M§5.1, spec-gap 258)."},
     "blobRef": {
         "type": "object",
         "properties": {"uri": {"$ref": "#/$defs/httpsUri"}, "sha256": {"$ref": "#/$defs/sha256"},
@@ -128,7 +131,7 @@ def group_unless_first_contact(schema, extra_then=None):
 MESSAGES = {
     "deposit": envelope_payload("deposit", {
         "recipient": {"$ref": "#/$defs/did"},
-        "group": {"$ref": "#/$defs/b64url"},
+        "group": {"$ref": "#/$defs/groupId"},
         "class": {"$ref": "#/$defs/token"},
         "seq": {"type": "integer", "minimum": 1},
         "mls": {"$ref": "#/$defs/b64url"},
@@ -138,13 +141,13 @@ MESSAGES = {
         "sealed": {"$ref": "#/$defs/b64url"},
         "archive": {"$ref": "#/$defs/b64url"},
         "akid": {"$ref": "#/$defs/ulid"},
-        "ref_group": {"$ref": "#/$defs/b64url"},
+        "ref_group": {"$ref": "#/$defs/groupId"},
         "ref_seq": {"type": "integer", "minimum": 1},
         "blobs": {"type": "array", "maxItems": 16, "items": {"$ref": "#/$defs/blobRef"}},
         "hub": {"$ref": "#/$defs/hubRef"},
         "grants": {"type": "array", "maxItems": 16, "items": {"type": "string", "minLength": 1}},
         "origin": {"type": "string", "minLength": 1},
-        "successor_of": {"$ref": "#/$defs/b64url"},
+        "successor_of": {"$ref": "#/$defs/groupId"},
         "handover_seq": {"type": "integer", "minimum": 1,
                          "description": "On a group-info deposit to a group's new hub: the seq the previous hub gave the commit that "
                                         "moved the group; the new hub continues from the next (M§7.4, spec-gap 60)."},
@@ -152,7 +155,7 @@ MESSAGES = {
     }, ["class"], "Place one item into a mailbox or submit it to a hub (M§5.2). Class-dependent field rules are semantic (M§5.2 table)."),
     "accepted": envelope_payload("accepted", {
         "in_reply_to": {"$ref": "#/$defs/ulid"},
-        "group": {"$ref": "#/$defs/b64url"},
+        "group": {"$ref": "#/$defs/groupId"},
         "seq": {"type": "integer", "minimum": 1},
         "cursor": {"$ref": "#/$defs/cursor"},
         "duplicate": {"type": "boolean"},
@@ -174,7 +177,7 @@ MESSAGES = {
                     "stored_at": {"$ref": "#/$defs/timestamp"},
                     "class": {"$ref": "#/$defs/token", "not": {"const": "ephemeral"}},
                     "source": {"$ref": "#/$defs/did"},
-                    "group": {"$ref": "#/$defs/b64url"},
+                    "group": {"$ref": "#/$defs/groupId"},
                     "seq": {"type": "integer", "minimum": 1},
                     "mls": {"$ref": "#/$defs/b64url"},
                     "archive": {"$ref": "#/$defs/b64url"},
@@ -197,7 +200,7 @@ MESSAGES = {
                 "properties": {
                     "class": {"const": "ephemeral"},
                     "source": {"$ref": "#/$defs/did"},
-                    "group": {"$ref": "#/$defs/b64url"},
+                    "group": {"$ref": "#/$defs/groupId"},
                     "sealed": {"$ref": "#/$defs/b64url"},
                     "expires_at": {"$ref": "#/$defs/timestamp"},
                 },
@@ -219,13 +222,13 @@ MESSAGES = {
     "key-package-fetch": envelope_payload("key-package-fetch", {
         "target": {"$ref": "#/$defs/did"},
         "grant": {"type": "string", "minLength": 1},
-        "successor_of": {"$ref": "#/$defs/b64url",
+        "successor_of": {"$ref": "#/$defs/groupId",
                          "description": "The dead group a successor is being created for: authorizes the fetch when that group is "
                                         "registered for the target (M§7.5, spec-gap 61)."},
     }, ["target"], "Request a target identity's KeyPackages (M§5.5); authorization per M§14.2."),
     "welcome-origin": envelope_payload("welcome-origin", {
         "on_behalf_of": {"$ref": "#/$defs/did"},
-        "group": {"$ref": "#/$defs/b64url"},
+        "group": {"$ref": "#/$defs/groupId"},
         "welcome_sha256": {"$ref": "#/$defs/sha256"},
     }, ["on_behalf_of", "group", "welcome_sha256"],
         "The adder device's proof for a Welcome it made (M§14.2; 2.0, spec-gap 208): carried compact in `origin` of its "
@@ -241,7 +244,7 @@ MESSAGES = {
         "admit": {"enum": ["grant", "open"]},
         "groups": {"type": "array", "items": {
             "type": "object",
-            "properties": {"group": {"$ref": "#/$defs/b64url"}, "hub": {"$ref": "#/$defs/did"},
+            "properties": {"group": {"$ref": "#/$defs/groupId"}, "hub": {"$ref": "#/$defs/did"},
                            "hub_uri": {"$ref": "#/$defs/wssUri"},
                            "handover_seq": {"type": "integer", "minimum": 1,
                                             "description": "With a hub other than the registered one: the seq of the commit that "
@@ -380,7 +383,7 @@ OBJECTS = {
     }, ["conversation", "recorders", "accepted_at"],
         "The user's acceptance of a recorded conversation, personal group only (Recording Profile C§5, v0.10)."),
     "group-record": content_object("group-record", {
-        "group": {"$ref": "#/$defs/b64url"},
+        "group": {"$ref": "#/$defs/groupId"},
         "conversation": {"$ref": "#/$defs/ulid"},
         "kind": {"$ref": "#/$defs/token"},
         "hub": {"$ref": "#/$defs/did"},
@@ -426,7 +429,7 @@ OBJECTS = {
         "One call leg's record for the organisation's record-keeper, direct conversations only (Recording Profile C§9, v0.13)."),
     "archive-record": content_object("archive-record", {
         "conversation": {"$ref": "#/$defs/ulid"},
-        "group": {"$ref": "#/$defs/b64url"},
+        "group": {"$ref": "#/$defs/groupId"},
         "seq": {"type": "integer", "minimum": 1},
         "sender": {"$ref": "#/$defs/did"},
         "sender_device": {"$ref": "#/$defs/did"},
@@ -467,7 +470,7 @@ OBJECTS = {
             "conversation": {"$ref": "#/$defs/ulid"},
             "kind": {"$ref": "#/$defs/token"},
             "hub": {"$ref": "#/$defs/hubRef"},
-            "successor_of": {"anyOf": [{"$ref": "#/$defs/b64url"}, {"type": "null"}]},
+            "successor_of": {"anyOf": [{"$ref": "#/$defs/groupId"}, {"type": "null"}]},
         },
         "required": ["conversation", "kind", "hub"],
         "additionalProperties": False,
