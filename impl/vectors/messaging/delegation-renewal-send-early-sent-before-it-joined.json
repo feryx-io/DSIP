@@ -1,0 +1,32 @@
+{
+  "vector": "messaging/delegation-renewal-send-early-sent-before-it-joined",
+  "format": 1,
+  "kind": "messaging",
+  "description": "One ahead of the clock is kept only by a device that could read it. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600,
+      "joined": 8
+    },
+    "sent": [
+      {
+        "issued_at": 1760000060,
+        "expires_at": 1762592000,
+        "epoch": 7
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": true
+  }
+}

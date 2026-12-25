@@ -2323,6 +2323,23 @@ def mls_layer_vectors():
        "out long before.", True, A, Z, [(NOW + 365 * DAY, NOW + 395 * DAY)])
     rs("one-early-at-the-end", "Its time comes in the second the leaf's delegation ends: too late.", True, A, Z, [(Z, Z + 30 * DAY)])
     rs("one-early-before-the-end", "A second sooner it can still be taken, so it waits.", False, A, Z, [(Z - 1, Z + 30 * DAY - 1)])
+    def rj(vid, desc, send, joined, *sent, at=A, end=Z):
+        inp = {"check": "delegation-renewal-send",
+               "leaf": {"delegation": "valid", "issued_at": at, "expires_at": end, **({} if joined is None else {"joined": joined})},
+               "sent": [{"issued_at": a, "expires_at": b, **({} if e is None else {"epoch": e})} for a, b, e in sent]}
+        out.append(mv(f"delegation-renewal-send-{vid}", desc + " (spec-gap 256)", ["M§12.3"], inp, accept(send=send), ctx={"now": NOW}))
+    day_old = (NOW - DAY, NOW + 29 * DAY)
+    rj("sent-before-it-joined", "The device joined the group again after the one sent, and cannot read the epoch it was "
+       "sent in: nothing is on its way.", True, 8, (*day_old, 7))
+    rj("sent-in-the-epoch-it-joined", "Sent in the first epoch the device can read.", False, 8, (*day_old, 8))
+    rj("sent-after-it-joined", "Sent in a later one.", False, 8, (*day_old, 11))
+    rj("sent-before-and-after-it-joined", "The second is one it can read.", False, 8, (*day_old, 7), (NOW - 60, NOW + 29 * DAY, 9))
+    rj("early-sent-before-it-joined", "One ahead of the clock is kept only by a device that could read it.", True, 8,
+       (NOW + 60, NOW + 30 * DAY, 7))
+    rj("before-half-sent-before-it-joined", "None is due yet, whatever the device can read.", False, 8, (*day_old, 7),
+       at=NOW - 15 * DAY + 1, end=NOW + 15 * DAY + 1)
+    rj("joined-unknown", "Nobody is known to have joined since: it waits.", False, None, (*day_old, 7))
+    rj("first-epoch", "Epoch 0 is an epoch like another.", True, 1, (*day_old, 0))
     rs("two-sent-one-waiting", "Any one that waits is enough.", False, A, Z, [(A, Z), (NOW - DAY, NOW + 29 * DAY)])
 
     rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),

@@ -1,0 +1,32 @@
+{
+  "vector": "messaging/delegation-renewal-send-sent-after-it-joined",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Sent in a later one. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600,
+      "joined": 8
+    },
+    "sent": [
+      {
+        "issued_at": 1759913600,
+        "expires_at": 1762505600,
+        "epoch": 11
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

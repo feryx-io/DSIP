@@ -1917,7 +1917,10 @@ messaging devices and sends each in a `delegation-renewal` object:
 - **Once.** While a renewal for the device has not run out and is newer than its leaf's delegation, whether this device or
   another sent it, no further one is sent: the leaf does not carry it yet. A device nobody uses is so renewed once, not each
   fortnight. A renewal the device would not take, judged against its leaf's delegation as below, does not count, nor
-  does one whose `issued_at` is not before that delegation's end: both are waited for in vain.
+  does one whose `issued_at` is not before that delegation's end, nor one sent in an epoch before the one that began when
+  the device last joined the group, by an Add or an external commit (M§6.8), since it cannot read that epoch: all three
+  are waited for in vain. A device that has itself joined since does not know whether another did, and does not count one
+  sent before its own join either.
 - **Sending.** A device sends it to the personal group and nowhere else.
 - **Receiving** (`check: "delegation-renewal"`). A device takes it from the personal group only (M§7.1). It takes `delegation`
   in place of the one it holds when `delegation` verifies as M§6.2 has a leaf's verified, live and not revoked, for its own
