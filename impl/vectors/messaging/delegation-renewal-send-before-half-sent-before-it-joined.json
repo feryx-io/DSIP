@@ -1,0 +1,32 @@
+{
+  "vector": "messaging/delegation-renewal-send-before-half-sent-before-it-joined",
+  "format": 1,
+  "kind": "messaging",
+  "description": "None is due yet, whatever the device can read. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758704001,
+      "expires_at": 1761296001,
+      "joined": 8
+    },
+    "sent": [
+      {
+        "issued_at": 1759913600,
+        "expires_at": 1762505600,
+        "epoch": 7
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}
