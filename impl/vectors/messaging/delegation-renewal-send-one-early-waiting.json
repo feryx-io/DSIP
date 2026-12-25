@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-one-early-waiting",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Its `issued_at` is ahead of this device's clock too: the device keeps it, so it waits. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1760000060,
+        "expires_at": 1762592000
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

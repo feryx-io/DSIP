@@ -2334,16 +2334,23 @@ def check_delegation_renewal(inp: dict, ctx: dict) -> dict:
     object. `held` is not verified again."""
     from . import envelope as E
     from .crypto import b64url_decode
-    v = E.verify_delegation(inp["offered"], inp["identity"], inp["device"], E.Context.from_vector(ctx), capability=MESSAGING_CAPABILITY)
+    names, now = E._names(inp["offered"]), ctx["now"]
+    if names != (inp["identity"], inp["device"]):
+        return reject("delegation-invalid")
+    new, held = (json.loads(b64url_decode(d["payload"])) for d in (inp["offered"], inp["held"]))
+    # one that is early is judged as at its issued_at: what else is wrong with it is said first
+    at = max(now, new["issued_at"]) if type(new.get("issued_at")) is int else now
+    v = E.verify_delegation(inp["offered"], inp["identity"], inp["device"], E.Context.from_vector({**ctx, "now": at}), capability=MESSAGING_CAPABILITY)
     if not v.ok:
         return reject(v.code)
-    new, held = (json.loads(b64url_decode(d["payload"])) for d in (inp["offered"], inp["held"]))
     if new["mls_key"] != held["mls_key"]:
         return reject("renewal-key-mismatch")
     if not set(held["capabilities"]) <= set(new["capabilities"]):
         return reject("renewal-capability")
     if new["issued_at"] <= held["issued_at"]:
         return reject("renewal-not-newer")
+    if at > now:
+        return reject("renewal-not-yet")
     return accept(issued_at=new["issued_at"], expires_at=new["expires_at"])
 
 
@@ -2352,7 +2359,7 @@ def delegation_renewal_send(inp: dict, now: int) -> dict:
     leaf = inp["leaf"]
     at, end = leaf["issued_at"], leaf["expires_at"]
     due = now >= at + (end - at) // 2
-    waiting = any(r["issued_at"] > at and now < r["expires_at"] for r in inp.get("sent", []))
+    waiting = any(r["issued_at"] > at and now < r["expires_at"] and r.get("refused") is not True for r in inp.get("sent", []))
     return accept(send=leaf["delegation"] == "valid" and due and not waiting)
 
 

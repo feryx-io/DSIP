@@ -7931,9 +7931,13 @@ one at a time, a device behind by a minute would otherwise lose the only one it 
 not the later end, as revocation (§7.4) counts by `issued_at`. A renewal that lacks a capability the device has is not
 taken: a device is given less by enrolling it again.
 
+**Settled from impl-ts's report**, which found them unsaid: an early renewal had the code of one that ran out, so a client
+could not tell which to keep (`renewal-not-yet`, and only when nothing else is wrong with it); and a renewal the device
+refuses counted as one that waits, so one sibling's mistake kept every other from sending for up to 30 days.
+
 Limits: the device with the key has to come online while the others' delegations last; a device without `dsip.messaging`
 is in no personal group and gets nothing by this. An older client ignores the object (M§8.1) and stops at its delegation's
 end as before, so there is no order of deployment, but every device needs this before services enforce the 30 days.
 
-Vectors (hand-authored): `messaging/delegation-renewal-*` (27, five of them of the object itself),
-`messaging/delegation-renewal-send-*` (14).
+Vectors (hand-authored): `messaging/delegation-renewal-*` (31, five of them of the object itself),
+`messaging/delegation-renewal-send-*` (17).

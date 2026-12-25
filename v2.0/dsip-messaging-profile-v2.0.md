@@ -1914,15 +1914,17 @@ messaging devices and sends each in a `delegation-renewal` object:
 - **What.** The renewal names the leaf's device, the capabilities of the leaf's delegation and no others, and the leaf's
   `signature_key` as `mls_key`. Its `issued_at` is not later than the time of signing (§7.4), and is greater than that of
   the leaf's delegation.
-- **Once.** While a renewal for the device is live that is newer than its leaf's delegation, whether this device or another
-  sent it, no further one is sent: the leaf does not carry it yet. A device nobody uses is so renewed once, not each fortnight.
+- **Once.** While a renewal for the device has not run out and is newer than its leaf's delegation, whether this device or
+  another sent it, no further one is sent: the leaf does not carry it yet. A device nobody uses is so renewed once, not each
+  fortnight. A renewal the device would not take, judged against its leaf's delegation as below, does not count: it is
+  waited for in vain.
 - **Sending.** A device sends it to the personal group and nowhere else.
 - **Receiving** (`check: "delegation-renewal"`). A device takes it from the personal group only (M§7.1). It takes `delegation`
   in place of the one it holds when `delegation` verifies as M§6.2 has a leaf's verified, live and not revoked, for its own
   identity and itself; names the same `mls_key`; has at least the capabilities of the one it holds; and has a greater
-  `issued_at`. Otherwise it ignores the object: one that names another device is that device's. One that fails only because
-  its `issued_at` is ahead of the device's clock MUST be kept and looked at again once that time has come, because no second
-  one is sent.
+  `issued_at`. Otherwise it ignores the object: one that names another device is that device's. One that only the clock keeps
+  from being taken, its `issued_at` being ahead of the device's (`renewal-not-yet`), MUST be kept and looked at again once
+  that time has come, because no second one is sent.
 - **After.** The device presents the new delegation from then on: it sends a new `hello` on each connection it is bound on
   (§13.2), publishes it in its hint's credential bundle, and commits an Update in every group it is in (M§6.2).
 - A device that holds no controller key and has had no renewal by the last week of its delegation SHOULD tell its user that

@@ -2273,8 +2273,13 @@ def mls_layer_vectors():
     rn("without-messaging", "A messaging device's delegation carries dsip.messaging.", ren(NOW - 60, caps=("dsip.signaling",)),
        reject("delegation-capability"))
     rn("ran-out", "It came too late: it has ended itself.", ren(NOW - 15 * DAY, 15 * DAY), reject("delegation-expired"))
-    rn("not-valid-yet", "Its `issued_at` is ahead of this device's clock: not taken now, and kept until then.", ren(NOW + 60),
-       reject("delegation-expired"))
+    rn("not-yet", "Its `issued_at` is ahead of this device's clock and nothing else is wrong: kept, and taken then.", ren(NOW + 60),
+       reject("renewal-not-yet"))
+    rn("not-yet-at-its-second", "At that second it is taken.", ren(NOW), taken(NOW))
+    rn("not-yet-other-mls-key", "Early, and never to be taken: what else is wrong is said, and it is not kept.",
+       ren(NOW + 60, mls=F.mls_key(ALA)), reject("renewal-key-mismatch"))
+    rn("not-yet-revoked", "Early, and signed before the device was revoked.", ren(NOW + 60), reject("delegation-revoked"), ctx=revoked_at(NOW + 90))
+    rn("not-yet-over-30-days", "Early, and no delegation at all.", ren(NOW + 60, 30 * DAY + 1), reject("delegation-invalid"))
     rn("revoked", "The device was revoked after the renewal was signed.", ren(NOW - 60), reject("delegation-revoked"), ctx=revoked_at(NOW - 30))
     rn("revoked-before-it", "One signed after the revocation is a new enrolment.", ren(NOW - 60), taken(NOW - 60), ctx=revoked_at(NOW - 120))
     rn("other-mls-key", "It names an MLS key that is not this device's.", ren(NOW - 60, mls=F.mls_key(ALA)), reject("renewal-key-mismatch"))
@@ -2293,7 +2298,7 @@ def mls_layer_vectors():
     def rs(vid, desc, send, at, end, sent=None, delegation="valid"):
         inp = {"check": "delegation-renewal-send", "leaf": {"delegation": delegation, "issued_at": at, "expires_at": end}}
         if sent is not None:
-            inp["sent"] = [{"issued_at": a, "expires_at": b} for a, b in sent]
+            inp["sent"] = [{"issued_at": a, "expires_at": b, **({"refused": True} if no else {})} for a, b, *no in sent]
         out.append(mv(f"delegation-renewal-send-{vid}", desc + " (spec-gap 256)", ["M§12.3"], inp, accept(send=send), ctx={"now": NOW}))
     A, Z = NOW - 16 * DAY, NOW + 14 * DAY
     rs("past-half", "Past half its lifetime, and none sent.", True, A, Z)
@@ -2309,6 +2314,11 @@ def mls_layer_vectors():
     rs("the-one-waiting-ran-out", "The one sent has ended and was never taken: another may be sent.", True, A, Z, [(NOW - DAY, NOW)])
     rs("the-last-one-is-carried", "The leaf carries the renewal sent last time, and it is due again.", True, A, Z, [(A, Z)])
     rs("enrolled-again-since", "The device was enrolled again after the one sent: that one waits for nobody.", True, A, Z, [(A - DAY, Z - DAY)])
+    rs("the-one-waiting-is-refused", "A sibling sent one the device does not take (another key, a capability missing): nothing "
+       "is on its way.", True, A, Z, [(NOW - DAY, NOW + 29 * DAY, True)])
+    rs("one-refused-one-waiting", "A good one sent after it is.", False, A, Z, [(NOW - DAY, NOW + 29 * DAY, True), (NOW - 60, NOW + 29 * DAY)])
+    rs("one-early-waiting", "Its `issued_at` is ahead of this device's clock too: the device keeps it, so it waits.", False, A, Z,
+       [(NOW + 60, NOW + 30 * DAY)])
     rs("two-sent-one-waiting", "Any one that waits is enough.", False, A, Z, [(A, Z), (NOW - DAY, NOW + 29 * DAY)])
 
     rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),
