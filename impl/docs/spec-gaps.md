@@ -7941,7 +7941,8 @@ personal group joins it again by external commit (M§6.8) and cannot read what w
 missed held every other back for up to 30 days, and the advice to bring a device with the key online did not help. The
 epoch decides, not the time: a renewal sent in an epoch before the one the device's last join began is not on its way.
 The device that asks may have been away itself while another joined again, so its own join counts the same; at worst the
-device gets a second renewal, which does no harm.
+device gets a second renewal, which does no harm. impl-ts's report added the successor: epochs are counted within one
+group, so what was sent in a personal group that this one succeeded does not count.
 
 Limits: the device with the key has to come online while the others' delegations last; a device without `dsip.messaging`
 is in no personal group and gets nothing by this. An older client ignores the object (M§8.1) and stops at its delegation's
