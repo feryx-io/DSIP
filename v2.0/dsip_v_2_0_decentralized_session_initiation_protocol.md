@@ -1148,6 +1148,8 @@ The initiator (caller) and responder (callee device) each maintain a per-session
 | ACTIVE | Local: hang up | Send `bye` | ENDED |
 | any | Recv message invalid for state | Send `error` (`session.invalid-state`) | unchanged |
 
+**An `invite` for a session already held** *(2.0, spec-gap 259)*. An `invite` opens a new session, named by its `id`. When the endpoint already holds a session of that id, in either role and whoever sent the `invite`, there is none to open: the `invite` is invalid for the state of the session held, and is ignored once that session has `ENDED`. This MUST be judged before anything that would refuse the `invite` (the trust policy of §19, first contact, a limit on ringing calls, glare), and the session held MUST NOT change. The one exception is an id equal to that of an `invite` this endpoint has outstanding to the sender's own identity, which is glare (§12.6). Such an `invite` is judged as any other: first contact comes first, and one it refuses leaves the endpoint's own attempt as it was. Where the glare is decided by an earlier attempt of the endpoint's own, whose id is the smallest of all, the `invite` is rejected with `session.glare` and the attempt with the equal id goes on; both are rejected (§12.6) only when the equal id is the smallest.
+
 ### 12.5 The Cancel/Answer Race
 
 `cancel` and `answer` can cross in flight. Resolution:

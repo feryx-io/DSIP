@@ -910,6 +910,12 @@ export class Endpoint {
     return false;
   }
 
+  /**
+   * An inbound `invite`: a new session, or none.
+   *
+   * Spec: §12.4 "An `invite` for a session already held" (2.0, spec-gap 259), which is judged first; then §12.9 (expiry),
+   * §19.4 (first contact), §12.6 (glare)
+   */
   private recvInvite(m: JsonObject): void {
     const id = m["id"] as string;
     const from = m["from"] as string;
@@ -918,34 +924,38 @@ export class Endpoint {
       outstanding: null, media: false, requeues: 0, initiatorSpoke: false,
     });
     const existing = this.sessions.get(id);
-    const ownAttempt = existing?.role === "initiator" && (existing.state === "INVITING" || existing.state === "PROCEEDING");
-    if (existing && !ownAttempt) {
-      // an invite names a new session; one for a session this endpoint already holds is invalid for its state
-      // (§12.4) — or ignored when that session has ended. Our own live attempt under the same id is glare (§12.6).
+    const inviter = this.identityOf(from);
+    const outstandingToInviter = (s: Session): boolean =>
+      s.role === "initiator" && (s.state === "INVITING" || s.state === "PROCEEDING") && this.identityOf(s.to) === inviter;
+    if (existing && !outstandingToInviter(existing)) {
+      // §12.4 (spec-gap 259): judged before anything that would refuse the invite, whoever sent it; the session held
+      // does not change. Only an attempt of ours to the sender's own identity under the same id is glare (§12.6).
       if (existing.state === "ENDED") return void this.emit.push({ drop: "ended-session" });
       return this.invalidState(m);
     }
+    // The invite is refused as it comes, in the order that holds for any glare: expiry, first contact, glare.
+    // When it has the id of our own attempt, a refusal leaves that attempt as it is (§12.4, spec-gap 259).
+    const refuse = (reason: string): void => {
+      if (!existing) this.sessions.set(id, fresh("ENDED"));
+      this.send("reject", from, { session: id, reason });
+    };
     // §12.9 (spec-gap 141): an invite is expired when now >= expires_at
     if (typeof m["expires_at"] === "number" && m["expires_at"] <= this.now) {
-      this.sessions.set(id, fresh("ENDED"));
-      return this.send("reject", from, { session: id, reason: "session.expired" });
+      return refuse("session.expired");
     }
-    if (this.ctx.policy?.first_contact_required && !this.admitted(m)) {
-      this.sessions.set(id, fresh("ENDED"));
-      return this.send("reject", from, { session: id, reason: "policy.first-contact-required" });
-    }
+    if (this.ctx.policy?.first_contact_required && !this.admitted(m)) return refuse("policy.first-contact-required");
     // §12.6: glare with our own outstanding invites to the same identity. Every live attempt of ours to it is a
     // rival, and the smallest id among all the invites wins.
-    const inviter = this.identityOf(from);
     const rivals = [...this.sessions.entries()]
-      .filter(([, s]) => s.role === "initiator" && (s.state === "INVITING" || s.state === "PROCEEDING") && this.identityOf(s.to) === inviter)
+      .filter(([, s]) => outstandingToInviter(s))
       .sort(([a], [b]) => (a < b ? -1 : 1));
     if (rivals.length > 0) {
       const first = rivals[0]![0];
       if (first < id) {
-        // ours wins: theirs is rejected, and we carry on as initiator
-        this.sessions.set(id, fresh("ENDED"));
-        return this.send("reject", from, { session: id, reason: "session.glare" });
+        // ours wins: theirs is rejected, and we carry on as initiator.
+        // Also when theirs has the id of a later attempt of ours (§12.4, spec-gap 259), which goes on as any later attempt does
+        // when an earlier one of ours wins; the session under that id stays ours.
+        return refuse("session.glare");
       }
       // each of our invites lost, so each is withdrawn, in id order
       for (const [ours, s] of rivals) {

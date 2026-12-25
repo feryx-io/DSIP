@@ -1,0 +1,129 @@
+{
+  "vector": "state/glare-equal-to-a-later-attempt-of-ours",
+  "format": 1,
+  "kind": "state",
+  "description": "An inbound invite whose id equals that of our later attempt to the same identity: our earlier attempt has the smallest id of all and wins, so theirs is rejected and both of ours go on.",
+  "spec_ref": [
+    "§12.4",
+    "§12.6"
+  ],
+  "context": {
+    "component": "endpoint",
+    "start": 1760000000,
+    "self": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "identity": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq"
+    },
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742SG00CK4W6YAS3HFWW550",
+          "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+                "session": "01K742SG00CK4W6YAS3HFWW550"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SG00CK4W6YAS3HFWW550": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "local": "place_call",
+          "session": "01K742SHYGCXRGB5J59NPW3QZP",
+          "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "invite",
+                "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                "session": "01K742SHYGCXRGB5J59NPW3QZP"
+              }
+            },
+            {
+              "timer": "start",
+              "name": "T-Establish",
+              "seconds": 15
+            }
+          ],
+          "sessions": {
+            "01K742SHYGCXRGB5J59NPW3QZP": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "invite",
+            "id": "01K742SHYGCXRGB5J59NPW3QZP",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+            "expires_at": 1760000032
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "reject",
+                "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                "session": "01K742SHYGCXRGB5J59NPW3QZP",
+                "reason": "session.glare"
+              }
+            }
+          ],
+          "sessions": {
+            "01K742SG00CK4W6YAS3HFWW550": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            },
+            "01K742SHYGCXRGB5J59NPW3QZP": {
+              "role": "initiator",
+              "state": "INVITING",
+              "renegotiating": false,
+              "outstanding_update": null
+            }
+          }
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

@@ -687,29 +687,32 @@ class Endpoint:
     def recv_invite(self, m: dict) -> None:
         sid = m["id"]
         from_identity = self.identity_of(m["from"])
-        if self.first_contact_required and from_identity not in self.allow and not self.has_grant(from_identity):
-            # §19.4: an invite from an identity holding no grant (and matching no allow policy) is rejected
-            # with policy.first-contact-required — the rejection that points the sender at the mechanism.
-            # §12.4 responder: "Policy: auto-reject → send reject → ENDED" (no alerting, no missed call).
-            self.send(type="reject", to=m["from"], session=sid, reason="policy.first-contact-required")
-            self.sessions[sid] = Session(sid, "responder", "ENDED", peer=m["from"])
-            return
         # §12.6 glare: an outbound invite to the identity this invite comes from
-        from_identity = self.identity_of(m["from"])
         # Every live attempt of ours to that identity is a rival; the smallest id of all the invites wins.
         rivals = sorted((s for s in self.sessions.values()
                          if s.role == "initiator" and s.state in ("INVITING", "PROCEEDING")
                          and self.identity_of(s.invite_to) == from_identity), key=lambda s: s.id)
-        if not rivals and sid in self.sessions:
+        # §12.4: an invite names a new session. One for a session held is invalid for its state, whoever sent it, and is
+        # judged before anything is refused, since a refusal would end the session held. An id that is a rival's is glare.
+        if sid in self.sessions and all(s.id != sid for s in rivals):
             if self.sessions[sid].state == "ENDED":
                 self.emit({"drop": "ended-session"})
             else:
                 self.error({"from": m["from"], "id": sid, "session": sid}, "session.invalid-state")
             return
+        if self.first_contact_required and from_identity not in self.allow and not self.has_grant(from_identity):
+            # §19.4: an invite from an identity holding no grant (and matching no allow policy) is rejected
+            # with policy.first-contact-required — the rejection that points the sender at the mechanism.
+            # §12.4 responder: "Policy: auto-reject → send reject → ENDED" (no alerting, no missed call).
+            self.send(type="reject", to=m["from"], session=sid, reason="policy.first-contact-required")
+            self.sessions.setdefault(sid, Session(sid, "responder", "ENDED", peer=m["from"]))  # a session held stays (§12.4)
+            return
         if rivals:
             if rivals[0].id < sid:
                 # We win: reject the inbound losing invite; proceed as initiator.
                 self.send(type="reject", to=m["from"], session=sid, reason="session.glare")
+                if sid in self.sessions:
+                    return  # equal to a later attempt of ours, which is left alone as any other
                 self.sessions[sid] = Session(sid, "responder", "ENDED", peer=m["from"])
                 return
             # We lose (or pathological equal id): each of our invites lost, so each is withdrawn, in id order.

@@ -7989,3 +7989,32 @@ An engine trace does not say what a message seals (218), so the decision has a c
 gave and what the user chose, against sealed, clear or not sent. How long a sender looks again is a SHOULD and has no vector.
 
 Vectors (hand-authored): `key-agreement/bodies-*` (20).
+
+## 259. §12.4 — an invite for a session already held, and which check comes first
+
+**Found** 2026-12-25, reading the invite path again. All three implementations read it the same way.
+
+§12.4 answers a message invalid for the state with `session.invalid-state` and leaves the session unchanged, and a vector
+pins that for an `invite` whose session is held. It does not say when that is judged. An `invite` is refused in several
+other ways first (first contact, §19.4; glare, §12.6), and each implementation records a refused `invite` as an ended session
+under its id. When the id is that of a session held, the record replaces it: a call this endpoint placed ends without its
+user or its callee being told, on the message of somebody who is no party to it.
+
+Choices considered:
+
+- **(a)** the session held is looked for first, and the `invite` is invalid for its state;
+- **(b)** the `invite` is refused as any other, and no record is kept when one exists. The sender is then told a `reject` for a
+  session that goes on, which §12.4 has no meaning for.
+
+**Chosen: (a).** §12.4 "An `invite` for a session already held". An id equal to an outstanding `invite` of ours to the same
+identity stays §12.6's equal-ids case. Decided with it, since the independent implementation had to guess at both:
+
+- when an earlier attempt of ours wins that glare, the later one with the equal id is left alone, as
+  `state/glare-lowest-id-of-all-decides` has it for any other;
+- first contact is judged before glare, for an equal id as for any `invite`, and its refusal leaves our attempt as it was.
+
+Nothing changes on the wire between endpoints that make their ids as §10.3 says, and there is no order of deployment.
+
+Vectors (hand-authored): `state/first-contact-invite-for-a-session-already-held`,
+`state/invite-for-a-session-already-held-while-another-call-rings`, `state/glare-equal-to-a-later-attempt-of-ours`,
+`state/first-contact-refuses-before-equal-ids-are-glare`.
