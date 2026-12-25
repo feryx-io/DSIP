@@ -1,0 +1,58 @@
+/**
+ * Renewing another device's delegation: what a device takes from a `delegation-renewal` object, and when a device
+ * that can sign delegations sends one. The object itself is `object.ts`'s.
+ *
+ * Spec: M§12.3 "Renewing another device's delegation", M§8.1, §7.4 "Lifetime" (2.0, spec-gap 256)
+ */
+import type { Json, JsonObject } from "../did.js";
+import { delegationPayload, isReject, verifyDelegationFor, type ReceiverContext } from "../envelope.js";
+import { reject, type Verdict } from "../verdict.js";
+
+/** The delegation's `capabilities`, or none when the member is not a list. */
+function capabilitiesOf(delegation: JsonObject): Json[] {
+  return Array.isArray(delegation["capabilities"]) ? delegation["capabilities"] : [];
+}
+
+/**
+ * Whether this device takes `offered` in place of the delegation it holds.
+ *
+ * Spec: M§12.3 (2.0, spec-gap 256); vectors README, `delegation-renewal` — `offered` is verified as
+ * `mls-credential` verifies a delegation, for this identity and device, at the time of the check; then against
+ * `held`, of which only the payload is read (it was verified when it was taken, and may have run out since):
+ * `renewal-key-mismatch` → `renewal-capability` → `renewal-not-newer`. When either ends is not compared.
+ */
+export function checkRenewal(
+  i: { identity: string; device: string; held: Json; offered: Json },
+  ctx: ReceiverContext,
+): Verdict {
+  const offered = verifyDelegationFor(i.offered, i.device, i.identity, "dsip.messaging", ctx);
+  if (isReject(offered)) return offered;
+  const held = delegationPayload(i.held) ?? {};
+  // §7.4 allows one spelling of the 1,312 bytes, so equal strings are equal keys
+  if (offered["mls_key"] !== held["mls_key"]) return reject("renewal-key-mismatch");
+  const offers = capabilitiesOf(offered);
+  if (!capabilitiesOf(held).every((c) => offers.includes(c))) return reject("renewal-capability");
+  if (!((offered["issued_at"] as number) > (held["issued_at"] as number))) return reject("renewal-not-newer");
+  return { verdict: "accept", issued_at: offered["issued_at"]!, expires_at: offered["expires_at"]! };
+}
+
+/** The times of a delegation. */
+interface Times {
+  issued_at: number;
+  expires_at: number;
+}
+
+/**
+ * Whether a device that can sign delegations sends a renewal for a sibling's leaf now. `leaf.delegation` is
+ * `leaf-delegation`'s answer; `sent` holds the renewals already sent for that leaf's device.
+ *
+ * Spec: M§12.3 (2.0, spec-gap 256); vectors README, `delegation-renewal-send` — only for a `valid` leaf, from half
+ * of its delegation's lifetime (rounded down to a second), and not while a renewal newer than the leaf's
+ * delegation is still live.
+ */
+export function renewalDue(i: { leaf: Times & { delegation: string }; sent?: Times[] }, now: number): Verdict {
+  const { delegation, issued_at, expires_at } = i.leaf;
+  const half = issued_at + Math.floor((expires_at - issued_at) / 2);
+  const waiting = (i.sent ?? []).some((s) => s.issued_at > issued_at && now < s.expires_at);
+  return { verdict: "accept", send: delegation === "valid" && now >= half && !waiting };
+}

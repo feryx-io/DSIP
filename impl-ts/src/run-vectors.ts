@@ -33,6 +33,7 @@ import { Enrolment } from "./messaging/enrolment.js";
 import * as mcrypto from "./messaging/crypto.js";
 import * as blobs from "./messaging/blobs.js";
 import * as rules from "./messaging/rules.js";
+import { checkRenewal, renewalDue } from "./messaging/renewal.js";
 import { itemsPages } from "./messaging/pages.js";
 import { messagingSchemas } from "./messaging/schemas.js";
 import { xwingPublic } from "./pq.js";
@@ -189,6 +190,10 @@ function messaging(v: Vector): Json | undefined {
       return rules.lapsedLeaf(i as never);
     case "leaf-delegation":
       return rules.leafDelegation(i as never);
+    case "delegation-renewal":
+      return checkRenewal(i as never, v.context as unknown as ReceiverContext);
+    case "delegation-renewal-send":
+      return renewalDue(i as never, (v.context as { now: number }).now);
     case "leave-proposals":
       return rules.leaveProposals(i as never);
     case "standalone-proposal":

@@ -464,6 +464,34 @@ export function delegationSubject(
   return verdict === "unrelated" ? reject("delegation-invalid") : verdict;
 }
 
+/**
+ * Verify a delegation in its JSON envelope form for `device` and `identity` under `capability` at `ctx.now`, and
+ * give its payload.
+ *
+ * Spec: §7.4; M§12.3 (2.0, spec-gap 256) — the order is `mls-credential`'s: `delegation-invalid` (one that names
+ * another identity or device included) → `delegation-capability` → `delegation-expired` → `delegation-revoked`.
+ */
+export function verifyDelegationFor(
+  delegation: Json,
+  device: string,
+  identity: string,
+  capability: string,
+  ctx: ReceiverContext,
+): JsonObject | Reject {
+  const verdict = checkDelegation(delegation, device, identity, keySources(ctx), ctx, capability, ctx.now);
+  if (verdict === "unrelated") return reject("delegation-invalid");
+  if (verdict !== "bound") return verdict;
+  return delegationPayload(delegation)!;
+}
+
+/** The payload of a delegation in its JSON envelope form, read without any check: `null` when it is no JSON object. Spec: §10.2 */
+export function delegationPayload(delegation: Json): JsonObject | null {
+  const env = asEnvelope(delegation, false);
+  const bytes = env && b64urlDecode(env.payload);
+  const decoded = bytes ? decodePayload(bytes) : null;
+  return decoded?.ok ? decoded.value : null;
+}
+
 /** A payload that passed stage 6: its core fields are present and typed. */
 export interface Core {
   payload: JsonObject;

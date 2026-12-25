@@ -20,13 +20,14 @@ const OBJECTS: Record<string, string> = {
   content: "content", receipt: "receipt", activity: "activity", "archive-key": "archive-key", "call-event": "call-event",
   "recording-acceptance": "recording-acceptance", "call-record": "call-record", "profile-card": "profile-card",
   "group-record": "group-record", "key-agreement-key": "key-agreement-key",
+  "delegation-renewal": "delegation-renewal", // Spec: M§8.1, M§12.3 (2.0, spec-gap 256)
 };
 /**
- * Spec: M§12, M§12.4 (`key-agreement-key`, 2.0, spec-gap 251), M§13.3, C§5, M§6.8 / M§8.1 (`group-record`,
+ * Spec: M§12, M§12.4 (`key-agreement-key`, 2.0, spec-gap 251), M§12.3 (`delegation-renewal`, 2.0, spec-gap 256), M§13.3, C§5, M§6.8 / M§8.1 (`group-record`,
  * spec-gap 220) — objects that would disclose the identity's
  * own state to a peer anywhere else.
  */
-const PERSONAL_ONLY = ["archive-key", "key-agreement-key", "call-event", "recording-acceptance", "group-record"];
+const PERSONAL_ONLY = ["archive-key", "key-agreement-key", "delegation-renewal", "call-event", "recording-acceptance", "group-record"];
 
 /**
  * Registry `dsip-content-kind` → the body members the kind MUST carry.
