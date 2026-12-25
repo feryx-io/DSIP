@@ -2,7 +2,7 @@
   "vector": "messaging/delegation-renewal-send-one-early-past-the-end",
   "format": 1,
   "kind": "messaging",
-  "description": "Dated a year ahead by a sibling whose clock is wrong: the device keeps it, and its delegation runs out long before. (spec-gap 256)",
+  "description": "Dated a year ahead by a faulty sender: the device keeps it, and its delegation runs out long before. (spec-gap 256)",
   "spec_ref": [
     "M§12.3"
   ],

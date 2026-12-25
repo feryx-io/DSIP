@@ -7933,7 +7933,7 @@ taken: a device is given less by enrolling it again.
 
 **Settled from impl-ts's report**, which found them unsaid: an early renewal had the code of one that ran out, so a client
 could not tell which to keep (`renewal-not-yet`, and only when nothing else is wrong with it); and a renewal the device
-refuses counted as one that waits, so one sibling's mistake kept every other from sending for up to 30 days. So did one dated far ahead by a sibling whose clock is wrong: it counts only
+refuses counted as one that waits, so one sibling's mistake kept every other from sending for up to 30 days. So did one a faulty sender dates far ahead: it counts only
 when it can be taken before the leaf's delegation ends.
 
 Limits: the device with the key has to come online while the others' delegations last; a device without `dsip.messaging`
