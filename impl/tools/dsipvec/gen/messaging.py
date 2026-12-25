@@ -2290,6 +2290,9 @@ def mls_layer_vectors():
          reject("payload-float"))
     conv("nan", "NaN is no number of JSON: the data is not JSON, and not a float.",
          json.dumps({**ext, "version": 0}).replace('"version": 0', '"version": NaN').encode(), reject("payload-not-json"))
+    conv("repeated-member", "Extension data that names `hub` twice is not §10.3 JSON (spec-gap 255).",
+         json.dumps(ext, separators=(",", ":")).encode()[:-1] + b',"hub":{"did":"' + MBX_B.encode() + b'","uri":"wss://mbx.bob.example/dsip"}}',
+         reject("payload-not-json"))
     conv("missing-hub", "The hub is required.", json.dumps({"conversation": CONV, "kind": "group"}).encode(), reject("schema-invalid"))
 
     # --- AES-GCM formats: stored = nonce(12) ‖ ciphertext ‖ tag(16). Expected values come from pyca/cryptography;
@@ -2829,6 +2832,8 @@ def first_contact_vectors():
     so("sealed-introduction-plaintext-lone-surrogate",
        "A sealed plaintext is §10.3 JSON: one whose string holds a lone surrogate escape is refused (spec-gap 188).",
        sealed(intro("ls"), b'{"purpose":"hi \\ud83d"}'), reject("sealed-plaintext-invalid"), refs=["M§14.1", "§10.3"])
+    so("sealed-introduction-plaintext-repeated-member", "And one that names a member twice (spec-gap 255).",
+       sealed(intro("rm"), b'{"purpose":"hi","purpose":"ho"}'), reject("sealed-plaintext-invalid"), refs=["M§14.1", "§10.3"])
     so("sealed-introduction-plaintext-float", "And one that holds a float anywhere.",
        sealed(with_ext(intro("fl")), b'{"purpose":"hi","profile":{"x":1.5}}'), reject("sealed-plaintext-invalid"), refs=["M§14.1", "§10.3"])
     so("sealed-introduction-plaintext-bom", "And one that starts with a byte-order mark.",

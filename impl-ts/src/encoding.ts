@@ -44,8 +44,7 @@ export function isWireInteger(token: string): boolean {
  * credential bundle.
  *
  * Spec: §10.3 (2.0, spec-gap 247) — the rule is of the number as written, so the scan is of the text that was
- * signed or opened: every number token outside a string, a member the parser would drop for a repeated name
- * included. `text` must already be known to be valid JSON (`JSON.parse` has read it).
+ * signed or opened: every number token outside a string. `text` must already be known to be valid JSON (`JSON.parse` has read it).
  */
 export function hasNonWireNumber(text: string): boolean {
   let i = 0;
@@ -67,21 +66,45 @@ export function hasNonWireNumber(text: string): boolean {
 }
 
 /**
- * True when any string or member name in `text` holds an unpaired surrogate, which `JSON.parse` lets through from an
- * escape such as `"\\ud83d"`. An escaped pair is one character.
+ * True when the strings and names of `text` make it a payload: none holds an unpaired surrogate, which `JSON.parse`
+ * lets through from an escape such as `"\\ud83d"` (an escaped pair is one character), and no object, at any depth,
+ * names a member twice.
  *
- * Spec: §10.3 (1.x, spec-gap 188; 2.0, spec-gap 247) — the scan is of the text, as for numbers (`hasNonWireNumber`),
- * so a member the parser would drop for a repeated name is judged too. `text` must already be known to be valid JSON.
+ * Spec: §10.3 (1.x, spec-gap 188) — a lone surrogate, written as an escape or not.
+ * Spec: §10.3 (2.0, spec-gap 255) — names are compared once their escapes are decoded, character by character, with no
+ * case folding and no normalization, whether or not the values are equal.
+ *
+ * The scan is of the text: a parsed value no longer shows a member that a repeated name replaced. `text` must already
+ * be known to be valid JSON.
  */
-export function hasLoneSurrogate(text: string): boolean {
+export function hasSoundStrings(text: string): boolean {
+  // one entry for each open object or array: the names an object has so far, `null` for an array
+  const open: (Set<string> | null)[] = [];
+  let atName = false;
   for (let i = 0; i < text.length; i++) {
-    if (text[i] !== '"') continue;
-    const start = i++;
-    while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
-    // with `u`, only an unpaired surrogate matches
-    if (/[\uD800-\uDFFF]/u.test(JSON.parse(text.slice(start, i + 1)) as string)) return true;
+    const c = text[i]!;
+    if (c === "{" || c === "[") {
+      open.push(c === "{" ? new Set() : null);
+      atName = c === "{";
+    } else if (c === "}" || c === "]") {
+      open.pop();
+      atName = false;
+    } else if (c === ",") {
+      atName = open.at(-1) instanceof Set;
+    } else if (c === '"') {
+      const start = i++;
+      while (text[i] !== '"') i += text[i] === "\\" ? 2 : 1;
+      const decoded = JSON.parse(text.slice(start, i + 1)) as string;
+      if (/[\uD800-\uDFFF]/u.test(decoded)) return false; // with `u`, only an unpaired surrogate matches
+      if (atName) {
+        const names = open.at(-1) as Set<string>;
+        if (names.has(decoded)) return false;
+        names.add(decoded);
+        atName = false;
+      }
+    }
   }
-  return false;
+  return true;
 }
 
 const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";

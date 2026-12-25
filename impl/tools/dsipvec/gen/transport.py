@@ -5,7 +5,7 @@ import json
 
 from .. import fixtures as F
 from .. import envelope as E
-from .common import NOW, invite, hello_client, hello_relay, signed, default_context, vector, accept, reject, session_msg
+from .common import NOW, base, invite, hello_client, hello_relay, signed, default_context, vector, accept, reject, session_msg
 
 APH, BPH = F.did("alice-phone"), F.did("bob-phone")
 
@@ -58,6 +58,30 @@ def vectors() -> list[dict]:
     if exact_env is not None:
         out.append(tv("frame-exactly-at-cap", "A 524,288-byte frame is allowed (limit is inclusive).", ["§13.2"],
                       exact_env, accept(type="invite", signer=APH, identity=APH), frame=E.frame(exact_env)))
+    # §10.2 (spec-gap 255): the envelope's own members, each named once
+    text = E.frame(small_env)
+    other = E.frame(signed({**inv, "to": F.did("carol-phone")}, "alice-phone"))
+    out.append(tv("frame-names-each-member-twice", "Two envelopes the signer signed, written as one object: a receiver that keeps the "
+                  "first of two members with one name reads one message, a receiver that keeps the last the other, and both "
+                  "signatures verify. It is no envelope.", ["§10.2", "§10.3"],
+                  small_env, reject("envelope-shape"), frame=other[:-1] + "," + text[1:]))
+    out.append(tv("frame-names-payload-twice-escaped", "One member twice, its name once with an escape: names are compared with their "
+                  "escapes decoded, and the shape is judged before the signature.", ["§10.2", "§10.3"],
+                  small_env, reject("envelope-shape"), frame=text.replace("{", '{"p\\u0061yload":"e30",', 1)))
+    out.append(tv("frame-is-an-array", "The envelope's three strings in an array, in their order: a decoder that fills a record from "
+                  "an array would take it. An envelope is an object.", ["§10.2"], small_env, reject("envelope-shape"),
+                  frame=json.dumps([small_env[k] for k in ("protected", "payload", "signature")])))
+    # §19.4: the introduction cap is of the text received (spec-gap 255)
+    intro = signed(base("introduction", "intro-spaces", F.did("carol-phone"), ttl=604800, to=F.BOB_WEB,
+                        identity={"display_name": "Carol"}), "carol-phone")
+    itext = E.frame(intro)
+    CPH = F.did("carol-phone")
+    for vid, desc, size, exp in (
+            ("introduction-spaced-to-cap", "An introduction whose frame is 32,768 bytes, most of them spaces between two members: "
+             "it is within the cap.", 32768, accept(type="introduction", signer=CPH, identity=CPH)),
+            ("introduction-spaced-over-cap", "One space more. The cap is of the text received, not of the envelope written "
+             "compactly: it is what a holder stores.", 32769, reject("introduction-too-large"))):
+        out.append(tv(vid, desc, ["§19.4", "§13.2"], intro, exp, frame=itext[:-1] + " " * (size - len(itext)) + "}"))
 
     # session traffic before hello
     out.append(tv("session-traffic-before-hello", "An invite arriving on a connection with no verified hello → transport.hello-required.",

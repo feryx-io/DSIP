@@ -14,6 +14,7 @@ import json
 import re
 
 from .registry import PRESENCE_STATES, PRESENCE_STATE_FALLBACK
+from .wire import parse_payload
 
 RECORD_MIN_LIFETIME_S = 60      # P§8
 RECORD_MAX_LIFETIME_S = 3600    # P§8, §12.9
@@ -123,10 +124,7 @@ def open_record(r: dict, keys: dict[str, bytes]) -> dict:
         pt = AESGCM(key).decrypt(sealed[:NONCE_LEN], sealed[NONCE_LEN:], record_aad(r))
     except InvalidTag:
         return {"verdict": "reject", "code": "aead-open-failed"}
-    try:
-        body = json.loads(pt.decode("utf-8"))
-    except ValueError:
-        body = None
+    body = parse_payload(pt, core_shape=False)[1]  # P§12.2: obeying §10.3
     if (len(pt) != PLAINTEXT_LEN or not isinstance(body, dict) or set(body) != {"state"}
             or not isinstance(body["state"], str) or len(body["state"]) > 64 or not TOKEN.fullmatch(body["state"])):
         return {"verdict": "reject", "code": "presence-plaintext-invalid"}
@@ -148,10 +146,7 @@ def open_grant_keys(g: dict, recipient_secret: bytes) -> dict:
     if pt is None:
         return {"verdict": "reject", "code": "sealed-open-failed"}
     bad = {"verdict": "reject", "code": "sealed-plaintext-invalid"}
-    try:
-        body = json.loads(pt.decode("utf-8"))
-    except ValueError:
-        return bad
+    body = parse_payload(pt, core_shape=False)[1]  # §10.3
     if len(pt) == 0 or len(pt) % 256 or not isinstance(body, dict) or set(body) != {"keys"} or not isinstance(body["keys"], list):
         return bad
     scopes = {"main"} | ({g["presence_audience"]} if "presence_audience" in g else set())

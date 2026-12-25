@@ -8,7 +8,7 @@
  * The stage order is the conformance suite's (`impl/vectors/README.md`, "Pipeline order").
  */
 import { didOf, isWellFormedKid, resolveKey, type DidDocuments, type Json, type JsonObject, type KeySources } from "./did.js";
-import { b64urlDecode, hasLoneSurrogate, hasNonWireNumber, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
+import { b64urlDecode, hasNonWireNumber, hasSoundStrings, isUlid, ulidSeconds, utf8Decode } from "./encoding.js";
 import { COMPOSITE_ALG, compositeVerify, KeyRecords } from "./pq.js";
 import type { SchemaSet } from "./schema.js";
 import { checkPayload, type SemanticContext } from "./semantic.js";
@@ -133,8 +133,9 @@ export function parseEnvelope(value: Json | undefined, compact = false): Parsed 
   } catch {
     return reject("header-invalid");
   }
-  // §10.3 (2.0, spec-gap 247): a protected header is held to the payload's rule for numbers, as written
-  if (hasNonWireNumber(headerText)) return reject("header-invalid");
+  // §10.3 (2.0, spec-gaps 247, 255): a protected header is held to the payload's rules for strings, names and numbers,
+  // as written
+  if (!hasSoundStrings(headerText) || hasNonWireNumber(headerText)) return reject("header-invalid");
   if (!header || typeof header !== "object" || Array.isArray(header)) return reject("header-invalid");
   if (typeof header["alg"] !== "string" || typeof header["kid"] !== "string") return reject("header-invalid");
   if ("dsip_keys" in header) {
@@ -204,11 +205,12 @@ export type Decoded = { ok: true; value: JsonObject } | { ok: false; error: Reje
 
 /**
  * Stage 6, first three steps: UTF-8, a JSON object, no number but an integer of the wire format. The one parse of
- * a payload, a sealed plaintext, a delegation or revocation payload and a credential bundle.
+ * a payload, a sealed plaintext, a delegation or revocation payload and a credential bundle; a protected header is
+ * held to the same rules in `parseEnvelope`.
  *
  * Spec: §10.3; §10.3 (2.0, spec-gap 247) — `payload-float` for a fraction, an exponent, `-0`, or an integer outside
- * −(2^53−1) … 2^53−1. That and a lone surrogate (`payload-not-json`, which comes first) are judged as written, also in
- * a member that a later one of the same name replaces.
+ * −(2^53−1) … 2^53−1. Before it, `payload-not-json` for a lone surrogate, or (2.0, spec-gap 255) for an object that names
+ * a member twice. All are judged as written.
  */
 export function decodePayload(bytes: Uint8Array): Decoded {
   const fail = (code: string): Decoded => ({ ok: false, error: reject(code) });
@@ -221,8 +223,8 @@ export function decodePayload(bytes: Uint8Array): Decoded {
     return fail("payload-not-json");
   }
   if (!value || typeof value !== "object" || Array.isArray(value)) return fail("payload-not-json");
-  // §10.3: a lone surrogate, escaped or not, in any string or member name is not a payload; judged as written
-  if (hasLoneSurrogate(text)) return fail("payload-not-json");
+  // §10.3: a text with a lone surrogate, or (2.0, spec-gap 255) an object that names a member twice, is not a payload
+  if (!hasSoundStrings(text)) return fail("payload-not-json");
   if (hasNonWireNumber(text)) return fail("payload-float");
   return { ok: true, value };
 }
@@ -614,14 +616,33 @@ export function encodedSize(envelope: Json): number {
 }
 
 /**
+ * The value a text frame holds, or `undefined` when it is no JSON text as §10.3 has it, which `envelope-shape` refuses.
+ *
+ * Spec: §10.2, §10.3 (2.0, spec-gap 255) — the envelope names each of its members once, compared with escapes decoded;
+ * a text that names one twice is refused before a signature is computed.
+ * Impl: a number that is not of the wire format needs no check here, since an envelope that holds any number fails its shape.
+ */
+function readFrame(frame: string): Json | undefined {
+  try {
+    const value = JSON.parse(frame) as Json;
+    return hasSoundStrings(frame) ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Verify a received envelope: stages 1–14, first failure wins.
  *
- * `frame`, when given, is the exact text frame the envelope arrived in (§13.2 size cap).
+ * `frame`, when given, is the exact text frame the envelope arrived in: its size is held to the §13.2 cap, and the
+ * envelope is read from it (§10.2; 2.0, spec-gap 255), `received` being what some parser made of it.
  */
-export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
+export function verifyEnvelope(received: Json, ctx: ReceiverContext, schemas: SchemaSet, frame?: string): Verdict {
   if (frame !== undefined && Buffer.byteLength(frame, "utf8") > MAX_FRAME_BYTES) {
     return reject("frame-too-large", "transport.envelope-too-large");
   }
+  const envelope = frame === undefined ? received : readFrame(frame);
+  if (envelope === undefined) return reject("envelope-shape");
   const opened = open(envelope, keySources(ctx));
   if (isReject(opened)) return opened;
   const core = decodeCore(opened.bytes);
@@ -629,9 +650,11 @@ export function verifyEnvelope(envelope: Json, ctx: ReceiverContext, schemas: Sc
   const bound = bindAndWindow(opened, core, ctx, opened.sources);
   if (isReject(bound)) return bound;
 
+  // §19.4 (2.0, spec-gap 255): an introduction's cap is of the text received, where there is one
+  const size = ctx.encoded_size ?? encodedSize(frame ?? envelope);
   const verdict = checkPayload(
     core.payload,
-    { ...ctx, signer_kid: opened.kid, encoded_size: ctx.encoded_size ?? encodedSize(envelope) },
+    { ...ctx, signer_kid: opened.kid, encoded_size: size },
     schemas,
   );
   if (verdict.verdict === "reject") return verdict;

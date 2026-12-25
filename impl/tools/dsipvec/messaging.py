@@ -2373,10 +2373,10 @@ def check_conversation_bytes(data: bytes) -> dict:
         return reject("payload-not-utf8")
     try:
         from .wire import loads_as_written
-        obj, bad_number, surrogate = loads_as_written(text)
+        obj, bad_number, bad_text = loads_as_written(text)
     except (ValueError, RecursionError):
         return reject("payload-not-json")
-    if not isinstance(obj, dict) or surrogate:  # §10.3, spec-gap 188
+    if not isinstance(obj, dict) or bad_text:  # §10.3, spec-gaps 188 and 255
         return reject("payload-not-json")
     if bad_number:
         return reject("payload-float")

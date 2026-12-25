@@ -275,6 +275,8 @@ def bundle_vectors() -> list[dict]:
     bad("bundle-float", "The bundle holds a float: it does not obey §10.3.", bundle("alice", version=1.5), "credentials-invalid")
     bad("bundle-integer-out-of-range", "The bundle holds an integer above 2^53−1: it does not obey §10.3 (spec-gap 247).",
         bundle("alice", version=2 ** 53), "credentials-invalid")
+    bad("bundle-repeated-member", "The bundle names `subject` twice: it does not obey §10.3 (spec-gap 255).",
+        bundle("alice").replace("{", '{"subject":' + json.dumps(ALICE) + ",", 1), "credentials-invalid")
     bad("bundle-too-large", "A bundle over 32,768 bytes.", bundle("alice", padding="x" * 30000), "credentials-invalid")
     bad("bundle-without-keys", "A bundle with no `keys` member does not match its schema.",
         json.dumps({"subject": ALICE}, separators=(",", ":")), "credentials-invalid")

@@ -10,22 +10,6 @@ from .ulid import ULID_RE
 DID_RE = re.compile(r"^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+\Z")
 
 
-class _IntOnly(json.JSONDecoder):
-    """Decoder that refuses any non-integer number (§10.3 "avoid floating point")."""
-
-    def __init__(self, *a, **kw):
-        kw["parse_float"] = self._reject_float
-        super().__init__(*a, **kw)
-
-    @staticmethod
-    def _reject_float(s):
-        raise FloatFound(s)
-
-
-class FloatFound(Exception):
-    pass
-
-
 def _no_constant(name):
     raise ValueError(f"{name} is not JSON")
 
@@ -46,9 +30,10 @@ MAX_INTEGER = 2 ** 53 - 1  # §10.3 (spec-gap 247): the I-JSON range
 
 def loads_as_written(text: str) -> tuple[object, bool, bool]:
     """The JSON value of `text`, whether it holds a number that is no integer of the wire format (§10.3, spec-gap 247),
-    and whether a string or member name in it holds a lone surrogate (spec-gap 188). Both are asked of the text: of two
-    members with one name the parser keeps the last, and what the first holds counts too."""
-    bad = {"number": False, "surrogate": False}
+    and whether it is no text of the wire format at all: a string or member name in it holds a lone surrogate (spec-gap
+    188), or an object names a member twice (spec-gap 255; escapes decoded, nothing folded or normalized). All are asked
+    of the text: of two members with one name the parser keeps the last."""
+    bad = {"number": False, "text": False}
 
     def integer(s):
         n = int(s) if len(s) <= 17 else MAX_INTEGER + 1
@@ -63,11 +48,13 @@ def loads_as_written(text: str) -> tuple[object, bool, bool]:
     def pairs(ps):
         # what is nested in a value has been through here already
         if any(has_lone_surrogate(k) or (isinstance(v, (str, list)) and has_lone_surrogate(v)) for k, v in ps):
-            bad["surrogate"] = True
+            bad["text"] = True
+        if len({k for k, _ in ps}) < len(ps):
+            bad["text"] = True
         return dict(ps)
 
     v = json.loads(text, parse_constant=_no_constant, parse_int=integer, parse_float=other, object_pairs_hook=pairs)
-    return v, bad["number"], bad["surrogate"] or has_lone_surrogate(v)
+    return v, bad["number"], bad["text"] or has_lone_surrogate(v)
 
 
 def _has_float(v) -> bool:
@@ -90,11 +77,11 @@ def parse_payload(raw: bytes, core_shape: bool = True) -> tuple[Verdict, dict | 
     except UnicodeDecodeError:
         return Verdict.reject("payload-not-utf8"), None
     try:
-        payload, bad_number, surrogate = loads_as_written(text)
+        payload, bad_number, bad_text = loads_as_written(text)
     except (ValueError, RecursionError):
         return Verdict.reject("payload-not-json"), None
-    # §10.3 (spec-gap 188): a lone surrogate, escaped or not, in any string or member name is not a payload
-    if not isinstance(payload, dict) or surrogate:
+    # §10.3: a lone surrogate, escaped or not (spec-gap 188), or a member named twice (spec-gap 255) is not a payload
+    if not isinstance(payload, dict) or bad_text:
         return Verdict.reject("payload-not-json"), None
     if bad_number:
         return Verdict.reject("payload-float"), None
