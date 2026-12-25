@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-the-last-one-is-carried",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The leaf carries the renewal sent last time, and it is due again. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1758617600,
+        "expires_at": 1761209600
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": true
+  }
+}

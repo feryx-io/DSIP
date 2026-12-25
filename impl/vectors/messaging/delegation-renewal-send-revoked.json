@@ -1,0 +1,24 @@
+{
+  "vector": "messaging/delegation-renewal-send-revoked",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A revoked device's leaf is lapsed, whatever time is left. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "lapsed",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

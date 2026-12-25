@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-one-early-before-the-end",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A second sooner it can still be taken, so it waits. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1761209599,
+        "expires_at": 1763801599
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

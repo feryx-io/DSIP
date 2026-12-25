@@ -1,0 +1,31 @@
+{
+  "vector": "messaging/delegation-renewal-from-another-identity-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nothing in a personal group is another's to send.",
+  "spec_ref": [
+    "M§12.3",
+    "M§7.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:example.com:users:bob",
+    "self": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "delegation-renewal",
+      "delegation": {
+        "protected": "e30",
+        "payload": "e30",
+        "signature": "AA"
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "personal-foreign-sender"
+  }
+}

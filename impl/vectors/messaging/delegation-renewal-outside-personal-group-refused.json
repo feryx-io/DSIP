@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-outside-personal-group-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "It is sent nowhere else.",
+  "spec_ref": [
+    "M§12.3",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "delegation-renewal",
+      "delegation": {
+        "protected": "e30",
+        "payload": "e30",
+        "signature": "AA"
+      }
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "personal-group-only"
+  }
+}

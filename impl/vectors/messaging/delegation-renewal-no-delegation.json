@@ -1,0 +1,25 @@
+{
+  "vector": "messaging/delegation-renewal-no-delegation",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The delegation is what it carries.",
+  "spec_ref": [
+    "M§12.3",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "delegation-renewal"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

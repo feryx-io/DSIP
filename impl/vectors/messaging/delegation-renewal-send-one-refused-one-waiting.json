@@ -1,0 +1,35 @@
+{
+  "vector": "messaging/delegation-renewal-send-one-refused-one-waiting",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A good one sent after it is. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1759913600,
+        "expires_at": 1762505600,
+        "refused": true
+      },
+      {
+        "issued_at": 1759999940,
+        "expires_at": 1762505600
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

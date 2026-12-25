@@ -7892,3 +7892,61 @@ Vectors (hand-authored): `envelope/payload-repeated-member`, `-same-value`, `-ne
 `messaging/mls-conversation-bytes-repeated-member`, `presence/open-record-plaintext-repeated-key`,
 `presence/grant-keys-repeated-member`, `wake/hint-repeated-member`, `transport/frame-names-each-member-twice`, `frame-names-payload-twice-escaped`,
 `transport/introduction-spaced-to-cap`, `-over-cap`, `transport/frame-is-an-array` (dsip-rs took it).
+
+## 256. §7.4, M§6.2, M§8.1, M§12.3 — how a renewed delegation reaches a device without the identity's key
+
+**Found** 2026-12-24, planning an application's move to 231. **Decided (2026-12-24, user): (a); renewals are sent without
+asking the user, one at a time for a device.**
+
+§7.4 "Lifetime" (231) ends every delegation after 30 days at most and says that a device which does not hold its
+identity's controller key "needs a renewal from one that does, within the lifetime". M§6.2 has each device commit an
+Update with the renewed delegation before its current one expires. Neither said how the renewal gets from one device to
+the other. A device enrolled by pairing holds no controller key, so without a common way each of them stops after
+30 days, or two implementations under one identity each use a way of their own.
+
+Choices considered:
+
+- **(a)** an object in the personal group, `delegation-renewal`, that carries the new delegation. A device that holds the
+  controller key already sees every sibling's delegation in its leaf (M§6.2), so nobody has to ask for one;
+- **(b)** the identity's mailbox hands it over. It could reach a device whose delegation has run out, but only if a
+  mailbox answers a device it must refuse to bind (M§4.3), and it shows the operator who renews whom;
+- **(c)** the credential bundle of the identity's hint. It also reaches a device that has run out, but it is public:
+  anyone could list the identity's devices. The bundle's 32 KiB would hold only a few;
+- **(d)** the user enrols each device again within every 30 days: nothing to specify, and devices are lost whenever
+  somebody forgets;
+- **(e)** every device holds the controller key: a lost device then loses the identity;
+- **(f)** a longer D-Delegation: 231 decided the bound, and a longer one only moves the day.
+
+**Chosen: (a)**, with (d) for a device whose delegation ran out first. M§12.3, M§8.1; a sentence each in §7.4 and M§6.2.
+
+**Without asking.** A monthly question is one people learn to approve without reading. A renewal keeps a lost device in
+the identity while it still comes online, as a device that renews its own does already; revocation and removal end that,
+and a client SHOULD show the devices it renews.
+
+**One at a time.** No second renewal is sent while a live one waits for the leaf to carry it. A device nobody uses so ends
+at most 30 days after the last renewal was made.
+
+**Settled while writing the text.** A renewal whose `issued_at` is ahead of the receiver's clock is kept, not dropped: with
+one at a time, a device behind by a minute would otherwise lose the only one it is sent. The later `issued_at` decides,
+not the later end, as revocation (§7.4) counts by `issued_at`. A renewal that lacks a capability the device has is not
+taken: a device is given less by enrolling it again.
+
+**Settled from impl-ts's report**, which found them unsaid: an early renewal had the code of one that ran out, so a client
+could not tell which to keep (`renewal-not-yet`, and only when nothing else is wrong with it); and a renewal the device
+refuses counted as one that waits, so one sibling's mistake kept every other from sending for up to 30 days. So did one a faulty sender dates far ahead: it counts only
+when it can be taken before the leaf's delegation ends.
+
+**Decided (2026-12-25, user): one sent before the device joined again does not count.** A device that loses its place in the
+personal group joins it again by external commit (M§6.8) and cannot read what was sent before that. The renewal it
+missed held every other back for up to 30 days, and the advice to bring a device with the key online did not help. The
+epoch decides, not the time: a renewal sent in an epoch before the one the device's last join began is not on its way.
+The device that asks may have been away itself while another joined again, so its own join counts the same; at worst the
+device gets a second renewal, which does no harm. impl-ts's report added the successor: epochs are counted within one
+group, so what was sent in a personal group that this one succeeded does not count.
+
+Limits: the device with the key has to come online while the others' delegations last; a device without `dsip.messaging`
+is in no personal group and gets nothing by this. An older client ignores the object (M§8.1) and stops at its delegation's
+end as before, so there is no order of deployment, but every device needs this before services enforce the 30 days.
+
+Vectors (hand-authored): `messaging/delegation-renewal-*` (31, five of them of the object itself),
+`messaging/delegation-renewal-send-*` (28).

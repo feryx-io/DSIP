@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-one-waiting-until-the-last-second",
+  "format": 1,
+  "kind": "messaging",
+  "description": "It is live for another second. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1759913600,
+        "expires_at": 1760000001
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

@@ -1,0 +1,24 @@
+{
+  "vector": "messaging/delegation-renewal-send-odd-lifetime",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Half of an odd number of seconds is rounded down. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1759999950,
+      "expires_at": 1760000051
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": true
+  }
+}
