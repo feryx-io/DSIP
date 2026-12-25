@@ -7162,6 +7162,8 @@ the capability. A delegation whose times are not integers, or that ends before i
 
 Deployment (not the spec's): implementations issue within the bound and renew at half life first; verifiers enforce
 after. In dsip-rs the services take the bound from a setting during that time, with an end date.
+The clients take it too: an updated client that enforces the bound refuses what a device on an older release signs, and
+the commit that renews that device's delegation in a group, after which it no longer follows the conversation.
 
 Vectors (hand-authored): `envelope/delegation-lifetime-*` (10), `dht/bundle-delegation-lasts-too-long`,
 `messaging/mls-credential-delegation-lasts-too-long`. The suite's fixture delegations, which lasted 31 days, now last
@@ -7989,3 +7991,38 @@ An engine trace does not say what a message seals (218), so the decision has a c
 gave and what the user chose, against sealed, clear or not sent. How long a sender looks again is a SHOULD and has no vector.
 
 Vectors (hand-authored): `key-agreement/bodies-*` (20).
+
+## 258. M§5.1 — the deposit budget leaves out members that no schema bounds
+
+**Found** 2026-12-25, reading M§5.1 again after 227.
+
+227 set a budget over a deposit's bulk values and left room in the envelope for "the deposit's other members (bounded by
+their schemas)". Some are not: `blobs[].uri`, `ratchet_tree_blob.uri` and `hub.uri` had a pattern and no length, and so had
+a group id and a DID. A deposit can so keep the budget, fit the first hop's envelope and not the next one's, which is what
+227 set out to rule out: an `items` page whose only item does not fit is no page a device can read, and a fan-out that
+cannot be sent gets no refusal, so 227's rule for a refused item never applies to it.
+
+Choices considered:
+
+- **(a)** a length for each: 2,048 characters for a URI, as §13.2 has for a `hello`'s `uri`, and for a DID; 128 for a group
+  id, which is 35 when made as M§6.3 says;
+- **(b)** count the URIs in the budget. The budget's measure is of text a hop copies unchanged, so that every hop computes the
+  same number, and a mailbox rewrites a blob's URI to its own copy (M§8.4);
+- **(c)** a larger margin, that is a smaller budget: no margin holds what has no length.
+
+**Chosen: (a).** M§5.1 "The other members have lengths too"; the profile's schemas. Decided with it:
+
+- a URI has only the characters of RFC 3986. A letter outside ASCII is up to four bytes, and a quote or a backslash two in
+  JSON, so a count of characters would not bound the bytes;
+- a hop that holds an item it can put in no envelope leaves it out and goes on: a hub for that member (M§6.5), as for a
+  refusal `mailbox.object-too-large`; a mailbox in `items` (M§5.4), which may hold one stored before the limits. The
+  member's devices find the gap in `seq`.
+
+The largest deposit the schema and the budget allow is 343,866 characters of payload by the schema's own numbers, under
+460,000 of an envelope; some 64,000 are left for the header and the signature.
+
+Nothing changes for what is sent today, whose URIs are about 100 characters long, and there is no order of deployment.
+
+Vectors (hand-authored): `messaging/deposit-blob-uri*` (9), `deposit-tree-uri-*` (2), `deposit-group-*` (2),
+`deposit-recipient-*` (2), `mailbox-config-hub-uri-*` (2). Not vectored: an item that fits no envelope, since the traces do
+not measure envelopes.

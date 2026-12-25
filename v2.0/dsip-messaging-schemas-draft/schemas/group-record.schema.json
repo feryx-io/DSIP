@@ -9,7 +9,7 @@
       "const": "group-record"
     },
     "group": {
-      "$ref": "#/$defs/b64url"
+      "$ref": "#/$defs/groupId"
     },
     "conversation": {
       "$ref": "#/$defs/ulid"
@@ -55,6 +55,7 @@
     },
     "did": {
       "type": "string",
+      "maxLength": 2048,
       "pattern": "^did:[a-z0-9]+:[A-Za-z0-9.%_:-]+$",
       "if": {
         "pattern": "^did:dsip:"
@@ -136,11 +137,20 @@
     },
     "httpsUri": {
       "type": "string",
-      "pattern": "^https://"
+      "maxLength": 2048,
+      "pattern": "^https://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$"
     },
     "wssUri": {
       "type": "string",
-      "pattern": "^wss://"
+      "maxLength": 2048,
+      "pattern": "^wss://[A-Za-z0-9._~:/?#\\[\\]@!$&'()*+,;=%-]+$"
+    },
+    "groupId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_-]+$",
+      "description": "Unpadded base64url of an MLS group_id (M\u00a75.1, spec-gap 258)."
     },
     "blobRef": {
       "type": "object",
