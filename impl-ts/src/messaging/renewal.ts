@@ -17,15 +17,19 @@ function capabilitiesOf(delegation: JsonObject): Json[] {
  * Whether this device takes `offered` in place of the delegation it holds.
  *
  * Spec: M§12.3 (2.0, spec-gap 256); vectors README, `delegation-renewal` — `offered` is verified as
- * `mls-credential` verifies a delegation, for this identity and device, at the time of the check; then against
- * `held`, of which only the payload is read (it was verified when it was taken, and may have run out since):
- * `renewal-key-mismatch` → `renewal-capability` → `renewal-not-newer`. When either ends is not compared.
+ * `mls-credential` verifies a delegation, for this identity and device, as at the later of now and its own
+ * `issued_at`; then against `held`, of which only the payload is read (it was verified when it was taken, and may
+ * have run out since): `renewal-key-mismatch` → `renewal-capability` → `renewal-not-newer`. When either ends is
+ * not compared. Last, one whose `issued_at` is ahead of the clock is `renewal-not-yet`: nothing else is wrong with
+ * it, and the device keeps it and asks again at that time. After any other refusal it ignores the object.
  */
 export function checkRenewal(
   i: { identity: string; device: string; held: Json; offered: Json },
   ctx: ReceiverContext,
 ): Verdict {
-  const offered = verifyDelegationFor(i.offered, i.device, i.identity, "dsip.messaging", ctx);
+  const from = delegationPayload(i.offered)?.["issued_at"];
+  const at = typeof from === "number" ? Math.max(ctx.now, from) : ctx.now;
+  const offered = verifyDelegationFor(i.offered, i.device, i.identity, "dsip.messaging", ctx, at);
   if (isReject(offered)) return offered;
   const held = delegationPayload(i.held) ?? {};
   // §7.4 allows one spelling of the 1,312 bytes, so equal strings are equal keys
@@ -33,6 +37,7 @@ export function checkRenewal(
   const offers = capabilitiesOf(offered);
   if (!capabilitiesOf(held).every((c) => offers.includes(c))) return reject("renewal-capability");
   if (!((offered["issued_at"] as number) > (held["issued_at"] as number))) return reject("renewal-not-newer");
+  if ((offered["issued_at"] as number) > ctx.now) return reject("renewal-not-yet");
   return { verdict: "accept", issued_at: offered["issued_at"]!, expires_at: offered["expires_at"]! };
 }
 
@@ -48,11 +53,12 @@ interface Times {
  *
  * Spec: M§12.3 (2.0, spec-gap 256); vectors README, `delegation-renewal-send` — only for a `valid` leaf, from half
  * of its delegation's lifetime (rounded down to a second), and not while a renewal newer than the leaf's
- * delegation is still live.
+ * delegation has not run out, one ahead of the clock included. A renewal the device would refuse with any code but
+ * `renewal-not-yet` (`refused`) is waited for in vain and does not count.
  */
-export function renewalDue(i: { leaf: Times & { delegation: string }; sent?: Times[] }, now: number): Verdict {
+export function renewalDue(i: { leaf: Times & { delegation: string }; sent?: (Times & { refused?: boolean })[] }, now: number): Verdict {
   const { delegation, issued_at, expires_at } = i.leaf;
   const half = issued_at + Math.floor((expires_at - issued_at) / 2);
-  const waiting = (i.sent ?? []).some((s) => s.issued_at > issued_at && now < s.expires_at);
+  const waiting = (i.sent ?? []).some((s) => s.refused !== true && s.issued_at > issued_at && now < s.expires_at);
   return { verdict: "accept", send: delegation === "valid" && now >= half && !waiting };
 }

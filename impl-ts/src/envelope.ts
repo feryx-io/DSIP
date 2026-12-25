@@ -465,7 +465,7 @@ export function delegationSubject(
 }
 
 /**
- * Verify a delegation in its JSON envelope form for `device` and `identity` under `capability` at `ctx.now`, and
+ * Verify a delegation in its JSON envelope form for `device` and `identity` under `capability` at the time `at`, and
  * give its payload.
  *
  * Spec: §7.4; M§12.3 (2.0, spec-gap 256) — the order is `mls-credential`'s: `delegation-invalid` (one that names
@@ -477,8 +477,9 @@ export function verifyDelegationFor(
   identity: string,
   capability: string,
   ctx: ReceiverContext,
+  at: number,
 ): JsonObject | Reject {
-  const verdict = checkDelegation(delegation, device, identity, keySources(ctx), ctx, capability, ctx.now);
+  const verdict = checkDelegation(delegation, device, identity, keySources(ctx), ctx, capability, at);
   if (verdict === "unrelated") return reject("delegation-invalid");
   if (verdict !== "bound") return verdict;
   return delegationPayload(delegation)!;
