@@ -3,7 +3,7 @@
  * agreement key a sender seals to; and which private half a device of the identity uses once the key was replaced.
  *
  * Spec: §7.3 ("Key agreement delegation", 1.x, spec-gap 179; 2.0, spec-gaps 197, 199, 236), §10.4 rule 3
- * (the recipient key), M§12.4 "The `key-agreement-key` object" (2.0, spec-gap 251), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
+ * (the recipient key), §10.4 "Who seals" and "A key that was not found" (2.0, spec-gaps 218, 257), M§12.4 "The `key-agreement-key` object" (2.0, spec-gap 251), DHT Hints Profile §2.1 (the bundle's `key_agreement` member). Contract:
  * `impl/vectors/README.md`, "Kind: `key-agreement`".
  */
 import { akpPublicKey, exactB64url, type Json, type JsonObject } from "./did.js";
@@ -133,6 +133,37 @@ export function recipientKey(
   const record = isDidDsip(did) ? keySources(ctx).records.get(did) : undefined;
   if (record) return { verdict: "accept", source: "record", key: recordKeyAgreementKey(record).toString("base64url") };
   return { verdict: "accept", source: "none" };
+}
+
+/** What becomes of the sealable fields of a message: `not-sent` is a message that is not sent. Spec: §10.4 (2.0, spec-gap 257) */
+export type Bodies = "sealed" | "clear" | "not-sent";
+
+/** What a sender knows when it decides how the sealable fields of a message to `to` go out. */
+export interface BodiesInput {
+  to: string;
+  /** Where the key agreement key of `to` came from, as `recipientKey` says; `none` when it gave no key. */
+  source: string;
+  /** The DID document of `to` was obtained. It says nothing for a `did:dsip`, which has none. */
+  document_obtained?: boolean;
+  /** The attempt (one call) the message belongs to. */
+  attempt: string;
+  /** The attempts for which the user, or with no user present the operator, chose to send in clear. */
+  clear_chosen?: string[];
+}
+
+/**
+ * Whether the sealable fields of a message to `to` are sealed, sent in clear, or not sent.
+ *
+ * Spec: §10.4 "Who seals" (2.0, spec-gap 218), "A key that was not found" (2.0, spec-gap 257) — a key held is sealed to,
+ * whatever a lookup gave or the user chose. There is no key only when a document that was obtained names none: a
+ * `did:dsip` always has one (§7.2), so for it no key means one that was not found. A key that was not found leaves the
+ * message unsent, unless clear was chosen for this very attempt. What a failed lookup answered changes nothing, so it
+ * is not asked for here.
+ */
+export function bodiesOf(i: BodiesInput): Bodies {
+  if (i.source !== "none") return "sealed";
+  if (!isDidDsip(i.to) && i.document_obtained === true) return "clear";
+  return (i.clear_chosen ?? []).includes(i.attempt) ? "clear" : "not-sent";
 }
 
 /** The `issued_at` an envelope's payload claims, before anything is verified; `null` when it has none. */
@@ -283,7 +314,7 @@ function readHeldKey(held: JsonObject): CurrentOwnKey {
 }
 
 /**
- * Kind `key-agreement`: checks `delegation`, `recipient-key`, `after-revocation`, `own-key` and `own-key-send`. Contract:
+ * Kind `key-agreement`: checks `delegation`, `recipient-key`, `bodies`, `after-revocation`, `own-key` and `own-key-send`. Contract:
  * README "Kind: `key-agreement`".
  */
 export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: SchemaSet): Verdict {
@@ -297,6 +328,8 @@ export function runKeyAgreement(ctx: JsonObject, input: JsonObject, schemas: Sch
     }
     case "recipient-key":
       return recipientKey(input["did"] as string, (input["delegations"] ?? []) as Json[], input["document_key_agreement"], rctx, schemas) as Verdict;
+    case "bodies":
+      return { verdict: "accept", bodies: bodiesOf(input as unknown as BodiesInput) };
     case "after-revocation":
       return { verdict: "accept", new_key: newKeyAfterRevocation(input["reason"]) };
     case "own-key": {

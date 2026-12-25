@@ -2459,6 +2459,7 @@ which devices hold so that they open what is sealed to the identity without hold
 |---|---|---|
 | `delegation` | `delegation` (an envelope object, or anything else), `subject?` | `accept {subject, key, expires_at}`, or in order `credential-invalid` → `schema-invalid` → `not-subject-signed` → `subject-mismatch` → `validity-invalid` → `not-yet-valid` → `expired` |
 | `recipient-key` | `did`, `delegations` (a list), `document_key_agreement?` (the document's `keyAgreement` JWK, or anything else) | `accept {source, key?}` |
+| `bodies` | `to`, `source` (`recipient-key`'s answer for `to`), `document_obtained?`, `lookup?`, `attempt`, `clear_chosen?` | `accept {bodies}`: `sealed`, `clear` or `not-sent` (§10.4, spec-gap 257) |
 | `after-revocation` | `reason` (the reason an identity revoked a device with, §7.4) | `accept {new_key}`: `must` for `lost` and `compromised`, `should` for any other, registered or not (§7.3, spec-gap 236) |
 | `own-key` | `identity`, `offered: {key, delegation, withheld?}`, `held?`: the same with `unaccounted?` | `accept {current, issued_at, older, withheld, unaccounted}`, or a code of `delegation` or `key-mismatch` (M§12.4, spec-gap 251) |
 | `own-key-send` | `withheld`, `leaves: [{device, delegated_at}]` | `accept {send}` (M§12.4, spec-gap 251) |
@@ -2479,6 +2480,14 @@ the current one of `delegations`: of those that verify (as above, with `input.di
 greatest `issued_at`, ties to the smaller `key` compared as strings; else `record` for a `did:dsip` of which
 `context.key_records` holds a key record (`key` is the unpadded base64url of the record's 1,216-byte `ka_pub`); else
 `none`, with no `key`. Nothing is derived from a signing key.
+
+**A key that was not found** (`bodies`, §10.4 "Who seals", "A key that was not found"; 2.0, spec-gap 257): what becomes of the
+sealable fields of a message to `to`. `document_obtained: true` says that the document of a `to` that has one was obtained;
+absent is `false`, and for a `did:dsip`, which has none, it says nothing. `lookup` is what the hints nodes gave (`no-answer`,
+`refused`, `no-record`; absent: none was asked), and no value of it changes the answer. `attempt` names the attempt the
+message belongs to, which is one `invite` and what is sent to the same `to` in its session, and `clear_chosen` lists the attempts for which the user (or, with no user, the operator) chose clear.
+`sealed` when `source` is not `none`, whatever was chosen; else `clear` when `to` is not a `did:dsip` (a `did:web`, or a DID of
+any other method) and its document was obtained; else `clear` when `clear_chosen` lists `attempt`; else `not-sent`.
 
 **A device's own key** (`own-key`, M§12.4, spec-gap 251): a device of `identity` that holds `held` (absent: no delegated
 key) receives a `key-agreement-key` object that has passed its schema, with the members of `offered`. `key` is the X-Wing

@@ -7950,3 +7950,42 @@ end as before, so there is no order of deployment, but every device needs this b
 
 Vectors (hand-authored): `messaging/delegation-renewal-*` (31, five of them of the object itself),
 `messaging/delegation-renewal-send-*` (28).
+
+## 257. §10.4 — a key that could not be looked up is taken for no key, and the call goes out in clear
+
+**Found** 2026-12-24, from a headless browser test in which a hints node answered 429. **Decided (2026-12-24, user): (a).**
+
+§10.4 "Who seals" (218) has an endpoint seal whenever it "can resolve" a key agreement key for `to`, and send in clear
+"only when it can resolve none", with a `did:web` document that names none as the example. It does not say which of the two
+a failed lookup is. dsip-rs reads it as none: its hints client gives the same empty answer for no record, a 429, a 503 and a
+timeout, and the call is placed with its SDP, candidates, display names and policy readable by every relay on the way.
+Nothing tells the caller. So whoever can make a lookup fail decides whether a first call is sealed, which 218 ruled out
+for a refusal. A contact whose key record is held already is not affected.
+
+Choices:
+
+- **(a) Not found is not none; the user decides, for one call.** A `did:dsip` always has a key (`#ka`, §7.2), so not holding
+  its record always means not found; for a `did:web` only a document that was obtained can say there is none. The sender
+  looks again briefly, then does not send in clear unless its user chooses so for this call, knowing what is shown.
+- **(b) Never in clear when the key was not found.** Simplest and strictest. A `did:dsip` that publishes no hint, given to
+  somebody by its DID alone, then cannot be called at all until an introduction or a hint has brought its record.
+- **(c) In clear, with a notice.** No call fails, and the notice comes when the fields are already sent.
+- **(d) An empty `invite` first, the bodies once the answer brought the key.** Nothing is exposed and nobody is asked, but it
+  changes the offer and answer model (§16) and every implementation's state machine.
+
+**Chosen: (a).** §10.4 "Who seals" and "A key that was not found". Decided with it:
+
+- An answer of "no record" is treated as a failure is: a node can give either, and for a `did:dsip` both leave the same
+  thing unknown.
+- The choice is for one attempt and is not remembered: a remembered one would turn sealing off for that contact quietly.
+- A gateway or an automated caller has nobody to ask, so it does not send unless its operator set it to.
+- The notice that a session's bodies are not sealed lasts as long as the session; that was a SHOULD already (218), and no
+  client did it.
+
+Nothing changes on the wire, and there is no order of deployment. In dsip-rs a caller that is given only a `did:dsip` and no
+hints node has to say that it sends in clear, the command-line tools included.
+
+An engine trace does not say what a message seals (218), so the decision has a check of its own: what is held, what the lookup
+gave and what the user chose, against sealed, clear or not sent. How long a sender looks again is a SHOULD and has no vector.
+
+Vectors (hand-authored): `key-agreement/bodies-*` (20).

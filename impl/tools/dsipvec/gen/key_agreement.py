@@ -174,6 +174,45 @@ def vectors() -> list[dict]:
     rv("recipient-did-web-none", "A did:web identity with neither: no key to seal to (nothing is derived).",
        F.BOB_WEB, [], rk("none"))
 
+    # ---- a key that was not found (§10.4, spec-gap 257)
+    A1, A2 = "attempt-1", "attempt-2"
+
+    def bv(name: str, desc: str, to: str, source: str, want: str, **more):
+        out.append(vector(f"key-agreement/bodies-{name}", "key-agreement", desc + " (spec-gap 257)", ["§10.4"], ctx,
+                          {"check": "bodies", "to": to, "source": source, "attempt": A1, **more},
+                          {"verdict": "accept", "bodies": want}))
+
+    for source in ("document", "delegation", "record"):
+        bv(f"key-from-{source}", f"A key is held ({source}): sealed.", F.BOB_WEB if source == "document" else BOB, source, "sealed")
+    bv("held-key-lookup-failed", "The key is held and a new lookup got no answer: the held key is used.", BOB, "record", "sealed",
+       lookup="no-answer")
+    bv("held-key-clear-chosen", "The user chose clear, and the key was obtained during the attempt: sealed from then on.", BOB,
+       "record", "sealed", clear_chosen=[A1])
+    for lookup, said in (("no-answer", "no hints node answered"), ("refused", "the hints node answered 429 or 503"),
+                         ("no-record", "the hints node answered that it holds nothing"), (None, "no hints node is known")):
+        bv(f"dsip-{lookup or 'not-asked'}", f"A did:dsip whose key record is not held, and {said}: it has a key, not found, so nothing is sent.",
+           BOB, "none", "not-sent", **({"lookup": lookup} if lookup else {}))
+    bv("dsip-document-obtained", "A did:dsip has no document: a claim to have obtained one does not show that there is no key.", BOB,
+       "none", "not-sent", document_obtained=True)
+    bv("web-document-names-none", "A did:web whose document was obtained and names no key, with no delegation held: there is none, so clear.",
+       F.BOB_WEB, "none", "clear", document_obtained=True)
+    bv("web-document-not-obtained", "A did:web whose document could not be obtained: that says nothing about its keys.", F.BOB_WEB,
+       "none", "not-sent", document_obtained=False)
+    bv("web-document-not-said", "The same when nothing says whether the document was obtained.", F.BOB_WEB, "none", "not-sent")
+    WEBVH = "did:webvh:QmExampleScid:example.com:users:bob"
+    bv("other-method-document-names-none", "A DID of another method that has documents, as a did:web: its document was obtained and names no key.",
+       WEBVH, "none", "clear", document_obtained=True)
+    bv("other-method-document-not-obtained", "The same when its document could not be obtained.", WEBVH, "none", "not-sent",
+       document_obtained=False)
+    bv("clear-chosen", "The user chose clear for this attempt.", BOB, "none", "clear", lookup="no-answer", clear_chosen=[A1])
+    bv("web-clear-chosen", "The same for a did:web whose document could not be obtained.", F.BOB_WEB, "none", "clear",
+       document_obtained=False, clear_chosen=[A1])
+    bv("clear-chosen-before", "The user chose clear for an earlier attempt to the same identity: it is not remembered.", BOB, "none",
+       "not-sent", lookup="no-answer", clear_chosen=[A2])
+    bv("clear-chosen-for-both", "Chosen for an earlier attempt and again for this one.", BOB, "none", "clear", lookup="no-answer",
+       clear_chosen=[A2, A1])
+    bv("clear-chosen-for-none", "Asked, and nothing was chosen.", BOB, "none", "not-sent", lookup="no-answer", clear_chosen=[])
+
     for reason, want in (("lost", "must"), ("compromised", "must"), ("retired", "should"), ("policy", "should"),
                          ("stolen", "should")):
         out.append(vector(f"key-agreement/after-revocation-{reason}", "key-agreement",
