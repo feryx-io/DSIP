@@ -54,11 +54,12 @@ interface Times {
  * Spec: M§12.3 (2.0, spec-gap 256); vectors README, `delegation-renewal-send` — only for a `valid` leaf, from half
  * of its delegation's lifetime (rounded down to a second), and not while a renewal newer than the leaf's
  * delegation has not run out, one ahead of the clock included. A renewal the device would refuse with any code but
- * `renewal-not-yet` (`refused`) is waited for in vain and does not count.
+ * `renewal-not-yet` (`refused`) is waited for in vain and does not count, nor does one
+ * whose `issued_at` is not before the end of the leaf's delegation.
  */
 export function renewalDue(i: { leaf: Times & { delegation: string }; sent?: (Times & { refused?: boolean })[] }, now: number): Verdict {
   const { delegation, issued_at, expires_at } = i.leaf;
   const half = issued_at + Math.floor((expires_at - issued_at) / 2);
-  const waiting = (i.sent ?? []).some((s) => s.refused !== true && s.issued_at > issued_at && now < s.expires_at);
+  const waiting = (i.sent ?? []).some((s) => s.refused !== true && s.issued_at > issued_at && s.issued_at < expires_at && now < s.expires_at);
   return { verdict: "accept", send: delegation === "valid" && now >= half && !waiting };
 }
