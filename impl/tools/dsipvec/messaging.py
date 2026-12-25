@@ -2359,7 +2359,7 @@ def delegation_renewal_send(inp: dict, now: int) -> dict:
     leaf = inp["leaf"]
     at, end = leaf["issued_at"], leaf["expires_at"]
     due = now >= at + (end - at) // 2
-    waiting = any(r["issued_at"] > at and now < r["expires_at"] and r.get("refused") is not True for r in inp.get("sent", []))
+    waiting = any(at < r["issued_at"] < end and now < r["expires_at"] and r.get("refused") is not True for r in inp.get("sent", []))
     return accept(send=leaf["delegation"] == "valid" and due and not waiting)
 
 

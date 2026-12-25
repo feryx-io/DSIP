@@ -2319,6 +2319,10 @@ def mls_layer_vectors():
     rs("one-refused-one-waiting", "A good one sent after it is.", False, A, Z, [(NOW - DAY, NOW + 29 * DAY, True), (NOW - 60, NOW + 29 * DAY)])
     rs("one-early-waiting", "Its `issued_at` is ahead of this device's clock too: the device keeps it, so it waits.", False, A, Z,
        [(NOW + 60, NOW + 30 * DAY)])
+    rs("one-early-past-the-end", "Dated a year ahead by a sibling whose clock is wrong: the device keeps it, and its delegation runs "
+       "out long before.", True, A, Z, [(NOW + 365 * DAY, NOW + 395 * DAY)])
+    rs("one-early-at-the-end", "Its time comes in the second the leaf's delegation ends: too late.", True, A, Z, [(Z, Z + 30 * DAY)])
+    rs("one-early-before-the-end", "A second sooner it can still be taken, so it waits.", False, A, Z, [(Z - 1, Z + 30 * DAY - 1)])
     rs("two-sent-one-waiting", "Any one that waits is enough.", False, A, Z, [(A, Z), (NOW - DAY, NOW + 29 * DAY)])
 
     rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),

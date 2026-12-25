@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-one-early-past-the-end",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Dated a year ahead by a sibling whose clock is wrong: the device keeps it, and its delegation runs out long before. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1791536000,
+        "expires_at": 1794128000
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": true
+  }
+}
