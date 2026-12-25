@@ -1,0 +1,29 @@
+{
+  "vector": "messaging/delegation-renewal-in-personal-group",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A renewed delegation goes to the device it names among the identity's own (spec-gap 256). Whether it is taken is asked after this (`delegation-renewal`).",
+  "spec_ref": [
+    "M§12.3",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "delegation-renewal",
+      "delegation": {
+        "protected": "e30",
+        "payload": "e30",
+        "signature": "AA"
+      }
+    }
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

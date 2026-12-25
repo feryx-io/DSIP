@@ -1,0 +1,30 @@
+{
+  "vector": "messaging/delegation-renewal-send-enrolled-again-since",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The device was enrolled again after the one sent: that one waits for nobody. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "valid",
+      "issued_at": 1758617600,
+      "expires_at": 1761209600
+    },
+    "sent": [
+      {
+        "issued_at": 1758531200,
+        "expires_at": 1761123200
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": true
+  }
+}

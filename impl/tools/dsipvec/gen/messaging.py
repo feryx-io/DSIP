@@ -381,6 +381,17 @@ def object_vectors():
       KR, {**kk, "key": KEY32[:-1] + "9"}, reject("schema-invalid"), ctx=PERSONAL)
     o("key-agreement-key-withheld-not-a-did", "`withheld` is keyed by device DIDs.", KR, {**kk, "withheld": {"tablet": NOW}},
       reject("schema-invalid"), ctx=PERSONAL)
+    dr = {"object": "delegation-renewal", "delegation": {"protected": "e30", "payload": "e30", "signature": "AA"}}
+    DR = ["M§12.3", "M§8.1"]
+    o("delegation-renewal-in-personal-group", "A renewed delegation goes to the device it names among the identity's own "
+      "(spec-gap 256). Whether it is taken is asked after this (`delegation-renewal`).", DR, dr, accept(), ctx=PERSONAL)
+    o("delegation-renewal-outside-personal-group-refused", "It is sent nowhere else.", DR, dr, reject("personal-group-only"))
+    o("delegation-renewal-from-another-identity-refused", "Nothing in a personal group is another's to send.", ["M§12.3", "M§7.1"], dr,
+      reject("personal-foreign-sender"), ctx={**PERSONAL, "self": ALICE, "leaf_identity": BOB})
+    o("delegation-renewal-no-delegation", "The delegation is what it carries.", DR, {"object": "delegation-renewal"},
+      reject("schema-invalid"), ctx=PERSONAL)
+    o("delegation-renewal-compact-refused", "An envelope object, not the compact form a leaf carries.", DR,
+      {**dr, "delegation": "e30.e30.AA"}, reject("schema-invalid"), ctx=PERSONAL)
     gr = {"object": "group-record", "group": GROUP, "conversation": uid("gr-conv"), "kind": "group", "hub": HUB_A, "epoch": 7,
           "roster": [ALICE, BOB, CAROL], "at": NOW}
     o("group-record-in-personal-group", "A device tells its siblings what it knows of a group it is in (spec-gap 220).",
@@ -2221,6 +2232,85 @@ def mls_layer_vectors():
     cred("expired-delegation", "An expired delegation makes the leaf unauthenticated.", APH, pub("alice-phone"), hx(expired),
          reject("delegation-expired"))
     from .. import envelope as E
+
+    # --- a renewed delegation at the device it is for (M§12.3, spec-gap 256)
+    DAY = 86_400
+    ALICE_ID = F.did("alice")
+
+    def ren(at, life=30 * DAY, caps=msg_caps, signer="alice", subject=None, device=APH, **kw):
+        return F.make_delegation(F.KEYS[signer], subject or ALICE_ID, device, issued_at=at, expires_at=at + life, capabilities=caps, **kw)
+
+    held = ren(NOW - 16 * DAY)
+
+    def rn(vid, desc, offered, expect, held=held, identity=ALICE_ID, device=APH, ctx=ctx):
+        out.append(mv(f"delegation-renewal-{vid}", desc + " (spec-gap 256)", ["M§12.3", "§7.4"],
+                      {"check": "delegation-renewal", "identity": identity, "device": device, "held": held, "offered": offered}, expect, ctx=ctx))
+
+    def taken(at, life=30 * DAY):
+        return accept(issued_at=at, expires_at=at + life)
+
+    revoked_at = lambda at: default_context(revocations=[E.sign(
+        {"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("renewal-rev", at), "from": ALICE_ID, "subject": ALICE_ID,
+         "device": APH, "revoked_at": at, "reason": "lost", "issued_at": at, "expires_at": at + 300}, F.KEYS["alice"], F.kid("alice"))])
+    rn("taken", "A sibling that holds the identity's key renewed this device's delegation: it is the one it presents now.",
+       ren(NOW - 60), taken(NOW - 60))
+    rn("taken-after-the-held-one-ran-out", "The one held ended meanwhile: what counts is the new one.", ren(NOW - 60), taken(NOW - 60),
+       held=ren(NOW - 31 * DAY))
+    rn("taken-although-it-ends-sooner", "The later `issued_at` decides, not the later end: the identity may shorten.",
+       ren(NOW - 60, DAY), taken(NOW - 60, DAY))
+    rn("taken-with-a-further-capability", "The identity may give the device more.", ren(NOW - 60, caps=msg_caps + ("dsip.record",)),
+       taken(NOW - 60))
+    rn("taken-capabilities-in-another-order", "Capabilities are a set.", ren(NOW - 60, caps=msg_caps[::-1]), taken(NOW - 60))
+    rn("taken-did-web", "A did:web identity's, verified through its DID document.",
+       ren(NOW - 60, signer="bob", subject=F.BOB_WEB, device=BPH, signer_kid=F.web_kid(F.BOB_WEB)), taken(NOW - 60),
+       held=ren(NOW - 16 * DAY, signer="bob", subject=F.BOB_WEB, device=BPH, signer_kid=F.web_kid(F.BOB_WEB)), identity=F.BOB_WEB, device=BPH)
+    rn("another-device", "The renewal of a sibling: that device's to take.", ren(NOW - 60, device=ALA), reject("delegation-invalid"))
+    rn("another-identity", "The same device under another identity: not this identity's renewal.",
+       ren(NOW - 60, signer="bob", subject=F.did("bob")), reject("delegation-invalid"))
+    rn("signed-by-a-device", "A sibling without the identity's key cannot renew anything.",
+       ren(NOW - 60, signer="alice-laptop"), reject("delegation-invalid"))
+    rn("over-30-days", "One that lasts longer than D-Delegation is no delegation.", ren(NOW - 60, 30 * DAY + 1), reject("delegation-invalid"))
+    rn("without-messaging", "A messaging device's delegation carries dsip.messaging.", ren(NOW - 60, caps=("dsip.signaling",)),
+       reject("delegation-capability"))
+    rn("ran-out", "It came too late: it has ended itself.", ren(NOW - 15 * DAY, 15 * DAY), reject("delegation-expired"))
+    rn("not-valid-yet", "Its `issued_at` is ahead of this device's clock: not taken now, and kept until then.", ren(NOW + 60),
+       reject("delegation-expired"))
+    rn("revoked", "The device was revoked after the renewal was signed.", ren(NOW - 60), reject("delegation-revoked"), ctx=revoked_at(NOW - 30))
+    rn("revoked-before-it", "One signed after the revocation is a new enrolment.", ren(NOW - 60), taken(NOW - 60), ctx=revoked_at(NOW - 120))
+    rn("other-mls-key", "It names an MLS key that is not this device's.", ren(NOW - 60, mls=F.mls_key(ALA)), reject("renewal-key-mismatch"))
+    rn("capability-dropped", "It lacks one the device has: a renewal takes nothing away.", ren(NOW - 60), reject("renewal-capability"),
+       held=ren(NOW - 16 * DAY, caps=msg_caps + ("dsip.record",)))
+    rn("same", "The one held already.", held, reject("renewal-not-newer"))
+    rn("same-time-ends-later", "Issued in the same second: the one held stays.", ren(NOW - 16 * DAY, 30 * DAY),
+       reject("renewal-not-newer"), held=ren(NOW - 16 * DAY, 20 * DAY))
+    rn("older", "An older one, delivered late.", ren(NOW - 20 * DAY), reject("renewal-not-newer"))
+    rn("order-key-before-capability", "The key is judged before the capabilities.", ren(NOW - 60, mls=F.mls_key(ALA)),
+       reject("renewal-key-mismatch"), held=ren(NOW - 16 * DAY, caps=msg_caps + ("dsip.record",)))
+    rn("order-capability-before-time", "And those before the time.", ren(NOW - 20 * DAY), reject("renewal-capability"),
+       held=ren(NOW - 16 * DAY, caps=msg_caps + ("dsip.record",)))
+
+    # --- whether a device that holds the identity's key sends one
+    def rs(vid, desc, send, at, end, sent=None, delegation="valid"):
+        inp = {"check": "delegation-renewal-send", "leaf": {"delegation": delegation, "issued_at": at, "expires_at": end}}
+        if sent is not None:
+            inp["sent"] = [{"issued_at": a, "expires_at": b} for a, b in sent]
+        out.append(mv(f"delegation-renewal-send-{vid}", desc + " (spec-gap 256)", ["M§12.3"], inp, accept(send=send), ctx={"now": NOW}))
+    A, Z = NOW - 16 * DAY, NOW + 14 * DAY
+    rs("past-half", "Past half its lifetime, and none sent.", True, A, Z)
+    rs("at-half", "At half to the second.", True, NOW - 15 * DAY, NOW + 15 * DAY)
+    rs("before-half", "A second before.", False, NOW - 15 * DAY + 1, NOW + 15 * DAY + 1)
+    rs("odd-lifetime", "Half of an odd number of seconds is rounded down.", True, NOW - 50, NOW + 51)
+    rs("odd-lifetime-before", "A second before that.", False, NOW - 49, NOW + 52)
+    rs("lapsed", "Its delegation has run out: the device is enrolled again.", False, NOW - 30 * DAY, NOW, delegation="lapsed")
+    rs("revoked", "A revoked device's leaf is lapsed, whatever time is left.", False, A, Z, delegation="lapsed")
+    rs("invalid", "One the identity never signed.", False, A, Z, delegation="invalid")
+    rs("one-waiting", "One was sent and the leaf does not carry it yet.", False, A, Z, [(NOW - DAY, NOW + 29 * DAY)])
+    rs("one-waiting-until-the-last-second", "It is live for another second.", False, A, Z, [(NOW - DAY, NOW + 1)])
+    rs("the-one-waiting-ran-out", "The one sent has ended and was never taken: another may be sent.", True, A, Z, [(NOW - DAY, NOW)])
+    rs("the-last-one-is-carried", "The leaf carries the renewal sent last time, and it is due again.", True, A, Z, [(A, Z)])
+    rs("enrolled-again-since", "The device was enrolled again after the one sent: that one waits for nobody.", True, A, Z, [(A - DAY, Z - DAY)])
+    rs("two-sent-one-waiting", "Any one that waits is enough.", False, A, Z, [(A, Z), (NOW - DAY, NOW + 29 * DAY)])
+
     rev = lambda **kw: E.sign({"dsip": F.VERSION, "type": "delegation-revocation", "id": uid("leaf-rev", NOW - 60),
                                "from": F.did("alice"), "subject": F.did("alice"), "device": APH, "revoked_at": NOW - 60,
                                "reason": "lost", "issued_at": NOW - 60, "expires_at": NOW + 240},

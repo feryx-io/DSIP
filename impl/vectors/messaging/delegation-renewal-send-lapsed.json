@@ -1,0 +1,24 @@
+{
+  "vector": "messaging/delegation-renewal-send-lapsed",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Its delegation has run out: the device is enrolled again. (spec-gap 256)",
+  "spec_ref": [
+    "M§12.3"
+  ],
+  "context": {
+    "now": 1760000000
+  },
+  "input": {
+    "check": "delegation-renewal-send",
+    "leaf": {
+      "delegation": "lapsed",
+      "issued_at": 1757408000,
+      "expires_at": 1760000000
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "send": false
+  }
+}

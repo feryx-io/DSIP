@@ -42,7 +42,7 @@ HANDOVER_WAIT_S = 300          # M§7.4 (spec-gap 71): how long a mailbox holds 
 
 MESSAGE_SCHEMAS = ["deposit", "accepted", "sync", "items", "key-packages", "key-package-fetch", "blob-put",
                    "mailbox-config", "welcome-origin"]
-OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "key-agreement-key", "call-event", "archive-record", "recording-acceptance",
+OBJECT_SCHEMAS = ["content", "receipt", "activity", "archive-key", "key-agreement-key", "delegation-renewal", "call-event", "archive-record", "recording-acceptance",
                   "call-record", "profile-card", "group-record"]
 MESSAGING_PROFILE = "messaging/2.0"
 # objects that are state, applied once by id and never a timeline entry (spec-gaps 63, 64, 68; a card, spec-gap 193)
@@ -223,7 +223,7 @@ def check_object(o: dict, ctx: dict) -> dict:
     if name in ("content", "receipt", "profile-card"):
         if abs(U.timestamp_ms(o["id"]) // 1000 - o["sent_at"]) > ULID_TOLERANCE_S:
             return reject("ulid-sent-at-mismatch")
-    if name in ("archive-key", "key-agreement-key", "call-event", "recording-acceptance", "group-record") and ctx.get("conversation_kind") != "personal":  # M§12.1, M§13.3, C§5
+    if name in ("archive-key", "key-agreement-key", "delegation-renewal", "call-event", "recording-acceptance", "group-record") and ctx.get("conversation_kind") != "personal":  # M§12.1, M§13.3, C§5
         return reject("personal-group-only")
     if name == "call-record":
         return check_call_record(o, ctx)
@@ -2329,6 +2329,33 @@ def check_mls_credential(inp: dict, ctx: dict) -> dict:
     return accept(identity=names[0], device=device)
 
 
+def check_delegation_renewal(inp: dict, ctx: dict) -> dict:
+    """M§12.3 (2.0, spec-gap 256): `device` of `identity`, holding `held`, receives `offered` in a `delegation-renewal`
+    object. `held` is not verified again."""
+    from . import envelope as E
+    from .crypto import b64url_decode
+    v = E.verify_delegation(inp["offered"], inp["identity"], inp["device"], E.Context.from_vector(ctx), capability=MESSAGING_CAPABILITY)
+    if not v.ok:
+        return reject(v.code)
+    new, held = (json.loads(b64url_decode(d["payload"])) for d in (inp["offered"], inp["held"]))
+    if new["mls_key"] != held["mls_key"]:
+        return reject("renewal-key-mismatch")
+    if not set(held["capabilities"]) <= set(new["capabilities"]):
+        return reject("renewal-capability")
+    if new["issued_at"] <= held["issued_at"]:
+        return reject("renewal-not-newer")
+    return accept(issued_at=new["issued_at"], expires_at=new["expires_at"])
+
+
+def delegation_renewal_send(inp: dict, now: int) -> dict:
+    """M§12.3 (2.0, spec-gap 256): whether a device holding the controller key renews the delegation of `leaf` now."""
+    leaf = inp["leaf"]
+    at, end = leaf["issued_at"], leaf["expires_at"]
+    due = now >= at + (end - at) // 2
+    waiting = any(r["issued_at"] > at and now < r["expires_at"] for r in inp.get("sent", []))
+    return accept(send=leaf["delegation"] == "valid" and due and not waiting)
+
+
 def check_welcome_origin(inp: dict, ctx: dict) -> dict:
     """M§14.2 (2.0, spec-gap 208): a hub-forwarded welcome's `origin`, verified as a credential. Stages 2–7 of the
     envelope pipeline with a hello's binding (kid → from → on_behalf_of), no replay window and no expiry; then the
@@ -2838,6 +2865,10 @@ def run(v: dict) -> dict:
         return lapsed_leaf(inp)
     if check == "leaf-delegation":
         return leaf_delegation(inp)
+    if check == "delegation-renewal":
+        return check_delegation_renewal(inp, v["context"])
+    if check == "delegation-renewal-send":
+        return delegation_renewal_send(inp, v["context"]["now"])
     if check == "successor-check":
         return check_successor(inp)
     if check == "successor-select":

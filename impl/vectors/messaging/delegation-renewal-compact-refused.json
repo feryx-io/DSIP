@@ -1,0 +1,26 @@
+{
+  "vector": "messaging/delegation-renewal-compact-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An envelope object, not the compact form a leaf carries.",
+  "spec_ref": [
+    "M§12.3",
+    "M§8.1"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "personal",
+    "leaf_identity": "did:web:alice.example"
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "delegation-renewal",
+      "delegation": "e30.e30.AA"
+    }
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "schema-invalid"
+  }
+}

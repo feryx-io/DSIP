@@ -358,6 +358,14 @@ OBJECTS = {
         },
         "withheld": {"type": "object", "propertyNames": {"$ref": "#/$defs/did"}, "additionalProperties": {"$ref": "#/$defs/timestamp"}},
     }, ["key", "delegation"], "A key agreement key that replaced another, personal group only (M§12.4, spec-gap 251)."),
+    "delegation-renewal": content_object("delegation-renewal", {
+        "delegation": {
+            "type": "object",
+            "properties": {k: {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"} for k in ("protected", "payload", "signature")},
+            "required": ["protected", "payload", "signature"],
+            "additionalProperties": False,
+        },
+    }, ["delegation"], "A renewed delegation for a sibling device, personal group only (M§12.3, spec-gap 256)."),
     "call-event": content_object("call-event", {
         "session": {"$ref": "#/$defs/ulid"},
         "peer": {"$ref": "#/$defs/did"},

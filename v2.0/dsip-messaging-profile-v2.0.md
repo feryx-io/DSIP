@@ -877,7 +877,7 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     proposed for removal as soon as one of them says so.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4: 30 days at most) therefore also bound leaf-key age, which
-  helps post-compromise security.
+  helps post-compromise security. A device that cannot sign its own is sent one by a sibling that can (M§12.3).
 - The **identity** a leaf belongs to is the delegation's `subject`. All identity-level rules in this
   profile (membership, receipts, deduplication) use that value.
 
@@ -1443,6 +1443,7 @@ only, no floats). Its `object` member discriminates:
 | `receipt` | delivered / read / played | M§10 |
 | `archive-key` | a new archive key, personal group only | M§12 |
 | `key-agreement-key` | the identity's key agreement key after it was replaced, personal group only (2.0, spec-gap 251) | M§12.4 |
+| `delegation-renewal` | a renewed delegation for another of the identity's devices, personal group only (2.0, spec-gap 256) | M§12.3 |
 | `call-event` | call history, personal group only | M§13.3 |
 | `recording-acceptance` | the user's acceptance of a recorded conversation, personal group only (v0.10) | Recording Profile C§5 |
 | `call-record` | one call leg's record for the organisation's record-keeper, direct conversations only (v0.13) | Recording Profile C§9 |
@@ -1893,6 +1894,43 @@ archive or re-sent by a sibling. With none it is in no conversation group until 
 conversation's members remove its identity and add it again (M§7.3), and the client MUST say so. It then has archive keys only if the identity's recovery
 arrangement preserved them (§7.6: an escrowed or backed-up archive key is deployment guidance).
 Otherwise, earlier history is unrecoverable, and the client MUST say so.
+
+**Renewing another device's delegation** *(2.0, spec-gap 256)*. A delegation lasts 30 days at most, and only a device that
+holds the identity's controller key can sign another (§7.4). Such a device renews the delegations of the identity's other
+messaging devices and sends each in a `delegation-renewal` object:
+
+```json
+{
+  "object": "delegation-renewal",
+  "delegation": { "protected": "…", "payload": "…", "signature": "…" }
+}
+```
+
+`delegation` is a `DeviceDelegation` (§7.4), an envelope object, for the device it names.
+
+- **When** (`check: "delegation-renewal-send"`). The device looks at the leaves of the personal group other than its own. For
+  one whose delegation is valid (`leaf-delegation`, M§6.2) and at least half through its lifetime, it SHOULD issue a renewal.
+  It MUST NOT for one that is lapsed, revoked or invalid: that device is enrolled again.
+- **What.** The renewal names the leaf's device, the capabilities of the leaf's delegation and no others, and the leaf's
+  `signature_key` as `mls_key`. Its `issued_at` is not later than the time of signing (§7.4), and is greater than that of
+  the leaf's delegation.
+- **Once.** While a renewal for the device is live that is newer than its leaf's delegation, whether this device or another
+  sent it, no further one is sent: the leaf does not carry it yet. A device nobody uses is so renewed once, not each fortnight.
+- **Sending.** A device sends it to the personal group and nowhere else.
+- **Receiving** (`check: "delegation-renewal"`). A device takes it from the personal group only (M§7.1). It takes `delegation`
+  in place of the one it holds when `delegation` verifies as M§6.2 has a leaf's verified, live and not revoked, for its own
+  identity and itself; names the same `mls_key`; has at least the capabilities of the one it holds; and has a greater
+  `issued_at`. Otherwise it ignores the object: one that names another device is that device's. One that fails only because
+  its `issued_at` is ahead of the device's clock MUST be kept and looked at again once that time has come, because no second
+  one is sent.
+- **After.** The device presents the new delegation from then on: it sends a new `hello` on each connection it is bound on
+  (§13.2), publishes it in its hint's credential bundle, and commits an Update in every group it is in (M§6.2).
+- A device that holds no controller key and has had no renewal by the last week of its delegation SHOULD tell its user that
+  a device holding the key has to come online. One whose delegation has run out can bind nowhere (M§4.3) and so cannot
+  receive the object: it is enrolled again.
+- A renewal keeps a lost device in the identity for as long as that device comes online. What ends it is its revocation
+  (§7.4) and removal (M§12.4), so a client SHOULD show its user the devices it renews.
+- It is not archived (M§12.2) and is not a timeline entry.
 
 ### M§12.4 Removing a device
 
@@ -2515,6 +2553,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 203 | M§6.1, M§6.2, M§17, M§18 | the one suite is X-Wing + ChaCha20-Poly1305 + SHA-384 + ML-DSA-44 (`0x0020`, the value of draft-ietf-mls-pq-ciphersuites-08); the leaf signature key is a messaging-only ML-DSA-44 key that the device's delegation names in `mls_key` (core §7.4); every MLS message is about 2.4 KB larger |
 | 208 | M§5.1, M§5.2, M§14.2, core §13.2 | a welcome's `origin` is a `welcome-origin`, a small message the adder device signs that names the Welcome by SHA-256, in place of its whole `handshake` deposit; `ws/2.0` envelopes are 524,288 bytes |
 | 199 | M§6.9, M§14.1 | sealed introductions use `hpke-base-xwing-sha256-aes256gcm`; no key agreement key is derived from a signing key |
+| 256 | M§6.2, M§8.1, M§12.3 | a device holding the identity's controller key renews its siblings' delegations and sends each in a `delegation-renewal` object in the personal group (new object), one at a time for a device; pinned as `delegation-renewal` and `delegation-renewal-send` |
 | 251 | M§8.1, M§12.4 | a replaced key agreement key reaches the identity's other devices in a `key-agreement-key` object in the personal group (new object), once no excluded device has a leaf there; pinned as `own-key` and `own-key-send` |
 | 253 | M§5.4, M§16 | an `ack_through` the mailbox never issued is refused `mailbox.cursor-invalid` and changes nothing |
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
