@@ -7980,4 +7980,4 @@ hints node has to say that it sends in clear, the command-line tools included.
 An engine trace does not say what a message seals (218), so the decision has a check of its own: what is held, what the lookup
 gave and what the user chose, against sealed, clear or not sent. How long a sender looks again is a SHOULD and has no vector.
 
-Vectors (hand-authored): `key-agreement/bodies-*` (18).
+Vectors (hand-authored): `key-agreement/bodies-*` (20).

@@ -2485,9 +2485,9 @@ greatest `issued_at`, ties to the smaller `key` compared as strings; else `recor
 sealable fields of a message to `to`. `document_obtained: true` says that the document of a `to` that has one was obtained;
 absent is `false`, and for a `did:dsip`, which has none, it says nothing. `lookup` is what the hints nodes gave (`no-answer`,
 `refused`, `no-record`; absent: none was asked), and no value of it changes the answer. `attempt` names the attempt the
-message belongs to, and `clear_chosen` lists the attempts for which the user (or, with no user, the operator) chose clear.
-`sealed` when `source` is not `none`, whatever was chosen; else `clear` when `to` is not a `did:dsip` and its document was
-obtained; else `clear` when `clear_chosen` lists `attempt`; else `not-sent`.
+message belongs to, which is one `invite` and what is sent to the same `to` in its session, and `clear_chosen` lists the attempts for which the user (or, with no user, the operator) chose clear.
+`sealed` when `source` is not `none`, whatever was chosen; else `clear` when `to` is not a `did:dsip` (a `did:web`, or a DID of
+any other method) and its document was obtained; else `clear` when `clear_chosen` lists `attempt`; else `not-sent`.
 
 **A device's own key** (`own-key`, M§12.4, spec-gap 251): a device of `identity` that holds `held` (absent: no delegated
 key) receives a `key-agreement-key` object that has passed its schema, with the members of `offered`. `key` is the X-Wing

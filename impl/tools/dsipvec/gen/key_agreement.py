@@ -199,6 +199,11 @@ def vectors() -> list[dict]:
     bv("web-document-not-obtained", "A did:web whose document could not be obtained: that says nothing about its keys.", F.BOB_WEB,
        "none", "not-sent", document_obtained=False)
     bv("web-document-not-said", "The same when nothing says whether the document was obtained.", F.BOB_WEB, "none", "not-sent")
+    WEBVH = "did:webvh:QmExampleScid:example.com:users:bob"
+    bv("other-method-document-names-none", "A DID of another method that has documents, as a did:web: its document was obtained and names no key.",
+       WEBVH, "none", "clear", document_obtained=True)
+    bv("other-method-document-not-obtained", "The same when its document could not be obtained.", WEBVH, "none", "not-sent",
+       document_obtained=False)
     bv("clear-chosen", "The user chose clear for this attempt.", BOB, "none", "clear", lookup="no-answer", clear_chosen=[A1])
     bv("web-clear-chosen", "The same for a did:web whose document could not be obtained.", F.BOB_WEB, "none", "clear",
        document_obtained=False, clear_chosen=[A1])

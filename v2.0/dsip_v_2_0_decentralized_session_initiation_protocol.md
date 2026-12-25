@@ -918,7 +918,7 @@ Message `id` values are **ULIDs** (26-character Crockford base32). ULIDs are tim
 - MUST NOT send the sealable fields of the `invite` in clear unless its user, told that the relays on the way will read them, chooses so for this call. The choice covers one attempt: the `invite` and what is sent to the same `to` in its session. It is not remembered for the next call, and a client MUST NOT make it for its user. A sender with no user present (a gateway, an automated caller) does not send, unless its operator configured it to;
 - seals from then on if it obtains the key during the attempt.
 
-A key held is a key found: when a new lookup fails, the sender seals to the key it holds (§7.3 "A sender never goes back"). A message to a device in a session needs no lookup, since the key record of a `did:dsip` device came with the message that made it known (§7.2).
+A key held is a key found: when a new lookup fails, the sender seals to the key it holds (§7.3 "A sender never goes back"). Only an `invite`, and what follows it to the same `to`, can meet a key that was not found: any other message of a session goes to somebody whose own message was verified, with the key record it came with or the DID document that was obtained for it (§7.2), and the same record or document says which key there is.
 
 **Construction.** A sender seals a message's sealable fields as `sealed: {alg, enc, ct}`, base64url-encoded:
 
