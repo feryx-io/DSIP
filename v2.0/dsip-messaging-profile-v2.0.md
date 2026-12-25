@@ -369,6 +369,14 @@ envelope that carries them, which leaves 131,072 of the §13.2 cap for the heade
 the signature, the deposit's other members (bounded by their schemas) and what a hub or a mailbox adds when it
 wraps the item again (`recipient`, `seq`; `cursor`, `stored_at`, `source`). A device sizes a commit and its
 Welcome to the budget together (M§6.7: as many commits as it takes).
+
+*(2.0, spec-gap 258)* **The other members have lengths too.** In every message of this profile a URI (`uri`, `hub_uri`) is at
+most **2,048** characters, all of them characters RFC 3986 allows in a URI, a group id (`group`, `ref_group`,
+`successor_of`) at most **128** characters of base64url, and a DID at most **2,048** (schema). Without these limits the
+rest of a deposit could be as long as the first hop's envelope allows, and would not fit the next one's. With them the bulk
+values, 16 `blobs` and everything else are under 345,000 characters of payload, which are 460,000 of an envelope: some
+64,000 are left for the header and the signature. A mailbox's own copies (M§8.4) are held to the same limit, so its
+`blob_endpoint` is at most 1,983 characters.
 Double base64url expansion (value inside payload) makes one such value 233,017 characters of an
 envelope, beside about 18,000 of keys and signatures for a header delegation and the key records of
 a `did:dsip` subject and device (§7.2). The 524,288-byte `ws/2.0` cap (§13.2) holds that and more: a
@@ -571,6 +579,9 @@ The mailbox answers with one or more `items`:
 - A mailbox MUST paginate so every `items` envelope fits the transport cap; the deposit budget (M§5.1,
   spec-gap 227; `MAX_MLS_BYTES` before it) guarantees any single item fits. The cap is on the encoded envelope, signature included, so a page
   may hold fewer than `limit` items: paging by count alone does not satisfy this (spec-gap 180).
+  *(2.0, spec-gap 258)* An item that does not fit an `items` envelope of its own, or whose members break the limits of
+  M§5.1 (one stored before they applied), MUST NOT be sent: the mailbox leaves it out and goes on with the next. The
+  device finds the gap in `seq` where the item had one (M§6.5).
 - A device whose mailbox answers a `sync` with an envelope over the cap (§13.2: the device closes
   with 1009 or answers `transport.envelope-too-large`) SHOULD send its next `sync` from the same
   `since` with half the `limit` it last sent, at least 1 (a device that sent none sends a `limit`
@@ -984,7 +995,9 @@ The hub MUST:
    messages), and for a commit that removes identities, to those identities too. Deliver to each
    mailbox in `seq` order, retrying an unacknowledged deposit before sending later ones.
    *(2.0, spec-gap 227)* One refusal is not retried: a member's mailbox that answers `mailbox.object-too-large`
-   would answer every retry so, and the hub MUST drop that item for that member and go on to the next. The
+   would answer every retry so, and the hub MUST drop that item for that member and go on to the next. *(2.0, spec-gap 258)*
+   So it MUST an item whose deposit to that mailbox does not fit the binding's envelope (§13.2), or whose members break the
+   limits of M§5.1 (one taken before they applied): it cannot be sent, or not be taken, at any retry. The
    member's devices find the missing `seq` as a gap (M§6.6) and recover as from any other. A commit
    that adds identities also sends a `welcome` to each added identity; a commit that is an external
    join sends none, since the joiner joined by its own commit. (spec-gap 50) "Added identity" means
@@ -2564,6 +2577,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 225 | M§7.1 | a personal group is a group of `kind: personal` whose every leaf is the identity's own; a device takes no second one, and accepts nothing in it from another identity; pinned as `personal-group` |
 | 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
+| 258 | M§5.1, M§5.4, M§6.5 | a URI and a DID are at most 2,048 characters and a group id 128 of base64url; an item that fits no envelope of a hop is left out by that hop, not retried or sent |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |
