@@ -1,0 +1,26 @@
+{
+  "vector": "trust/basis-tel-verifier-not-the-signer",
+  "format": 1,
+  "kind": "trust",
+  "description": "A claim that names a gateway other than the identity it came from says nothing of the caller.",
+  "spec_ref": [
+    "G§5",
+    "§18.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "basis",
+    "identity": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "claims": [
+      {
+        "type": "tel",
+        "number": "+15551234567",
+        "attestation": "A",
+        "verified": true,
+        "verifier": "did:web:gw.example",
+        "cnam": "Your Bank"
+      }
+    ]
+  },
+  "expect": "Self-issued identity"
+}

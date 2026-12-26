@@ -1,0 +1,25 @@
+{
+  "vector": "trust/basis-tel-verifier-another-domain",
+  "format": 1,
+  "kind": "trust",
+  "description": "Nor from another domain.",
+  "spec_ref": [
+    "G§5",
+    "§18.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "basis",
+    "identity": "did:web:example.com:users:bob",
+    "claims": [
+      {
+        "type": "tel",
+        "number": "+15551234567",
+        "attestation": "A",
+        "verified": true,
+        "verifier": "did:web:gw.example"
+      }
+    ]
+  },
+  "expect": "Domain verified (did:web:example.com:users:bob)"
+}

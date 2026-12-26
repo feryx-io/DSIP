@@ -437,6 +437,48 @@ def check_personal_group(inp: dict) -> dict:
     return accept()
 
 
+def check_direct_group(inp: dict) -> dict:
+    """M§7.2 (spec-gap 263): a group that says `direct` holds the leaves of two identities at most: of a Welcome or a
+    GroupInfo as it stands, of a commit as it leaves the group."""
+    if inp["kind"] != "direct":
+        return accept()
+    gone = {(r["identity"], r["device"]) for r in inp.get("removes", [])}
+    stay = [l for l in inp.get("leaves", []) if (l["identity"], l["device"]) not in gone]
+    if len({l["identity"] for l in stay + list(inp.get("adds", []))}) > 2:
+        return reject("direct-third-identity")
+    return accept()
+
+
+COMMIT_PROPOSALS = ("add", "remove", "update", "group-context-extensions", "external-init")
+
+
+def check_commit_form(inp: dict) -> dict:
+    """M§6.5 rule 2 (spec-gap 261): the proposals a commit may carry, and what one may do to the group's context."""
+    proposals = inp.get("proposals", [])
+    for p in proposals:
+        if p["type"] not in COMMIT_PROPOSALS or (p["type"] == "external-init" and inp.get("external") is not True):
+            return reject("commit-proposal-type")
+    for p in proposals:
+        if p["type"] == "group-context-extensions" and any(x != "dsip-conversation" for x in p.get("changes", [])):
+            return reject("commit-context-extension")
+    return accept()
+
+
+def check_welcome_leaves(inp: dict) -> dict:
+    """M§6.2 (spec-gap 265): the leaves of the group a Welcome is to; `delegation` is `leaf-delegation`'s answer."""
+    if any(l["delegation"] not in ("valid", "lapsed") for l in inp["leaves"]):
+        return reject("welcome-unauthenticated-leaf")
+    return accept()
+
+
+def group_records(inp: dict) -> dict:
+    """M§6.8 (spec-gap 264): the record of a group that counts: the highest epoch among those whose sending device has a
+    leaf in the personal group now."""
+    there = [r for r in inp["records"] if r["device"] in inp["leaves"]]
+    best = max(there, key=lambda r: r["epoch"], default=None)
+    return {"record": None if best is None else {"device": best["device"], "epoch": best["epoch"]}}
+
+
 def check_item_form(inp: dict) -> dict:
     """M§6.4 (spec-gap 223): a class and what it holds. `wire` is the MLS wire format of the item's `mls`; `content`
     is what it holds — `proposal`, `commit` or `application` — which a hub can read only of a PublicMessage."""
@@ -722,6 +764,11 @@ class Hub:
         if self.kind == "personal" and self.owner is not None and any(a["identity"] != self.owner for a in commit.get("adds", [])):
             return self._error(d, "policy.blocked")  # M§7.1 (spec-gap 225): a personal group holds its owner's devices
         roster = [{"identity": i, "device": dev} for i, devs in self.roster.items() for dev in devs]
+        if check_commit_form({"external": external, "proposals": commit.get("proposals", [])})["verdict"] != "accept":
+            return self._error(d, "policy.blocked")  # M§6.5 rule 2 (spec-gap 261)
+        if check_direct_group({"kind": self.kind, "leaves": roster, "adds": commit.get("adds", []),
+                               "removes": commit.get("removes", [])})["verdict"] != "accept":
+            return self._error(d, "policy.blocked")  # M§7.2 (spec-gap 263): two identities and no third
         if check_roster_change({"committer": ident, "roster": roster, "adds": commit.get("adds", []),
                                 "removes": commit.get("removes", [])})["verdict"] != "accept":
             return self._error(d, "policy.blocked")  # M§7.3: the rule every member checks too (spec-gap 126)
@@ -1895,6 +1942,12 @@ class GapTracker:
                 self.held, self.gap_since = [], None
                 return out
             return []
+        if "unprocessable" in ev:  # M§6.5 (spec-gap 261): the commit at this seq, next in order, failed in MLS
+            out = [{"rejoin": {"held": list(self.held)}}]
+            self.contiguous = max([self.contiguous, ev["unprocessable"], *self.held, *self.seen])
+            self.seen.clear()
+            self.held, self.gap_since = [], None
+            return out
         it = ev["item"]
         seq, cls = it["seq"], it["class"]
         if seq <= self.contiguous or seq in self.seen:
@@ -2879,6 +2932,14 @@ def run(v: dict) -> dict:
         return check_standalone_proposal(inp)
     if check == "personal-group":
         return check_personal_group(inp)
+    if check == "direct-group":
+        return check_direct_group(inp)
+    if check == "commit-form":
+        return check_commit_form(inp)
+    if check == "welcome-leaves":
+        return check_welcome_leaves(inp)
+    if check == "group-records":
+        return group_records(inp)
     if check == "item-form":
         return check_item_form(inp)
     if check == "epoch-sender":

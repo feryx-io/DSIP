@@ -8095,3 +8095,93 @@ Vectors (hand-authored): `messaging/mailbox-key-packages-end`, `messaging/mailbo
 **Found beside it**, by probing `impl-ts` against the Python harness: `impl-ts` took an upload from a device that is not
 registered, and closed a revoked device that had no live binding. M§5.5 and M§5.7 decide both the other way; the vectors
 README now says so of `close`, and `messaging/mailbox-revoked-device-uploads-no-key-packages` pins them. Implementation-only.
+
+## 261. M§6.5 — what a commit may carry, and a commit a device cannot process
+
+**Found** 2026-12-26.
+
+M§6.5 rule 2 has the hub validate a commit's framing, its roster changes and its leaves. Of the proposals in it, it names those
+that may not travel alone (spec-gap 224), not those a commit may hold. MLS has more than this profile uses. A pre-shared key held by
+some members only makes a commit the hub orders and the others cannot process; a GroupContextExtensions proposal can add an
+extension of any size, which every GroupInfo and Welcome then carries for good. And of a device that could not process an
+ordered commit the text says nothing: there is no `seq` gap, so the gap rule does not start, and the device stays at an epoch
+the group has left.
+
+Choices considered:
+
+- **(a)** the hub refuses what the profile has no use for; a device left behind re-joins by the gap rule's own recovery;
+- **(b)** members refuse such a commit too. A member that refuses what the hub ordered cannot follow the group, so the rule
+  would do to the group what it is there to prevent;
+- **(c)** recovery only. Path secrets that do not decrypt are beyond any hub's sight, so recovery is needed in any case, but
+  every member would re-join after each such commit.
+
+**Chosen: (a).** M§6.5 rule 2 "What a commit carries is a closed list", and "A commit a device cannot process". A commit a member
+refuses under a rule of the profile is not one it cannot process: re-joining would bring it to what it refused.
+
+Nothing changes on the wire. The hub half works once the hubs are updated, the recovery once the devices are.
+
+Vectors (hand-authored): `messaging/commit-form-*`, `messaging/hub-commit-carries-only-what-the-profile-uses`,
+`messaging/gap-unprocessable-commit-*`.
+
+## 262. G§5 — whose a gateway's `tel` claim is
+
+**Found** 2026-12-26.
+
+G§5 says `verifier` is the gateway's DID and that the client renders the basis as the gateway's claim. It does not say that the
+client looks whether the gateway made it. A `tel` claim in the `identity.claims[]` of any identity was rendered as attested by
+the gateway it names.
+
+Choices considered: **(a)** the claim counts only when `verifier` is the identity that signed the message; **(b)** the message is
+refused. Claims are open-ended (§18.1) and a client passes over those it has no use for.
+
+**Chosen: (a).** G§5. A gateway names itself in every claim it makes, so nothing changes for one.
+
+Vectors (hand-authored): `trust/basis-tel-verifier-*`, `trust/tel-caller-verifier-*`. The input of `tel-caller` has the identity
+now; the vectors without one stand as they were.
+
+## 263. M§7.2 — how many identities a direct conversation has
+
+**Found** 2026-12-26.
+
+M§7.2 creates a direct conversation between two identities, and M§7.3 describes groups of any number. No rule holds a group whose
+`kind` is `direct` to two, while clients title it by "the other" identity.
+
+Choices considered: **(a)** hub and members hold it to two, as M§7.1 holds a personal group to one; **(b)** clients title a
+direct conversation of more by all its members. That leaves the text open to a client that does not.
+
+**Chosen: (a).** M§7.2 "Two identities, and no third". The count is of identities with a leaf, as the commit leaves the group. A
+group that has more already is not ended by this; no commit may keep it above two.
+
+Vectors (hand-authored): `messaging/direct-group-*`, `messaging/hub-direct-group-adds-no-third-identity`.
+
+## 264. M§6.8 — a `group-record` of a device that is gone
+
+**Found** 2026-12-26.
+
+The newest `group-record` is the one at the highest epoch, whichever of the identity's devices sent it. A device that was
+removed from the personal group sends no more, but what it sent stayed, and a record at a very high epoch stood for ever: the
+identity's other devices were held to a hub and a roster of that device's choosing, or could not join at all.
+
+Choices considered: **(a)** a record counts while its sender has a leaf in the personal group, and the devices that remain send
+theirs again when one is removed; **(b)** a bound on how far a record's epoch may jump. It has no value that is right: a
+device may be away for any number of epochs.
+
+**Chosen: (a).** M§6.8 "The `group-record`". A group that only the removed device was in is then unknown to its siblings, and
+they wait to be added (M§12.3).
+
+Vectors (hand-authored): `messaging/group-records-*`.
+
+## 265. M§6.2 — a Welcome to a group with a lapsed leaf
+
+**Found** 2026-12-26.
+
+M§6.2 has members keep a leaf whose delegation ran out, unauthenticated, for up to seven days, and M§6.8 lets such a leaf stand
+in a GroupInfo a device joins from (spec-gap 139). Of a Welcome nothing is said, and all of a Welcome's leaves were asked to be
+live: one member's lapsed device kept everyone who was added from joining, and the one who added them saw nothing of it.
+
+Choices considered: **(a)** the rule of M§6.8; **(b)** the adder removes lapsed leaves first. It may not have the right to
+before the seven days are over, and its clock is not the joiner's.
+
+**Chosen: (a).** M§6.2 "The leaves of a Welcome".
+
+Vectors (hand-authored): `messaging/welcome-leaves-*`.

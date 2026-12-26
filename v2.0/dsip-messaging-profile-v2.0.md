@@ -893,6 +893,10 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
     from the rotation: the `issued_at` of the `key-rotation` record (§7.5) when the device holds it, else the time
     the device first found the subject's document without that key. A leaf to which several of these apply is
     proposed for removal as soon as one of them says so.
+- **The leaves of a Welcome (2.0, spec-gap 265).** A device that is handed a Welcome holds every leaf of its group to what
+  M§6.8 asks of a GroupInfo's (`check: "welcome-leaves"`): one whose delegation is **invalid** refuses the Welcome
+  (`welcome-unauthenticated-leaf`), and one that is **lapsed** does not. It is in the group and unauthenticated, as
+  "Validation" says, and shown as such: a member whose delegation ran out does not keep others from being added.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4: 30 days at most) therefore also bound leaf-key age, which
   helps post-compromise security. A device that cannot sign its own is sent one by a sibling that can (M§12.3).
@@ -980,6 +984,13 @@ The hub MUST:
    Update, a change of the group's extensions — is made by a commit that carries its own proposals, so the member
    who makes a change is the one who commits it and is shown as its author (M§7.3), and a commit never gathers up
    what others left pending. A committer includes by reference only the leave proposals M§7.3 has it commit.
+   *(2.0, spec-gap 261)* **What a commit carries is a closed list** (`check: "commit-form"`): Add, Remove, Update,
+   GroupContextExtensions, and in an external commit ExternalInit. A hub MUST refuse (`policy.blocked`) a commit with
+   a proposal of any other type, by value or by reference (`commit-proposal-type`): a pre-shared key that only some
+   members hold, say, makes a commit the hub can order and the others cannot process. A GroupContextExtensions
+   proposal changes the data of `dsip_conversation`, as M§7.4 allows, and no other extension: a hub MUST refuse one that
+   adds, removes or alters another (`commit-context-extension`). A member does not refuse an ordered commit for
+   this; what it does with one it cannot process is below.
    *(2.0, spec-gap 221)* **A hub's view
    changes only by a commit it orders**: a commit it refuses, for any reason, leaves its epoch, its tree and its
    pending proposals as they were, and the next commit for that epoch is judged against them.
@@ -1113,6 +1124,13 @@ arriving later is a duplicate.
   position it committed; one that joined by external commit takes the `seq` of its own `accepted`. The dedupe state
   (M§8.5) and the gap rule share this one position.
 
+**A commit a device cannot process** (2.0, spec-gap 261). A commit that is next in `seq`, for the epoch the device is at,
+and that MLS fails to process (the path secrets do not decrypt, say, which no hub can see) has moved the group on
+without the device: nothing that follows is for an epoch it has, and there is no gap to wait for. The device MUST treat
+it as a gap that did not fill: it re-joins by external commit (M§6.8), at once, from a GroupInfo of a later epoch than its
+own, or when it is handed one, and every `seq` up to the highest it has seen is passed. This is not for a commit the
+device refuses under a rule of this profile (M§6.2, M§7.1, M§7.2, M§7.3): it does not follow the group past that one.
+
 **What the hub cannot do** (MLS guarantees, not policy): read content, forge content, add or remove
 members, or change the hub without a member's signed commit. **What it can do:** withhold or delay
 fan-out, see the roster and traffic timing, and refuse service (M§15.3).
@@ -1198,8 +1216,13 @@ not authenticate is shown as such, never left out.
 DID and `roster` the group's identities. A device sends one for each group other than the personal group when it
 creates or joins it, when a commit changes its roster or its hub, and, for every group it is in, in the first
 epoch after it adds a device to the personal group or sees one join it (as it re-sends the archive keys, M§12.3).
+*(2.0, spec-gap 264)* It does the same in the first epoch after a commit removed a device from the personal group.
 A record is archived (M§12.2), as state and not as a timeline entry. Its `conversation` names the conversation it
 describes, not the personal group's own. The newest record of a group is the one at the highest epoch.
+*(2.0, spec-gap 264)* **A record counts for as long as the device that sent it has a leaf in the personal group**
+(`check: "group-records"`): the newest is chosen among those (the first received, of two at one epoch), and a device that is gone, lost or stolen perhaps, no longer
+says what a group is. A device therefore keeps with each record the device that sent it, by its MLS sender leaf, and
+keeps the newest of each sending device.
 
 (spec-gap 62) Precisely, the condition the hub and every member check:
 
@@ -1287,6 +1310,16 @@ as it takes. A committer adds what fits and commits again for the rest:
 - The committer's own other devices that did not fit it adds itself, in further commits.
 
 Nothing on the wire says a group is still being filled: a member sees the adds as they come.
+
+**Two identities, and no third** (2.0, spec-gap 263). A client names a direct conversation by the other identity in it, so
+what a third one reads there is read unseen. The leaves of a group of `kind: direct` belong to at most two identities.
+The pinned rule (`check: "direct-group"`), `direct-third-identity`:
+
+- The hub MUST refuse (`policy.blocked`), and a member MUST NOT merge, a commit that leaves the group with leaves of more
+  than two identities, whoever is added and whoever is removed in it. One that had more to begin with gets no commit but
+  one that brings it to two or fewer.
+- A device MUST refuse a Welcome to such a group, and MUST NOT join from its GroupInfo.
+- A conversation of more is a group conversation (M§7.3), created as one.
 
 **Duplicate direct conversations** (spec-gap 42). If both identities create a direct conversation
 concurrently, two exist for one identity pair. Each client MUST converge on the one with the
@@ -2586,6 +2619,10 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
 | 258 | M§5.1, M§5.4, M§6.5 | a URI and a DID are at most 2,048 characters and a group id 128 of base64url; an item that fits no envelope of a hop is left out by that hop, not retried or sent |
 | 260 | M§5.5 | a KeyPackage is kept and served until its MLS lifetime or its delegation ends; past the bound the oldest give way to the new; one that does not verify is refused `policy.blocked` |
+| 261 | M§6.5 | what a commit may carry is a closed list, and it changes no group extension but `dsip_conversation` (`commit-form`); a device that cannot process an ordered commit re-joins at once |
+| 263 | M§7.2 | the leaves of a direct conversation belong to two identities at most (`direct-group`) |
+| 264 | M§6.8 | a `group-record` counts while the device that sent it has a leaf in the personal group (`group-records`); the others send theirs again when a device is removed |
+| 265 | M§6.2 | a lapsed leaf does not refuse a Welcome, an invalid one does (`welcome-leaves`) |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |

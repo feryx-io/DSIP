@@ -87,7 +87,7 @@ const RUNNERS: Record<string, (v: Vector) => Json | undefined> = {
     v.input["check"] === "basis"
       ? verificationBasis(v.input["identity"] as string, v.input["claims"] as JsonObject[])
       : v.input["check"] === "tel-caller"
-        ? telCallerLine(v.input["claim"] as JsonObject)
+        ? telCallerLine(v.input["claim"] as JsonObject, v.input["identity"] as string | undefined)
         : downgradeSummary(v.input["losses"] as string[]),
   semantic: (v) => checkPayload(v.input["payload"] as JsonObject, v.context ?? {}, schemas),
 };
@@ -176,6 +176,14 @@ function messaging(v: Vector): Json | undefined {
       return rules.successorIntroduction(i as never);
     case "personal-group":
       return rules.personalGroup(i as never);
+    case "direct-group":
+      return rules.directGroup(i as never);
+    case "commit-form":
+      return rules.commitForm(i as never);
+    case "welcome-leaves":
+      return rules.welcomeLeaves(i as never);
+    case "group-records":
+      return rules.newestGroupRecord(i as never) as unknown as JsonObject;
     case "external-join":
       return rules.externalJoin(i as never);
     case "external-join-from":

@@ -1,0 +1,28 @@
+{
+  "vector": "messaging/direct-group-one-identity",
+  "format": 1,
+  "kind": "messaging",
+  "description": "One is no third: the other has left, or was not added yet.",
+  "spec_ref": [
+    "M§7.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "direct-group",
+    "kind": "direct",
+    "leaves": [
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+      },
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq"
+      }
+    ],
+    "via": "commit"
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

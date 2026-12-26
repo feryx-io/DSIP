@@ -1,0 +1,25 @@
+{
+  "vector": "trust/basis-tel-verifier-with-a-path",
+  "format": 1,
+  "kind": "trust",
+  "description": "A user of a domain that claims to be a gateway is shown as that user, not as the domain.",
+  "spec_ref": [
+    "G§5",
+    "§18.1"
+  ],
+  "context": {},
+  "input": {
+    "check": "basis",
+    "identity": "did:web:example.com:users:bob",
+    "claims": [
+      {
+        "type": "tel",
+        "number": "+15551234567",
+        "attestation": "none",
+        "verified": false,
+        "verifier": "did:web:example.com:users:bob"
+      }
+    ]
+  },
+  "expect": "Gateway attested by example.com:users:bob · no attestation"
+}

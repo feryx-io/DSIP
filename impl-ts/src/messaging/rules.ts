@@ -9,7 +9,8 @@
  * M§6.5 rule 3 (whose a message of the epoch before is, spec-gap 223), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
  * M§7.1 (what makes a group the personal group, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave,
- * spec-gap 224).
+ * spec-gap 224; what a commit carries, spec-gap 261), M§7.2 (two identities in a direct conversation, spec-gap 263),
+ * M§6.8 (whose `group-record` counts, spec-gap 264), M§6.2 (the leaves of a Welcome, spec-gap 265).
  */
 import type { JsonObject } from "../did.js";
 import { b64urlDecode, ulidSeconds, utf8Decode } from "../encoding.js";
@@ -200,6 +201,78 @@ export function personalGroup(i: {
   const joins = i.via === "welcome" || i.via === "group-info";
   if (joins && i.held !== undefined && i.group !== i.held && i.successor_of !== i.held) return reject("personal-second-group");
   return { verdict: "accept" };
+}
+
+/**
+ * Whether a group of `kind: direct` has leaves of at most two identities: the group of a Welcome or a GroupInfo, or the
+ * one a commit leaves, whoever it adds and removes. A group of another kind is not judged. The hub refuses such a commit
+ * `policy.blocked` and a member does not merge it; a device refuses the Welcome and does not join from the GroupInfo.
+ *
+ * Spec: M§7.2 "Two identities, and no third" (2.0, spec-gap 263); the vectors README's `direct-group` row.
+ */
+export function directGroup(i: { kind: string; leaves: Leaf[]; adds?: Leaf[]; removes?: Leaf[] }): Verdict {
+  if (i.kind !== "direct") return { verdict: "accept" };
+  const removed = (leaf: Leaf): boolean => (i.removes ?? []).some((r) => r.identity === leaf.identity && r.device === leaf.device);
+  const after = [...i.leaves.filter((leaf) => !removed(leaf)), ...(i.adds ?? [])];
+  if (new Set(after.map((leaf) => leaf.identity)).size > 2) return reject("direct-third-identity");
+  return { verdict: "accept" };
+}
+
+/** Spec: M§6.5 rule 2 (2.0, spec-gap 261) — the proposals any commit may carry; an external one also ExternalInit. */
+const COMMIT_PROPOSALS = ["add", "remove", "update", "group-context-extensions"];
+
+/** A proposal of a commit, by value or by reference, as the hub reads it. Spec: M§6.5 rule 2 (2.0, spec-gap 261) */
+export interface CommitProposal {
+  type: string;
+  /** Of a `group-context-extensions`: the extensions it adds, removes or alters, by name. */
+  changes?: string[];
+}
+
+/**
+ * Whether a commit carries only what the profile uses: no proposal outside the closed list (`commit-proposal-type`,
+ * asked of every proposal first), and no change of a group extension but `dsip_conversation`
+ * (`commit-context-extension`). A hub refuses another commit `policy.blocked`; a member refuses no ordered commit for it.
+ *
+ * Spec: M§6.5 rule 2 "What a commit carries is a closed list" (2.0, spec-gap 261); the vectors README's `commit-form` row.
+ */
+export function commitForm(i: { proposals: CommitProposal[]; external?: boolean }): Verdict {
+  const allowed = (type: string): boolean => COMMIT_PROPOSALS.includes(type) || (i.external === true && type === "external-init");
+  if (i.proposals.some((p) => !allowed(p.type))) return reject("commit-proposal-type");
+  const context = i.proposals.filter((p) => p.type === "group-context-extensions");
+  if (context.some((p) => (p.changes ?? []).some((name) => name !== "dsip-conversation"))) return reject("commit-context-extension");
+  return { verdict: "accept" };
+}
+
+/**
+ * Whether a device joins the group of a Welcome, by how its leaves' delegations stand: a lapsed one does not refuse it
+ * (the leaf is in the group and unauthenticated); an invalid one does. Any value that is neither `valid` nor `lapsed`
+ * is invalid.
+ *
+ * Spec: M§6.2 "The leaves of a Welcome" (2.0, spec-gap 265)
+ */
+export function welcomeLeaves(i: { leaves: { delegation: string }[] }): Verdict {
+  if (i.leaves.some((leaf) => leaf.delegation !== "valid" && leaf.delegation !== "lapsed")) return reject("welcome-unauthenticated-leaf");
+  return { verdict: "accept" };
+}
+
+/** A `group-record` as the device keeps it: with the device that sent it, by its MLS sender leaf. Spec: M§6.8 (2.0, spec-gap 264) */
+export interface SentGroupRecord {
+  device: string;
+  epoch: number;
+}
+
+/**
+ * The record that says what a group is: the one at the highest epoch among those whose sender has a leaf in the
+ * personal group now, the first received of two at one epoch; `null` when there is none.
+ *
+ * Spec: M§6.8 "The `group-record`" (2.0, spec-gap 264)
+ */
+export function newestGroupRecord(i: { leaves: string[]; records: SentGroupRecord[] }): { record: SentGroupRecord | null } {
+  let newest: SentGroupRecord | null = null;
+  for (const { device, epoch } of i.records) {
+    if (i.leaves.includes(device) && (newest === null || epoch > newest.epoch)) newest = { device, epoch };
+  }
+  return { record: newest };
 }
 
 /** Spec: M§6.8 (spec-gap 62) — an external commit adds exactly the joiner's device and may remove only its own identity's leaves. */

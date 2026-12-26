@@ -1,0 +1,34 @@
+{
+  "vector": "messaging/group-records-newest",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Of the records of a group the one at the highest epoch counts.",
+  "spec_ref": [
+    "M§6.8",
+    "M§12.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "group-records",
+    "leaves": [
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+    ],
+    "records": [
+      {
+        "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+        "epoch": 7
+      },
+      {
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+        "epoch": 4
+      }
+    ]
+  },
+  "expect": {
+    "record": {
+      "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+      "epoch": 7
+    }
+  }
+}

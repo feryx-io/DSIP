@@ -1,0 +1,24 @@
+{
+  "vector": "messaging/commit-form-changes-dsip-conversation",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The group's extensions change in dsip_conversation (its hub, M§7.4).",
+  "spec_ref": [
+    "M§6.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-form",
+    "proposals": [
+      {
+        "type": "group-context-extensions",
+        "changes": [
+          "dsip-conversation"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}

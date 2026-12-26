@@ -1,0 +1,26 @@
+{
+  "vector": "messaging/commit-form-psk-in-external-commit-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "An external commit carries no pre-shared key either.",
+  "spec_ref": [
+    "M§6.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-form",
+    "proposals": [
+      {
+        "type": "external-init"
+      },
+      {
+        "type": "psk"
+      }
+    ],
+    "external": true
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-proposal-type"
+  }
+}

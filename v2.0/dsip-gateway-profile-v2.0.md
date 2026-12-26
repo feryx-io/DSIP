@@ -175,7 +175,10 @@ An inbound PSTN caller has no DID. The gateway's DSIP `invite` carries a `tel` c
 - `verified` is `true` only when the PASSporT signature and X.509 chain verified **and** its
   `orig` matches the SIP `From` number. A PASSporT whose `orig` names a different number MUST be
   discarded (attestation `none`) — it attests some other call.
-- `verifier` is the gateway's DID.
+- `verifier` is the gateway's DID. *(2.0, spec-gap 262)* A client MUST take a `tel` claim for a gateway's only when `verifier`
+  is the identity that signed the message the claim came in, compared as strings. Any other is what somebody says of a
+  gateway: the client shows neither it nor its number, and its basis is that of the identity itself (§18.1). A `did:web`
+  verifier is shown with its path, when it has one: a user of a domain is not the domain.
 - The client MUST render the basis as the gateway's claim: e.g. *"Gateway attested by gw.example ·
   STIR attestation A (verified)"* / *"… · no attestation"* — §18.1's "explain the trust basis"
   rule. It MUST NOT show a generic verified badge.
