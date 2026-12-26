@@ -229,6 +229,19 @@ def vectors() -> list[dict]:
                          step({"recv": msg("invite", "inv-held", BPH, None, NOW, to=ALICE, expires_at=NOW + 30)}, [{"drop": "ended-session"}],
                               **{held: sess("responder", "ENDED")}),
                      ]))
+    ours_held, call_id = uid("held-ours", NOW), uid("held-call", NOW + 1)
+    out.append(trace("invite-for-a-session-already-held-while-another-call-rings",
+                     "An invite for a session this endpoint holds, one it placed to another identity, is invalid for that session's "
+                     "state, also while an earlier call of ours to the invite's sender rings (no glare: the invite names no new "
+                     "session). Neither call changes.", ["§12.4", "§12.6"], ALICE_SELF, [
+                         step({"local": "place_call", "session": ours_held, "to": BOB}, [S(type="invite", to=BOB, session=ours_held), TS("T-Establish", 15)],
+                              **{ours_held: sess("initiator", "INVITING")}),
+                         step({"local": "place_call", "session": call_id, "to": F.did("carol")}, [S(type="invite", to=F.did("carol"), session=call_id), TS("T-Establish", 15)],
+                              **{ours_held: sess("initiator", "INVITING"), call_id: sess("initiator", "INVITING")}),
+                         step({"recv": msg("invite", "held-call", BPH, None, NOW + 1, to=ALICE, expires_at=NOW + 31)},
+                              [S(type="error", to=BPH, session=call_id, reason="session.invalid-state", in_reply_to=call_id)],
+                              **{ours_held: sess("initiator", "INVITING"), call_id: sess("initiator", "INVITING")}),
+                     ]))
     out.append(trace("invalid-state-messages", "bye/update/info before ACTIVE and answer at a responder → error session.invalid-state.",
                      ["§12.4", "§12.8", "§12.12"], ALICE_SELF, initiator_to_active(sid)[:3] + [
                          step({"recv": msg("bye", "b", BPH, sid, NOW + 3, reason="user.hangup")},
@@ -462,6 +475,13 @@ def vectors() -> list[dict]:
         step({"recv": msg("invite", "g-theirs", BPH, None, NOW + 1, to=ALICE, expires_at=NOW + 31)},
              [S(type="reject", to=BPH, session=theirs_later, reason="session.glare")],
              **{ours: sess("initiator", "INVITING"), ours2: sess("initiator", "INVITING"), theirs_later: sess("responder", "ENDED")}),
+    ]))
+    out.append(trace("glare-equal-to-a-later-attempt-of-ours",
+                     "An inbound invite whose id equals that of our later attempt to the same identity: our earlier attempt has the "
+                     "smallest id of all and wins, so theirs is rejected and both of ours go on.", ["§12.4", "§12.6"], ALICE_SELF, two_calls + [
+        step({"recv": msg("invite", "g-ours2", BPH, None, NOW + 2, to=ALICE, expires_at=NOW + 32)},
+             [S(type="reject", to=BPH, session=ours2, reason="session.glare")],
+             **{ours: sess("initiator", "INVITING"), ours2: sess("initiator", "INVITING")}),
     ]))
     out.append(trace("glare-equal-ids", "Pathological equal ids: both invites rejected with session.glare; retry hint surfaced.", ["§12.6"], ALICE_SELF, [
         step({"local": "place_call", "session": ours, "to": BOB}, [S(type="invite", to=BOB, session=ours), TS("T-Establish", 15)],
@@ -1210,6 +1230,30 @@ def vectors() -> list[dict]:
         fcstep({"recv": msg("invite", "inv-e", APH, None, NOW + 13, to=BOB, expires_at=NOW + 43, grant=G9)},
                [S(type="reject", to=APH, session=uid("inv-e", NOW + 13), reason="policy.first-contact-required")],
                {uid("inv-e", NOW + 13): sess("responder", "ENDED")}, contacts(grants_issued=[G2])),
+    ]))
+    ours_fc = uid("inv-ours")
+    out.append(fctrace("first-contact-invite-for-a-session-already-held",
+                       "An identity that holds no grant sends an invite for a session this endpoint holds. It opens no session that "
+                       "first contact could refuse: it is invalid for the state of the one held, which does not change, and is "
+                       "ignored once that session has ended.", BOBPH_SELF, [
+        fcstep({"local": "place_call", "session": ours_fc, "to": ALICE}, [S(type="invite", to=ALICE, session=ours_fc), TS("T-Establish", 15)],
+               {ours_fc: sess("initiator", "INVITING")}),
+        fcstep({"recv": msg("invite", "inv-ours", CAR, None, NOW, to=BOB, expires_at=NOW + 30)},
+               [S(type="error", to=CAR, session=ours_fc, reason="session.invalid-state", in_reply_to=ours_fc)],
+               {ours_fc: sess("initiator", "INVITING")}),
+        fcstep({"local": "cancel", "session": ours_fc}, [TP("T-Establish"), S(type="cancel", to=ALICE, session=ours_fc, reason="user.cancelled")],
+               {ours_fc: sess("initiator", "ENDED")}),
+        fcstep({"recv": msg("invite", "inv-ours", CAR, None, NOW, to=BOB, expires_at=NOW + 30)}, [{"drop": "ended-session"}],
+               {ours_fc: sess("initiator", "ENDED")}),
+    ]))
+    out.append(fctrace("first-contact-refuses-before-equal-ids-are-glare",
+                       "An identity we are calling, that holds no grant of ours, sends an invite with the id of our own: first contact "
+                       "refuses it, as it would any invite of theirs, and our attempt goes on.", BOBPH_SELF, [
+        fcstep({"local": "place_call", "session": ours_fc, "to": CAROL}, [S(type="invite", to=CAROL, session=ours_fc), TS("T-Establish", 15)],
+               {ours_fc: sess("initiator", "INVITING")}),
+        fcstep({"recv": msg("invite", "inv-ours", CAR, None, NOW, to=BOB, expires_at=NOW + 30)},
+               [S(type="reject", to=CAR, session=ours_fc, reason="policy.first-contact-required")],
+               {ours_fc: sess("initiator", "INVITING")}),
     ]))
     out.append(fctrace("first-contact-reject-and-silence",
                        "Rejecting an introduction is a policy choice naming the introduction id and addressed, like a grant, to the "
