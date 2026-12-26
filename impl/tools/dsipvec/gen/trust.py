@@ -56,6 +56,9 @@ def vectors() -> list[dict]:
     out.append(tv("basis-tel-verifier-not-the-signer-then-gateway", "It is passed over: the gateway's own beside it counts.", ["G§5"],
                   {"check": "basis", "identity": GW, "claims": [tel(attest="A", verifier=BOB_WEB), tel(attest="B", verified=False)]},
                   "Gateway attested by gw.example · STIR attestation B (unverified)"))
+    out.append(tv("basis-tel-verifier-with-a-path", "A user of a domain that claims to be a gateway is shown as that user, not as the domain.",
+                  ["G§5", "§18.1"], {"check": "basis", "identity": BOB_WEB, "claims": [tel(attest="none", verified=False, verifier=BOB_WEB)]},
+                  "Gateway attested by example.com:users:bob · no attestation"))
     out.append(tv("tel-caller-verifier-is-the-signer", "The caller line of a gateway's claim.", ["G§5"],
                   {"check": "tel-caller", "identity": GW, "claim": tel(cnam="ACME Corp")}, "PSTN caller +15551234567 · ACME Corp"))
     out.append(tv("tel-caller-verifier-not-the-signer", "No caller line from anyone else's.", ["G§5"],

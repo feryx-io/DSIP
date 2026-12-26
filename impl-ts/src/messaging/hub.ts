@@ -6,7 +6,8 @@
  * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
  * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
  * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored), M§7.1 (a personal group gains no leaf
- * of another identity than its owner, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave, spec-gap 224),
+ * of another identity than its owner, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave, spec-gap 224;
+ * what a commit carries is a closed list, spec-gap 261), M§7.2 (two identities in a direct conversation, spec-gap 263),
  * M§6.5 rule 5 (a fan-out a member's mailbox refuses as too large is dropped for that member, not retried, spec-gap 227).
  *
  * MLS is abstracted as the traces abstract it: the hub sees an epoch, a commit's adds and removes,
@@ -15,7 +16,7 @@
 import type { Json, JsonObject } from "../did.js";
 import type { Machine, Step } from "./device.js";
 import { byCodePoint } from "../recording/recording.js";
-import { externalJoin, standaloneProposal } from "./rules.js";
+import { commitForm, directGroup, externalJoin, standaloneProposal, type CommitProposal } from "./rules.js";
 
 interface Leaf {
   identity: string;
@@ -29,6 +30,8 @@ interface Commit {
   valid?: boolean;
   external?: boolean;
   moves_to?: string;
+  /** What the commit carries, by value or by reference; absent, the trace does not say. Spec: M§6.5 rule 2 (2.0, spec-gap 261) */
+  proposals?: CommitProposal[];
   /**
    * The GroupInfo the committer sends on its commit (M§5.2), as the hub reads it: its `group_id` when the trace gives
    * one, its epoch and its roster. The member present and null is one the hub could not read; absent, none is carried.
@@ -269,7 +272,14 @@ export class Hub implements Machine {
       // M§7.1 (2.0, spec-gap 225): "The hub of a personal group MUST refuse such a commit (`policy.blocked`)" — one
       // that adds a leaf of another identity than the owner, before M§7.3's roster rule (vectors README)
       if (this.addsToPersonalGroupOfAnother(d.commit)) return this.refuse(d, "policy.blocked");
-      if (!this.authorized(d, d.commit)) return this.refuse(d, "policy.blocked");
+      if (d.commit.valid === false || !this.authorized(d, d.commit)) return this.refuse(d, "policy.blocked");
+      // rule 2 (2.0, spec-gap 261): "What a commit carries is a closed list"; with the commit's validity, after the epoch
+      if (d.commit.proposals !== undefined) {
+        if (commitForm({ proposals: d.commit.proposals, external: d.commit.external }).verdict !== "accept") return this.refuse(d, "policy.blocked");
+      }
+      // M§7.2 (2.0, spec-gap 263): no commit leaves a direct conversation with leaves of more than two identities
+      const leaves = Object.entries(this.roster).flatMap(([identity, devices]) => devices.map((device) => ({ identity, device })));
+      if (directGroup({ kind: this.ctx.kind, leaves, adds: d.commit.adds, removes: d.commit.removes }).verdict !== "accept") return this.refuse(d, "policy.blocked");
       // the view as the commit leaves it, worked out aside: a refusal below still changes nothing
       const roster = structuredClone(this.roster);
       const joined: string[] = [];
@@ -396,9 +406,12 @@ export class Hub implements Machine {
     return this.ctx.kind === "personal" && owner !== undefined && c.adds.some((leaf) => leaf.identity !== owner);
   }
 
-  /** M§7.3 device-ownership rule and M§6.8, on the public commit; MLS validity is the trace's `valid`. */
+  /**
+   * M§7.3 device-ownership rule, or for an external commit the M§6.8 authorization, on the public commit. Whether the
+   * commit validates in MLS is the trace's `valid`, asked apart: M§6.5 "The order of a hub's refusals" puts the M§6.8
+   * authorization before the epoch, and a commit's validity after it.
+   */
   private authorized(d: Deposit, c: Commit): boolean {
-    if (c.valid === false) return false;
     if (c.external) {
       const verdict = externalJoin({
         kind: this.ctx.kind, owner: this.ctx.owner, roster: Object.keys(this.roster),

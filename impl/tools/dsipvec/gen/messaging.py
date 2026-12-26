@@ -5071,6 +5071,12 @@ def group_rule_vectors():
                          (dep("k-ok", APH, ALICE, "handshake", 1, commit=k(proposals=[])),
                           [acc(APH, "k-ok", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")], hs(2, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
+    out.append(trace("hub-invalid-external-commit-of-another-epoch",
+                     "The epoch is asked before the commit's validity, of an external commit as of any (M§6.5, the order of a hub's "
+                     "refusals).", ["M§6.5", "M§6.8"], "hub-trace", hub_ctx(epoch=3), [
+                         (dep(f"x{e}", BLA, BOB, "handshake", e, commit={"adds": [{"identity": BOB, "device": BLA}], "removes": [], "external": True, "valid": False}),
+                          [err(BLA, f"x{e}", why)], hs(3, 1, R)) for e, why in
+                         ((2, "mailbox.commit-conflict"), (1, "mailbox.stale-epoch"), (3, "policy.blocked"))]))
     gs = lambda contiguous, *held: {"contiguous": contiguous, "held": list(held)}
     it = lambda seq, cls: {"item": {"seq": seq, "class": cls}}
     out.append(trace("gap-unprocessable-commit-rejoins",

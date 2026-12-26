@@ -25,7 +25,7 @@ export interface Machine {
 /** Spec: M§6.5 — RECOMMENDED; the timeout is the device's own (spec-gap 69). */
 const GAP_TIMEOUT_S = 300;
 
-/** Tracks one group's `seq` order at a device. Spec: M§6.5 (spec-gap 69) */
+/** Tracks one group's `seq` order at a device. Spec: M§6.5 (spec-gap 69; "A commit a device cannot process", 2.0, spec-gap 261) */
 export class GapTracker implements Machine {
   private now: number;
   private contiguous: number;
@@ -45,13 +45,13 @@ export class GapTracker implements Machine {
     if ("advance" in e) {
       this.now += e["advance"] as number;
       if (this.firstHeldAt !== null && this.now - this.firstHeldAt >= this.timeout) {
-        // re-join by external commit: every seq up to the highest seen is passed
-        emit.push({ rejoin: { held: [...this.held] } });
-        this.contiguous = Math.max(this.contiguous, ...this.held, ...this.seen);
-        this.held = [];
-        this.seen.clear();
-        this.firstHeldAt = null;
+        this.rejoin(emit);
       }
+    } else if ("unprocessable" in e) {
+      // M§6.5 (2.0, spec-gap 261): MLS failed to process a commit that was next in order. The group has moved on
+      // without the device and there is no gap to wait for, so it re-joins at once. The commit itself is a seq it has seen
+      this.contiguous = Math.max(this.contiguous, e["unprocessable"] as number);
+      this.rejoin(emit);
     } else {
       const { seq, class: cls } = e["item"] as { seq: number; class: string };
       if (seq <= this.contiguous || this.seen.has(seq) || this.held.includes(seq)) {
@@ -72,6 +72,15 @@ export class GapTracker implements Machine {
       }
     }
     return { emit, state: { contiguous: this.contiguous, held: [...this.held] } };
+  }
+
+  /** Re-join by external commit: what is held is dropped, and every `seq` up to the highest seen is passed. Spec: M§6.5 */
+  private rejoin(emit: Json[]): void {
+    emit.push({ rejoin: { held: [...this.held] } });
+    this.contiguous = Math.max(this.contiguous, ...this.held, ...this.seen);
+    this.held = [];
+    this.seen.clear();
+    this.firstHeldAt = null;
   }
 
   private drain(emit: Json[]): void {

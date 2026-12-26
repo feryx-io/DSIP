@@ -1220,7 +1220,7 @@ epoch after it adds a device to the personal group or sees one join it (as it re
 A record is archived (M§12.2), as state and not as a timeline entry. Its `conversation` names the conversation it
 describes, not the personal group's own. The newest record of a group is the one at the highest epoch.
 *(2.0, spec-gap 264)* **A record counts for as long as the device that sent it has a leaf in the personal group**
-(`check: "group-records"`): the newest is chosen among those, and a device that is gone, lost or stolen perhaps, no longer
+(`check: "group-records"`): the newest is chosen among those (the first received, of two at one epoch), and a device that is gone, lost or stolen perhaps, no longer
 says what a group is. A device therefore keeps with each record the device that sent it, by its MLS sender leaf, and
 keeps the newest of each sending device.
 
@@ -1316,7 +1316,8 @@ what a third one reads there is read unseen. The leaves of a group of `kind: dir
 The pinned rule (`check: "direct-group"`), `direct-third-identity`:
 
 - The hub MUST refuse (`policy.blocked`), and a member MUST NOT merge, a commit that leaves the group with leaves of more
-  than two identities, whoever is added and whoever is removed in it.
+  than two identities, whoever is added and whoever is removed in it. One that had more to begin with gets no commit but
+  one that brings it to two or fewer.
 - A device MUST refuse a Welcome to such a group, and MUST NOT join from its GroupInfo.
 - A conversation of more is a group conversation (M§7.3), created as one.
 
