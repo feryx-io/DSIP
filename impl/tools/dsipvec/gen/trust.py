@@ -47,6 +47,19 @@ def vectors() -> list[dict]:
                   {"check": "tel-caller", "claim": tel()}, "PSTN caller +15551234567"))
     out.append(tv("tel-caller-not-tel", "A non-tel claim yields no caller line.", ["§18.1"],
                   {"check": "tel-caller", "claim": {"type": "brand"}}, None))
+    # G§5 (spec-gap 262): a gateway's claim is the gateway's to make
+    stranger = "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    out.append(tv("basis-tel-verifier-not-the-signer", "A claim that names a gateway other than the identity it came from says nothing "
+                  "of the caller.", ["G§5", "§18.1"], {"check": "basis", "identity": stranger, "claims": [tel(cnam="Your Bank")]}, "Self-issued identity"))
+    out.append(tv("basis-tel-verifier-another-domain", "Nor from another domain.", ["G§5", "§18.1"],
+                  {"check": "basis", "identity": BOB_WEB, "claims": [tel()]}, "Domain verified (did:web:example.com:users:bob)"))
+    out.append(tv("basis-tel-verifier-not-the-signer-then-gateway", "It is passed over: the gateway's own beside it counts.", ["G§5"],
+                  {"check": "basis", "identity": GW, "claims": [tel(attest="A", verifier=BOB_WEB), tel(attest="B", verified=False)]},
+                  "Gateway attested by gw.example · STIR attestation B (unverified)"))
+    out.append(tv("tel-caller-verifier-is-the-signer", "The caller line of a gateway's claim.", ["G§5"],
+                  {"check": "tel-caller", "identity": GW, "claim": tel(cnam="ACME Corp")}, "PSTN caller +15551234567 · ACME Corp"))
+    out.append(tv("tel-caller-verifier-not-the-signer", "No caller line from anyone else's.", ["G§5"],
+                  {"check": "tel-caller", "identity": stranger, "claim": tel(cnam="Your Bank")}, None))
     # downgrade summary
     out.append(tv("downgrade-plain-trunk", "Three losses on a plain-RTP outbound crossing.", ["§6.3"],
                   {"check": "downgrade", "losses": ["no-srtp-on-trunk", "identity-not-assertable", "policy-unenforceable"]},

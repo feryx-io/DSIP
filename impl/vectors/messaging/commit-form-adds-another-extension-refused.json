@@ -1,0 +1,25 @@
+{
+  "vector": "messaging/commit-form-adds-another-extension-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Another extension would stay in the group for good, its adder gone.",
+  "spec_ref": [
+    "M§6.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-form",
+    "proposals": [
+      {
+        "type": "group-context-extensions",
+        "changes": [
+          "external-senders"
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-context-extension"
+  }
+}

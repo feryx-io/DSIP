@@ -1,0 +1,160 @@
+{
+  "vector": "messaging/gap-unprocessable-commit-drops-what-is-held",
+  "format": 1,
+  "kind": "messaging",
+  "description": "What the device held behind a later gap is for epochs it will not reach: dropped, and passed.",
+  "spec_ref": [
+    "M§6.5",
+    "M§6.8"
+  ],
+  "context": {
+    "component": "gap",
+    "now": 1760000000,
+    "contiguous": 3
+  },
+  "input": {
+    "check": "gap-trace",
+    "steps": [
+      {
+        "event": {
+          "item": {
+            "seq": 6,
+            "class": "handshake"
+          }
+        }
+      },
+      {
+        "event": {
+          "item": {
+            "seq": 7,
+            "class": "application"
+          }
+        }
+      },
+      {
+        "event": {
+          "item": {
+            "seq": 4,
+            "class": "handshake"
+          }
+        }
+      },
+      {
+        "event": {
+          "unprocessable": 4
+        }
+      },
+      {
+        "event": {
+          "advance": 300
+        }
+      },
+      {
+        "event": {
+          "item": {
+            "seq": 5,
+            "class": "handshake"
+          }
+        }
+      },
+      {
+        "event": {
+          "item": {
+            "seq": 8,
+            "class": "handshake"
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "hold": 6
+          }
+        ],
+        "state": {
+          "contiguous": 3,
+          "held": [
+            6
+          ]
+        }
+      },
+      {
+        "emit": [
+          {
+            "hold": 7
+          }
+        ],
+        "state": {
+          "contiguous": 3,
+          "held": [
+            6,
+            7
+          ]
+        }
+      },
+      {
+        "emit": [
+          {
+            "process": 4
+          }
+        ],
+        "state": {
+          "contiguous": 4,
+          "held": [
+            6,
+            7
+          ]
+        }
+      },
+      {
+        "emit": [
+          {
+            "rejoin": {
+              "held": [
+                6,
+                7
+              ]
+            }
+          }
+        ],
+        "state": {
+          "contiguous": 7,
+          "held": []
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "contiguous": 7,
+          "held": []
+        }
+      },
+      {
+        "emit": [
+          {
+            "duplicate": 5
+          }
+        ],
+        "state": {
+          "contiguous": 7,
+          "held": []
+        }
+      },
+      {
+        "emit": [
+          {
+            "process": 8
+          }
+        ],
+        "state": {
+          "contiguous": 8,
+          "held": []
+        }
+      }
+    ]
+  }
+}

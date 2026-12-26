@@ -1,0 +1,23 @@
+{
+  "vector": "trust/tel-caller-verifier-not-the-signer",
+  "format": 1,
+  "kind": "trust",
+  "description": "No caller line from anyone else's.",
+  "spec_ref": [
+    "G§5"
+  ],
+  "context": {},
+  "input": {
+    "check": "tel-caller",
+    "identity": "did:dsip:alicephoneaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "claim": {
+      "type": "tel",
+      "number": "+15551234567",
+      "attestation": "A",
+      "verified": true,
+      "verifier": "did:web:gw.example",
+      "cnam": "Your Bank"
+    }
+  },
+  "expect": null
+}

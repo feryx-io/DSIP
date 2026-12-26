@@ -105,6 +105,7 @@ def vectors() -> list[dict]:
     out += commit_leaves_vectors()
     out += item_form_vectors()
     out += personal_group_vectors()
+    out += group_rule_vectors()
     out += standalone_proposal_vectors()
     out += deposit_budget_vectors()
     out += successor_introduction_vectors()
@@ -5022,6 +5023,125 @@ def standalone_proposal_vectors():
                           [acc(APH, "k", 2)],  # each queue still has the leave at its head, unacknowledged
                           hs(2, 3, {ALICE: [ALA, APH]}, {ALICE: [1, 2], BOB: [1, 2]})),
                      ]))
+    return out
+
+
+def group_rule_vectors():
+    """M§6.5, M§7.2, M§6.2, M§6.8 (spec-gaps 261, 263, 264, 265): expectations authored from the rules' text."""
+    out = []
+
+    def v(vid, desc, refs, inp, expect):
+        out.append(mv(vid, desc, refs, inp, expect))
+
+    # 261: what a commit carries
+    def cf(vid, desc, expect, proposals, **kw):
+        v(f"commit-form-{vid}", desc, ["M§6.5"], {"check": "commit-form", "proposals": proposals, **kw}, expect)
+    p = lambda *types: [{"type": t} for t in types]
+    typ, ext = reject("commit-proposal-type"), reject("commit-context-extension")
+    cf("no-proposals", "A commit may carry none: it renews the committer's leaf.", accept(), [])
+    cf("adds-and-removes", "Adds, removals and updates are what a commit is for.", accept(), p("add", "remove", "update"))
+    cf("psk-refused", "A pre-shared key that some members do not hold would leave them behind.", typ, p("psk"))
+    cf("psk-beside-an-add-refused", "Whatever stands beside it.", typ, p("add", "psk"))
+    cf("reinit-refused", "Nor a re-initialisation: a group's successor is M§7.5's.", typ, p("reinit"))
+    cf("unknown-type-refused", "Nor a type this profile does not know.", typ, p("x-future"))
+    cf("external-init-in-external-commit", "An external commit has its ExternalInit, and may remove the leaf it replaces.", accept(),
+       p("external-init", "remove"), external=True)
+    cf("external-init-in-member-commit-refused", "A member's commit has none.", typ, p("external-init"))
+    cf("psk-in-external-commit-refused", "An external commit carries no pre-shared key either.", typ, p("external-init", "psk"), external=True)
+    cf("changes-dsip-conversation", "The group's extensions change in dsip_conversation (its hub, M§7.4).", accept(),
+       [{"type": "group-context-extensions", "changes": ["dsip-conversation"]}])
+    cf("changes-nothing", "One that changes none is harmless.", accept(), [{"type": "group-context-extensions", "changes": []}])
+    cf("adds-another-extension-refused", "Another extension would stay in the group for good, its adder gone.", ext,
+       [{"type": "group-context-extensions", "changes": ["external-senders"]}])
+    cf("alters-required-capabilities-refused", "Nor is what the group requires of its members changed.", ext,
+       [{"type": "group-context-extensions", "changes": ["dsip-conversation", "required-capabilities"]}])
+    cf("order-type-before-extension", "Refusal order: every proposal's type first.", typ,
+       [{"type": "group-context-extensions", "changes": ["external-senders"]}, {"type": "psk"}])
+
+    R = {ALICE: [ALA, APH], BOB: [BPH]}
+    k = lambda **c: {"adds": [], "removes": [], **c}
+    out.append(trace("hub-commit-carries-only-what-the-profile-uses",
+                     "The hub orders no commit with a proposal the profile has no use for, or that changes another extension of "
+                     "the group. Each refusal leaves its view as it was, and the next commit for the epoch is taken.",
+                     ["M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("k-psk", BPH, BOB, "handshake", 1, commit=k(proposals=p("psk"))), [err(BPH, "k-psk", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k-ext", BPH, BOB, "handshake", 1, commit=k(proposals=[{"type": "group-context-extensions", "changes": ["external-senders"]}])),
+                          [err(BPH, "k-ext", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k-stale", BPH, BOB, "handshake", 0, commit=k(proposals=p("psk"))), [err(BPH, "k-stale", "mailbox.commit-conflict")], hs(1, 1, R)),
+                         (dep("k-ok", APH, ALICE, "handshake", 1, commit=k(proposals=[])),
+                          [acc(APH, "k-ok", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")], hs(2, 2, R, {ALICE: [1], BOB: [1]})),
+                     ]))
+    gs = lambda contiguous, *held: {"contiguous": contiguous, "held": list(held)}
+    it = lambda seq, cls: {"item": {"seq": seq, "class": cls}}
+    out.append(trace("gap-unprocessable-commit-rejoins",
+                     "A commit that is next in order and that MLS cannot process has moved the group on without the device. "
+                     "There is no gap and nothing to wait for: it re-joins at once and every seq it has seen is passed.",
+                     ["M§6.5", "M§6.8"], "gap-trace", {"component": "gap", "now": NOW, "contiguous": 3}, [
+                         (it(4, "handshake"), [{"process": 4}], gs(4)),
+                         ({"unprocessable": 4}, [{"rejoin": {"held": []}}], gs(4)),
+                         (it(4, "handshake"), [{"duplicate": 4}], gs(4)),
+                         (it(5, "application"), [{"process": 5}], gs(5)),
+                     ]))
+    out.append(trace("gap-unprocessable-commit-drops-what-is-held",
+                     "What the device held behind a later gap is for epochs it will not reach: dropped, and passed.",
+                     ["M§6.5", "M§6.8"], "gap-trace", {"component": "gap", "now": NOW, "contiguous": 3}, [
+                         (it(6, "handshake"), [{"hold": 6}], gs(3, 6)),
+                         (it(7, "application"), [{"hold": 7}], gs(3, 6, 7)),
+                         (it(4, "handshake"), [{"process": 4}], gs(4, 6, 7)),
+                         ({"unprocessable": 4}, [{"rejoin": {"held": [6, 7]}}], gs(7)),
+                         ({"advance": 300}, [], gs(7)),
+                         (it(5, "handshake"), [{"duplicate": 5}], gs(7)),
+                         (it(8, "handshake"), [{"process": 8}], gs(8)),
+                     ]))
+
+    # 263: a direct conversation is of two
+    leaf = lambda identity, device: {"identity": identity, "device": device}
+    two = [leaf(ALICE, APH), leaf(ALICE, ALA), leaf(BOB, BPH)]
+    third = reject("direct-third-identity")
+
+    def dg(vid, desc, expect, **inp):
+        v(f"direct-group-{vid}", desc, ["M§7.2"], {"check": "direct-group", "kind": "direct", "leaves": two, **inp}, expect)
+    dg("two-identities", "A Welcome to a direct conversation of two, whatever their devices.", accept(), via="welcome")
+    dg("third-identity-refused", "A third is named to nobody by a client that titles the conversation by the other one.", third,
+       via="welcome", leaves=two + [leaf(MALLORY, MPH)])
+    dg("group-info-third-identity-refused", "The same of a GroupInfo a device would join from.", third, via="group-info",
+       leaves=two + [leaf(MALLORY, MPH)])
+    dg("one-identity", "One is no third: the other has left, or was not added yet.", accept(), via="commit", leaves=two[:2])
+    dg("commit-adds-a-device", "A commit adds another device of one of the two.", accept(), via="commit", adds=[leaf(BOB, BTAB)])
+    dg("commit-adds-third-refused", "It adds no third identity.", third, via="commit", adds=[leaf(MALLORY, MPH)])
+    dg("commit-replaces-the-other", "What counts is the group as the commit leaves it: two.", accept(), via="commit",
+       adds=[leaf(MALLORY, MPH)], removes=[leaf(BOB, BPH)])
+    dg("commit-removes-only-a-device-refused", "Removing one device of an identity does not remove the identity.", third, via="commit",
+       adds=[leaf(MALLORY, MPH)], removes=[leaf(ALICE, ALA)])
+    dg("group-kind-not-judged", "A group conversation has any number.", accept(), via="welcome", kind="group",
+       leaves=two + [leaf(MALLORY, MPH)])
+    out.append(trace("hub-direct-group-adds-no-third-identity",
+                     "The hub of a direct conversation orders no commit that brings in a third identity, and still orders a "
+                     "device of one of the two.", ["M§7.2", "M§6.5"], "hub-trace", hub_ctx(), [
+                         (dep("k3", APH, ALICE, "handshake", 1, commit=k(adds=[leaf(MALLORY, MPH)])), [err(APH, "k3", "policy.blocked")], hs(1, 1, R)),
+                         (dep("k2", BPH, BOB, "handshake", 1, commit=k(removes=[leaf(ALICE, APH), leaf(ALICE, ALA)])),
+                          [acc(BPH, "k2", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
+                          hs(2, 2, {BOB: [BPH]}, {ALICE: [1], BOB: [1]})),
+                     ]))
+
+    # 264: whose record of a group counts
+    def gr(vid, desc, records, leaves, expect):
+        v(f"group-records-{vid}", desc, ["M§6.8", "M§12.4"], {"check": "group-records", "leaves": leaves, "records": records}, {"record": expect})
+    rec = lambda device, epoch: {"device": device, "epoch": epoch}
+    gr("newest", "Of the records of a group the one at the highest epoch counts.", [rec(ALA, 7), rec(APH, 4)], [ALA, APH], rec(ALA, 7))
+    gr("sender-gone", "A record of a device that has no leaf in the personal group any more does not, however new it says it is.",
+       [rec(ALA, 9000), rec(APH, 4)], [APH], rec(APH, 4))
+    gr("only-sender-gone", "With no other the device has no record, and waits to be added (M§12.3).", [rec(ALA, 7)], [APH], None)
+    gr("none", "None at all.", [], [APH], None)
+
+    # 265: the leaves of a Welcome
+    def wl(vid, desc, expect, *delegations):
+        v(f"welcome-leaves-{vid}", desc, ["M§6.2", "M§6.8"], {"check": "welcome-leaves", "leaves": [
+            {**l, "delegation": d} for l, d in zip(two, delegations)]}, expect)
+    wl("all-valid", "Every leaf authenticates.", accept(), "valid", "valid", "valid")
+    wl("one-lapsed", "One whose delegation ran out is in the group, unauthenticated, and keeps nobody from joining.", accept(), "valid", "lapsed", "valid")
+    wl("one-invalid-refused", "One its subject never signed for refuses the Welcome.", reject("welcome-unauthenticated-leaf"), "valid", "valid", "invalid")
+    wl("lapsed-and-invalid-refused", "A lapsed one beside it changes nothing.", reject("welcome-unauthenticated-leaf"), "lapsed", "invalid", "valid")
     return out
 
 

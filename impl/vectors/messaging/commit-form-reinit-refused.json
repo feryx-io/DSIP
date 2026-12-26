@@ -1,0 +1,22 @@
+{
+  "vector": "messaging/commit-form-reinit-refused",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nor a re-initialisation: a group's successor is M§7.5's.",
+  "spec_ref": [
+    "M§6.5"
+  ],
+  "context": {},
+  "input": {
+    "check": "commit-form",
+    "proposals": [
+      {
+        "type": "reinit"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "reject",
+    "code": "commit-proposal-type"
+  }
+}

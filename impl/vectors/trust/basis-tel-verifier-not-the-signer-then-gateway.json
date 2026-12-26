@@ -1,0 +1,31 @@
+{
+  "vector": "trust/basis-tel-verifier-not-the-signer-then-gateway",
+  "format": 1,
+  "kind": "trust",
+  "description": "It is passed over: the gateway's own beside it counts.",
+  "spec_ref": [
+    "G§5"
+  ],
+  "context": {},
+  "input": {
+    "check": "basis",
+    "identity": "did:web:gw.example",
+    "claims": [
+      {
+        "type": "tel",
+        "number": "+15551234567",
+        "attestation": "A",
+        "verified": true,
+        "verifier": "did:web:example.com:users:bob"
+      },
+      {
+        "type": "tel",
+        "number": "+15551234567",
+        "attestation": "B",
+        "verified": false,
+        "verifier": "did:web:gw.example"
+      }
+    ]
+  },
+  "expect": "Gateway attested by gw.example · STIR attestation B (unverified)"
+}

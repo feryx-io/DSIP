@@ -1,0 +1,33 @@
+{
+  "vector": "messaging/group-records-sender-gone",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A record of a device that has no leaf in the personal group any more does not, however new it says it is.",
+  "spec_ref": [
+    "M§6.8",
+    "M§12.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "group-records",
+    "leaves": [
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq"
+    ],
+    "records": [
+      {
+        "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+        "epoch": 9000
+      },
+      {
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+        "epoch": 4
+      }
+    ]
+  },
+  "expect": {
+    "record": {
+      "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+      "epoch": 4
+    }
+  }
+}

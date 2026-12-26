@@ -27,7 +27,7 @@ def tel_basis(claim: dict) -> str | None:
 
 def verification_basis(identity: str, claims: list) -> str:
     for c in claims:
-        if isinstance(c, dict) and c.get("type") == "tel":
+        if isinstance(c, dict) and c.get("type") == "tel" and c.get("verifier") == identity:  # G§5 (spec-gap 262)
             b = tel_basis(c)
             if b is not None:
                 return b
@@ -38,9 +38,11 @@ def verification_basis(identity: str, claims: list) -> str:
     return "Unrecognized identity method"
 
 
-def tel_caller_line(claim: dict) -> str | None:
+def tel_caller_line(claim: dict, identity: str | None = None) -> str | None:
     # a claim with no verifier is not a gateway's PSTN caller (a caller's own bound number, N§4)
     if claim.get("type") != "tel" or not isinstance(claim.get("verifier"), str):
+        return None
+    if identity is not None and claim["verifier"] != identity:  # G§5 (spec-gap 262): not said by the gateway it names
         return None
     number = claim.get("number")
     if not isinstance(number, str):
@@ -71,7 +73,7 @@ def run(v: dict) -> Any:
     if check == "basis":
         return verification_basis(inp.get("identity", ""), inp.get("claims", []))
     if check == "tel-caller":
-        return tel_caller_line(inp["claim"])
+        return tel_caller_line(inp["claim"], inp.get("identity"))
     if check == "downgrade":
         return downgrade_summary(inp.get("losses", []))
     raise ValueError(f"unknown trust check {check}")

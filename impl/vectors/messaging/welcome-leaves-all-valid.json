@@ -1,0 +1,34 @@
+{
+  "vector": "messaging/welcome-leaves-all-valid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Every leaf authenticates.",
+  "spec_ref": [
+    "M§6.2",
+    "M§6.8"
+  ],
+  "context": {},
+  "input": {
+    "check": "welcome-leaves",
+    "leaves": [
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq",
+        "delegation": "valid"
+      },
+      {
+        "identity": "did:web:alice.example",
+        "device": "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq",
+        "delegation": "valid"
+      },
+      {
+        "identity": "did:web:example.com:users:bob",
+        "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+        "delegation": "valid"
+      }
+    ]
+  },
+  "expect": {
+    "verdict": "accept"
+  }
+}
