@@ -1442,6 +1442,58 @@ def mailbox_vectors():
                          ({"kp_upload": {"id": uid("u1"), "device": BPH, "count": 20}}, [macc(BPH, "u1")],
                           ms(kps={BPH: {"one_time": 100, "last_resort": False}})),
                      ]))
+    # M§5.5 "How long a KeyPackage is kept" (spec-gap 260): `until` is when the KeyPackages of an upload end
+    kp = lambda n, last: {BPH: {"one_time": n, "last_resort": last}}
+    up = lambda label, count, until, last=False: {"kp_upload": {"id": uid(label), "device": BPH, "count": count, "until": until,
+                                                                **({"last_resort": True} if last else {})}}
+    get = lambda label: {"kp_fetch": {"id": uid(label), "from": CPH, "from_identity": CAROL, "target": BOB, "grant": grant()}}
+    got = lambda label, kind: [{"key_packages": {"to": CPH, "in_reply_to": uid(label), "devices": {BPH: kind}}}]
+    out.append(trace("mailbox-key-packages-end", "A KeyPackage is served up to the second before it ends, one-time or last "
+                     "resort; from then on the device has none, until it uploads again.",
+                     ["M§5.5", "M§16"], T, mbx_ctx(), [
+                         (up("u1", 2, NOW + 100, last=True), [macc(BPH, "u1")], ms(kps=kp(2, True))),
+                         ({"advance": 99}, [], ms(kps=kp(2, True))),
+                         (get("f1"), got("f1", "one-time"), ms(kps=kp(1, True))),
+                         ({"advance": 1}, [], ms(kps=kp(0, False))),
+                         (get("f2"), [err(CPH, "f2", "mailbox.no-key-packages")], ms(kps=kp(0, False))),
+                         (up("u2", 1, NOW + 1000), [macc(BPH, "u2")], ms(kps=kp(1, False))),
+                         (get("f3"), got("f3", "one-time"), ms(kps=kp(0, False))),
+                     ]))
+    out.append(trace("mailbox-key-packages-ended-ones-are-passed-over", "The KeyPackages of an earlier delegation have ended and "
+                     "are passed over: the next one served is of the later upload, and so is the last resort, after a "
+                     "restart too.",
+                     ["M§5.5", "M§9"], T, mbx_ctx(), [
+                         (up("u1", 3, NOW + 100, last=True), [macc(BPH, "u1")], ms(kps=kp(3, True))),
+                         (up("u2", 1, NOW + 1000, last=True), [macc(BPH, "u2")], ms(kps=kp(4, True))),
+                         ({"restart": {}}, [], ms(kps=kp(4, True))),
+                         ({"advance": 100}, [], ms(kps=kp(1, True))),
+                         (get("f1"), got("f1", "one-time"), ms(kps=kp(0, True))),
+                         (get("f2"), got("f2", "last-resort"), ms(kps=kp(0, True))),
+                     ]))
+    out.append(trace("mailbox-key-packages-the-oldest-give-way", "An upload past the bound takes the place of the oldest: when the "
+                     "earlier ones end, the later ones are there.",
+                     ["M§5.5"], T, mbx_ctx(), [
+                         (up("u1", 100, NOW + 100), [macc(BPH, "u1")], ms(kps=kp(100, False))),
+                         (up("u2", 2, NOW + 1000), [macc(BPH, "u2")], ms(kps=kp(100, False))),
+                         ({"advance": 100}, [], ms(kps=kp(2, False))),
+                         (get("f1"), got("f1", "one-time"), ms(kps=kp(1, False))),
+                     ]))
+    out.append(trace("mailbox-key-packages-ended-ones-count-for-nothing", "KeyPackages that have ended leave room: an upload after "
+                     "that displaces none that has not.",
+                     ["M§5.5"], T, mbx_ctx(), [
+                         (up("u1", 2, NOW + 1000), [macc(BPH, "u1")], ms(kps=kp(2, False))),
+                         (up("u2", 98, NOW + 100), [macc(BPH, "u2")], ms(kps=kp(100, False))),
+                         ({"advance": 100}, [], ms(kps=kp(2, False))),
+                         (up("u3", 98, NOW + 500), [macc(BPH, "u3")], ms(kps=kp(100, False))),
+                         ({"advance": 400}, [], ms(kps=kp(2, False))),
+                     ]))
+    out.append(trace("mailbox-key-packages-ended-upload-refused", "An upload whose KeyPackages have ended is refused, and nothing of "
+                     "it is kept.",
+                     ["M§5.5", "M§16"], T, mbx_ctx(key_packages=kp(1, True)), [
+                         (up("u1", 2, NOW, last=True), [err(BPH, "u1", "policy.blocked")], ms(kps=kp(1, True))),
+                         (up("u2", 1, NOW + 1), [macc(BPH, "u2")], ms(kps=kp(2, True))),
+                         ({"advance": 1}, [], ms(kps=kp(1, True))),
+                     ]))
 
     # --- owner quota (M§4.3 quota_bytes, M§4.4, M§14.3; spec-gap 99): a stored item's `size` counts against the
     # owner's quota_bytes; a deposit that would exceed it is refused mailbox.quota-exceeded before anything is

@@ -894,7 +894,8 @@ class Mailbox:
         self.handover_wait = ctx.get("handover_wait", HANDOVER_WAIT_S)
         self.groups = {g: {"hub": r["hub"], "state": r["state"], "since": self.now, "items": 0}
                        for g, r in ctx.get("groups", {}).items()}
-        self.kp = {dv: {"one_time": k.get("one_time", 0), "last_resort": k.get("last_resort", False)}
+        # M§5.5 (spec-gap 260): the end of each KeyPackage, None for one that has none; the one-time ones oldest first
+        self.kp = {dv: {"one_time": [None] * k.get("one_time", 0), "last_resort": [None] if k.get("last_resort") else []}
                    for dv, k in ctx.get("key_packages", {}).items()}
         self.revoked: set[str] = set()
         self.items: list[dict] = []
@@ -1219,14 +1220,23 @@ class Mailbox:
         self.archived[key] = c
         return [{"accepted": {"to": dev, "in_reply_to": e["id"], "cursor": c}}] + pushes
 
+    def _kp_live(self, dev: str) -> dict:
+        """M§5.5 (spec-gap 260): what a device has here that has not ended (§12.9: the end is the first instant it has)."""
+        return {what: [u for u in ends if u is None or u > self.now]
+                for what, ends in self.kp.get(dev, {"one_time": [], "last_resort": []}).items()}
+
     def _kp_upload(self, e: dict) -> list:
         dev = e["device"]
         if dev not in self.devices:
             return self._error(dev, e["id"], "policy.blocked")
-        k = self.kp.setdefault(dev, {"one_time": 0, "last_resort": False})
-        k["one_time"] = min(k["one_time"] + e.get("count", 0), KEY_PACKAGES_PER_DEVICE)
+        until = e.get("until")
+        if until is not None and until <= self.now:  # M§5.5 (spec-gap 260): ended already
+            return self._error(dev, e["id"], "policy.blocked")
+        k = self._kp_live(dev)
+        k["one_time"] = (k["one_time"] + [until] * e.get("count", 0))[-KEY_PACKAGES_PER_DEVICE:]  # the oldest give way
         if e.get("last_resort"):
-            k["last_resort"] = True
+            k["last_resort"] = [until]
+        self.kp[dev] = k
         return [{"accepted": {"to": dev, "in_reply_to": e["id"]}}]
 
     def _kp_fetch(self, e: dict) -> list:
@@ -1238,9 +1248,11 @@ class Mailbox:
             return self._error(e["from"], e["id"], "policy.first-contact-required")
         served = {}
         for dv in self.devices:  # M§5.5: one per device, single use, then last resort
-            k = self.kp.get(dv, {"one_time": 0, "last_resort": False})
-            if k["one_time"] > 0:
-                k["one_time"] -= 1
+            k = self._kp_live(dv)
+            if dv in self.kp:
+                self.kp[dv] = k
+            if k["one_time"]:
+                k["one_time"].pop(0)
                 served[dv] = "one-time"
             elif k["last_resort"]:
                 served[dv] = "last-resort"
@@ -1272,7 +1284,8 @@ class Mailbox:
     def snapshot(self) -> dict:
         return {"items": [it["cursor"] for it in self.items],
                 "groups": {g: r["state"] for g, r in sorted(self.groups.items())},
-                "key_packages": {dv: dict(k) for dv, k in sorted(self.kp.items())},
+                "key_packages": {dv: {"one_time": len(k["one_time"]), "last_resort": bool(k["last_resort"])}
+                                 for dv, k in ((dv, self._kp_live(dv)) for dv in sorted(self.kp))},
                 **({"used_bytes": self._used()} if self.quota is not None else {})}
 
 
