@@ -8055,3 +8055,43 @@ Nothing changes on the wire between endpoints that make their ids as §10.3 says
 Vectors (hand-authored): `state/first-contact-invite-for-a-session-already-held`,
 `state/invite-for-a-session-already-held-while-another-call-rings`, `state/glare-equal-to-a-later-attempt-of-ours`,
 `state/first-contact-refuses-before-equal-ids-are-glare`.
+
+## 260. M§5.5 — how long a mailbox keeps a KeyPackage
+
+**Found** 2026-12-26, on a mailbox that held 211 one-time KeyPackages of one device.
+
+M§6.7 ends a KeyPackage no later than its device's delegation, and whoever adds the device refuses one whose delegation has
+run out (M§6.2). M§5.5 has a mailbox keep a bounded number and serve each once. It does not say what becomes of one that has
+ended, which ones stay when an upload takes a device past the bound, or what answers an upload that does not verify. All
+implementations served the oldest first, ended or not, and kept the first hundred, so that nothing uploaded after them
+was stored. With delegations of 30 days (§7.4, spec-gap 231) a device that connects a few times a day fills the bound within
+one delegation. After that every fetch hands out a KeyPackage nobody can use: the device cannot be added to a
+conversation, by anyone, until up to a hundred fetches have used them up.
+
+Choices considered:
+
+- **(a)** the mailbox drops a KeyPackage when it ends, and the newest displace the oldest;
+- **(b)** the device replaces its whole set when its delegation is renewed. This needs a new member of `key-packages` to say
+  so, and leaves the last-resort KeyPackage of a device that is away served after its end;
+- **(c)** the fetching device asks again until one is usable. It is held to a number of fetches an hour, and drains the
+  directory.
+
+**Chosen: (a).** M§5.5 "How long a KeyPackage is kept". The mailbox reads every leaf already, to verify it. Within it:
+
+- one that has ended is not served even when the device has nothing else: `mailbox.no-key-packages` tells the asker what is
+  the case, a KeyPackage it must refuse does not;
+- an upload with one KeyPackage that has ended or does not verify is refused whole, `policy.blocked`, as a deposit whose leaf
+  does not authenticate is (M§6.5). A device makes them all at once, under one delegation.
+
+Nothing changes on the wire, and there is no order of deployment. A mailbox that is not updated goes on as before.
+
+Impl (dsip-rs): the mailbox did not verify what it was uploaded, and clients gave a KeyPackage the MLS library's lifetime of 84
+days whatever their delegation's; both are corrected with this. Implementation-only.
+
+Vectors (hand-authored): `messaging/mailbox-key-packages-end`, `messaging/mailbox-key-packages-ended-ones-are-passed-over`,
+`messaging/mailbox-key-packages-the-oldest-give-way`, `messaging/mailbox-key-packages-ended-ones-count-for-nothing`,
+`messaging/mailbox-key-packages-ended-upload-refused`. `messaging/mailbox-key-package-upload-bounded` stands.
+
+**Found beside it**, by probing `impl-ts` against the Python harness: `impl-ts` took an upload from a device that is not
+registered, and closed a revoked device that had no live binding. M§5.5 and M§5.7 decide both the other way; the vectors
+README now says so of `close`, and `messaging/mailbox-revoked-device-uploads-no-key-packages` pins them. Implementation-only.

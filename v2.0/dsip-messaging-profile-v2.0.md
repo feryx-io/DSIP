@@ -626,6 +626,13 @@ fit one message; a device uploads more by sending several messages. It keeps at 
 `key-packages` message MUST carry at least one KeyPackage, and an upload from a device that is not a
 registered device of the owner is refused `policy.blocked`.
 
+*(2.0, spec-gap 260)* **How long a KeyPackage is kept.** A KeyPackage **ends** when its MLS lifetime or the delegation in
+its leaf does, whichever is first; whoever adds a device refuses one that has ended (M§6.2). A mailbox MUST NOT serve a
+KeyPackage that has ended, one-time or `last_resort`: it is deleted, and counts for nothing against the bound. The
+one-time KeyPackages of a device are served in the order they came. When an upload takes them past the bound, the oldest
+give way to the new ones: these carry the delegation the device holds now. An upload in which a KeyPackage has ended, or
+fails the verification above, is refused `policy.blocked`, and nothing of it is kept.
+
 **Fetch** — any identity's device asks for a target's KeyPackages:
 
 ```json
@@ -2578,6 +2585,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 226 | M§7.5, M§14.1, M§14.2 | `successor_of` authorizes nothing at a mailbox; the member's device grants a successor's creator that was a member of the group it holds (`successor-introduction`), once per predecessor per identity |
 | 227 | M§5.1, M§5.4, M§6.5 | `MAX_DEPOSIT_BYTES` 294,912 over a deposit's bulk values as text; at most 16 `blobs` and 16 `grants`; a hub drops, for one member, an item that member's mailbox refuses as too large |
 | 258 | M§5.1, M§5.4, M§6.5 | a URI and a DID are at most 2,048 characters and a group id 128 of base64url; an item that fits no envelope of a hop is left out by that hop, not retried or sent |
+| 260 | M§5.5 | a KeyPackage is kept and served until its MLS lifetime or its delegation ends; past the bound the oldest give way to the new; one that does not verify is refused `policy.blocked` |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |

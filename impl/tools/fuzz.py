@@ -301,7 +301,14 @@ def gen_mailbox(r: random.Random):
         elif x < 0.90:
             ev.append({"forward": {"id": i, "device": r.choice([B1, C1]), "identity": r.choice([BOB, BOB, CAROL]), "group": g,
                                    "to": r.choice([HUB_A, HUB_B])}})
-        elif x < 0.94:
+        elif x < 0.915:
+            up = {"id": i, "device": r.choice([B1, B2, C1]), "count": r.choice([0, 1, 2, 99, 100])}
+            if r.random() < 0.8:
+                up["until"] = NOW + r.choice([0, 1, 100, 300, 604800, 604900])
+            if r.random() < 0.5:
+                up["last_resort"] = r.choice([True, True, False])
+            ev.append({"kp_upload": up})
+        elif x < 0.95:
             ev.append({"kp_fetch": {"id": i, "from": C1, "from_identity": r.choice([CAROL, BOB]), "target": BOB, "grant": None,
                                     **({"successor_of": g} if r.random() < 0.4 else {})}})
         else:
