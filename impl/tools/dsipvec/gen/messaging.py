@@ -3534,6 +3534,16 @@ def revocation_vectors():
                           [{"key_packages": {"to": CPH, "in_reply_to": uid("f1"), "devices": {BPH: "one-time"}}}],
                           ms(kps={BPH: {"one_time": 0, "last_resort": False}})),
                      ]))
+    out.append(trace("mailbox-revoked-device-uploads-no-key-packages",
+                     "A revoked device that has no live binding: nothing is closed, it is forgotten with its KeyPackages, and an "
+                     "upload from it, no registered device now, is refused and leaves nothing.", ["M§5.5", "M§5.7"], T,
+                     mbx_ctx(key_packages={BLA: {"one_time": 2, "last_resort": True}}), [
+                         ({"config": {"id": uid("cfg"), "device": BPH, "revoked_devices": [BLA]}}, [macc(BPH, "cfg")], ms()),
+                         ({"kp_upload": {"id": uid("u1"), "device": BLA, "count": 2, "last_resort": True}},
+                          [{"error": {"to": BLA, "in_reply_to": uid("u1"), "reason": "policy.blocked"}}], ms()),
+                         ({"kp_fetch": {"id": uid("f1"), "from": CPH, "from_identity": BOB, "target": BOB, "grant": None}},
+                          [{"error": {"to": CPH, "in_reply_to": uid("f1"), "reason": "mailbox.no-key-packages"}}], ms()),
+                     ]))
     kp1 = ms(kps={BLA: {"one_time": 1, "last_resort": False}})
     blocked = lambda label, dev=BLA: [{"error": {"to": dev, "in_reply_to": uid(label), "reason": "policy.blocked"}}]
     out.append(trace("mailbox-binding-ends-with-its-delegation",

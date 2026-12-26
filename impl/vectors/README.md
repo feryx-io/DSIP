@@ -1032,8 +1032,8 @@ An external joiner's identity is not sent its own commit unless it was already a
 identity, group, to}` (spec-gap 45) → `{"forward": {to, id}}`, or `policy.blocked` (not the owner's device) /
 `mailbox.unknown-group` (unregistered group, or `to` is not its hub); `forward_failed {id, device, to}` → `error
 mailbox.hub-unreachable` (spec-gap 72). Other emissions: `{"handover_expired": {group, hub: the OLD hub, missing}}`
-(spec-gap 71) and `{"close": {device, reason: "delegation-revoked"}}` after the `accepted` of a config with
-`revoked_devices` (spec-gap 57). `key_packages.devices` is a map `device → "one-time"|"last-resort"`; an upload is bounded
+(spec-gap 71) and, after the `accepted` of a config with `revoked_devices`, `{"close": {device, reason: "delegation-revoked"}}` for each
+of them that has a live binding (spec-gap 57); a revoked device is no registered device any more (M§5.5, M§5.7). `key_packages.devices` is a map `device → "one-time"|"last-resort"`; an upload is bounded
 at 100 one-time packages per device. A pending group is dropped when its age **exceeds** `pending_group_ttl`, with the hub deposits it admitted; an
 archive record that references it is the owner's history and stays (spec-gap 91). A `welcome` is a redelivery
 (`duplicate`, the first one's cursor) only while the mailbox still holds a welcome with those MLS bytes (`digest`) for

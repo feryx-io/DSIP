@@ -8091,3 +8091,7 @@ days whatever their delegation's; both are corrected with this. Implementation-o
 Vectors (hand-authored): `messaging/mailbox-key-packages-end`, `messaging/mailbox-key-packages-ended-ones-are-passed-over`,
 `messaging/mailbox-key-packages-the-oldest-give-way`, `messaging/mailbox-key-packages-ended-ones-count-for-nothing`,
 `messaging/mailbox-key-packages-ended-upload-refused`. `messaging/mailbox-key-package-upload-bounded` stands.
+
+**Found beside it**, by probing `impl-ts` against the Python harness: `impl-ts` took an upload from a device that is not
+registered, and closed a revoked device that had no live binding. M§5.5 and M§5.7 decide both the other way; the vectors
+README now says so of `close`, and `messaging/mailbox-revoked-device-uploads-no-key-packages` pins them. Implementation-only.

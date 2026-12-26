@@ -1,0 +1,122 @@
+{
+  "vector": "messaging/mailbox-revoked-device-uploads-no-key-packages",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A revoked device that has no live binding: nothing is closed, it is forgotten with its KeyPackages, and an upload from it, no registered device now, is refused and leaves nothing.",
+  "spec_ref": [
+    "M§5.5",
+    "M§5.7"
+  ],
+  "context": {
+    "component": "mailbox",
+    "mailbox": "did:web:mbx.bob.example",
+    "owner": "did:web:example.com:users:bob",
+    "serves": [
+      "did:web:example.com:users:bob"
+    ],
+    "devices": [
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+    ],
+    "now": 1760000000,
+    "mode": "sync",
+    "admit": "grant",
+    "pending_group_ttl": 604800,
+    "pending_group_max_items": 2,
+    "groups": {},
+    "key_packages": {
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": {
+        "one_time": 2,
+        "last_resort": true
+      }
+    }
+  },
+  "input": {
+    "check": "mailbox-trace",
+    "steps": [
+      {
+        "event": {
+          "config": {
+            "id": "01K742SG00CRGV1XBJ61930SY8",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "revoked_devices": [
+              "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka"
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "kp_upload": {
+            "id": "01K742SG00TAD7YQWQXKGQYEWH",
+            "device": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+            "count": 2,
+            "last_resort": true
+          }
+        }
+      },
+      {
+        "event": {
+          "kp_fetch": {
+            "id": "01K742SG00G687MHBKVSG7M9EP",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "from_identity": "did:web:example.com:users:bob",
+            "target": "did:web:example.com:users:bob",
+            "grant": null
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "accepted": {
+              "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+              "in_reply_to": "01K742SG00CRGV1XBJ61930SY8"
+            }
+          }
+        ],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka",
+              "in_reply_to": "01K742SG00TAD7YQWQXKGQYEWH",
+              "reason": "policy.blocked"
+            }
+          }
+        ],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {}
+        }
+      },
+      {
+        "emit": [
+          {
+            "error": {
+              "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+              "in_reply_to": "01K742SG00G687MHBKVSG7M9EP",
+              "reason": "mailbox.no-key-packages"
+            }
+          }
+        ],
+        "state": {
+          "items": [],
+          "groups": {},
+          "key_packages": {}
+        }
+      }
+    ]
+  }
+}

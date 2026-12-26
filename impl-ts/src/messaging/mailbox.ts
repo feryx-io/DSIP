@@ -2,7 +2,7 @@
  * The mailbox service: an identity's store for what arrives while its devices are away.
  *
  * Spec: M§4.4 (modes and retention), M§5.2 (forwarding, spec-gap 45), M§5.4 (sync, cursors, acks),
- * M§5.5 (KeyPackages), M§5.7 (configuration, revocation — spec-gap 57), M§6.6 (group registration,
+ * M§5.5 (KeyPackages; how long one is kept — 2.0, spec-gap 260), M§5.7 (configuration, revocation — spec-gap 57), M§6.6 (group registration,
  * redelivery and restarts — spec-gap 59), M§7.4 (following a hub move — spec-gaps 60 and 71), M§9.4
  * (`mailbox.hub-unreachable`, spec-gap 72), M§11.2 (ephemeral is pushed, never stored), M§12.2
  * (archive: first wins), M§14.1 / §19.4 (introductions and grants held for the owner — spec-gap 54),
@@ -28,6 +28,18 @@ const ORIGIN_SKEW_S = 300;
 const HANDOVER_WAIT_S = 300;
 /** Spec: M§5.5 — one-time KeyPackages kept per device. */
 const MAX_KEY_PACKAGES = 100;
+
+/**
+ * The KeyPackages of one device, each held as the instant it ends: its MLS lifetime's end or that of the delegation in
+ * its leaf, whichever is first; `Infinity` for one that has no end in the trace.
+ *
+ * Spec: M§5.5 "How long a KeyPackage is kept" (2.0, spec-gap 260)
+ */
+interface KeyPackages {
+  /** One-time KeyPackages, in the order they came. */
+  oneTime: number[];
+  lastResort: number | null;
+}
 const MODES = ["sync", "queue"];
 
 interface Item {
@@ -100,7 +112,8 @@ export class Mailbox implements Machine {
   private counter = 0;
   private items: Item[] = [];
   private readonly groups = new Map<string, Registration>();
-  private readonly keyPackages: Record<string, { one_time: number; last_resort: boolean }>;
+  /** Owner device → the KeyPackages held for it. Durable. Spec: M§5.5 */
+  private readonly keyPackages: Record<string, KeyPackages>;
   private devices: string[];
   private live = new Set<string>();
   private readonly acks = new Map<string, string>();
@@ -143,7 +156,9 @@ export class Mailbox implements Machine {
     this.mode = ctx.mode;
     this.devices = [...ctx.devices];
     this.keyPackages = {};
-    for (const [d, k] of Object.entries(ctx.key_packages)) this.keyPackages[d] = { one_time: k.one_time, last_resort: k.last_resort === true };
+    for (const [d, k] of Object.entries(ctx.key_packages)) {
+      this.keyPackages[d] = { oneTime: Array<number>(k.one_time).fill(Infinity), lastResort: k.last_resort === true ? Infinity : null };
+    }
     for (const [g, r] of Object.entries(ctx.groups)) {
       this.groups.set(g, { hub: r.hub, state: r.state, since: ctx.now, count: 0, high: 0, seen: new Map() });
     }
@@ -180,7 +195,7 @@ export class Mailbox implements Machine {
     }
     const groups: JsonObject = {};
     for (const [g, r] of this.groups) groups[g] = r.state;
-    const state: JsonObject = { items: this.items.map((i) => i.cursor), groups, key_packages: structuredClone(this.keyPackages) as unknown as JsonObject };
+    const state: JsonObject = { items: this.items.map((i) => i.cursor), groups, key_packages: this.keyPackageCounts() };
     if (this.ctx.quota_bytes !== undefined) state["used_bytes"] = this.usedBytes();
     return { emit: this.emit, state };
   }
@@ -587,12 +602,12 @@ export class Mailbox implements Machine {
     for (const grant of (c["grants_held"] ?? []) as JsonObject[]) this.grantsHeld.set(grant["id"] as string, grant["from"] as string);
     this.accepted(device, id);
     for (const revoked of (c["revoked_devices"] ?? []) as string[]) {
-      // spec-gap 57: refuse the device from then on, forget its registration and KeyPackages, close its binding
+      // M§5.7 (spec-gap 57): refuse the device from then on, forget its registration and KeyPackages, and close its
+      // live binding, when it has one
       this.devices = this.devices.filter((d) => d !== revoked);
       delete this.keyPackages[revoked];
       this.acks.delete(revoked);
-      this.live.delete(revoked);
-      this.emit.push({ close: { device: revoked, reason: "delegation-revoked" } });
+      if (this.live.delete(revoked)) this.emit.push({ close: { device: revoked, reason: "delegation-revoked" } });
     }
   }
 
@@ -616,26 +631,60 @@ export class Mailbox implements Machine {
 
   // ---- M§5.5 KeyPackages
 
+  /**
+   * Delete every KeyPackage that has ended, one-time or last-resort: at the instant it ends, it has.
+   *
+   * Spec: M§5.5 (2.0, spec-gap 260) — a mailbox MUST NOT serve one, and it counts for nothing against the bound.
+   */
+  private dropEndedKeyPackages(): void {
+    for (const held of Object.values(this.keyPackages)) {
+      held.oneTime = held.oneTime.filter((end) => this.now < end);
+      if (held.lastResort !== null && this.now >= held.lastResort) held.lastResort = null;
+    }
+  }
+
+  /** The `state.key_packages` of a trace: a device whose KeyPackages are all gone stays, with none. Contract: README, `mailbox-trace` */
+  private keyPackageCounts(): JsonObject {
+    this.dropEndedKeyPackages();
+    return Object.fromEntries(
+      Object.entries(this.keyPackages).map(([device, held]) => [device, { one_time: held.oneTime.length, last_resort: held.lastResort !== null }]),
+    );
+  }
+
+  /**
+   * An owner device's upload.
+   *
+   * Spec: M§5.5 — refused `policy.blocked` from a device that is not a registered device of the owner, a revoked one
+   * included (M§5.7); (2.0, spec-gap 260) and, nothing of it kept, when a KeyPackage in it has ended; past the bound the oldest one-time KeyPackages give way to the new ones; the newest `last_resort` replaces the
+   * older, whichever ends first.
+   */
   private kpUpload(u: JsonObject): void {
     const device = u["device"] as string;
-    const held = (this.keyPackages[device] ??= { one_time: 0, last_resort: false });
-    held.one_time = Math.min(held.one_time + (u["count"] as number), MAX_KEY_PACKAGES);
-    if (u["last_resort"] === true) held.last_resort = true;
+    const end = (u["until"] as number | undefined) ?? Infinity;
+    if (!this.devices.includes(device) || this.now >= end) return this.error(device, u["id"] as string, "policy.blocked");
+    this.dropEndedKeyPackages();
+    const held = (this.keyPackages[device] ??= { oneTime: [], lastResort: null });
+    held.oneTime = [...held.oneTime, ...Array<number>(u["count"] as number).fill(end)].slice(-MAX_KEY_PACKAGES);
+    if (u["last_resort"] === true) held.lastResort = end;
     this.accepted(device, u["id"] as string);
   }
 
+  /**
+   * A fetch: of each device its oldest one-time KeyPackage, which is consumed, else its last-resort one, which is reused.
+   *
+   * Spec: M§5.5, M§14.2; M§5.5 (2.0, spec-gap 260) for the order, and for one that has ended, which is not served
+   */
   private kpFetch(f: JsonObject): void {
     const [id, from] = [f["id"] as string, f["from"] as string];
     if (!this.authorized(f["from_identity"] as string, f["grant"] as Grant | null)) {
       return this.error(from, id, "policy.first-contact-required");
     }
+    this.dropEndedKeyPackages();
     const devices: Record<string, string> = {};
     for (const [device, held] of Object.entries(this.keyPackages)) {
-      // a one-time KeyPackage is consumed; the last resort is reused
-      if (held.one_time > 0) {
-        held.one_time -= 1;
+      if (held.oneTime.shift() !== undefined) {
         devices[device] = "one-time";
-      } else if (held.last_resort) devices[device] = "last-resort";
+      } else if (held.lastResort !== null) devices[device] = "last-resort";
     }
     if (Object.keys(devices).length === 0) return this.error(from, id, "mailbox.no-key-packages");
     this.emit.push({ key_packages: { to: from, in_reply_to: id, devices } });
