@@ -1,7 +1,7 @@
 # DSIP
 DSIP is a proposal for a decentralized session initiation protocol for trusted real-time media. It uses verifiable identity, signed signaling, and explicit media negotiation to establish secure calls, video sessions, and verified live media without relying on phone numbers, carrier registrars, or proprietary platform identity.
 
-**New here?** Start with [DSIP: an overview](docs/overview.md): how it works, what each component (relay, mailbox, hub, DHT node, gateway, …) does, and where the specification stands.
+**New here?** Start with [DSIP: an overview](docs/overview.md): how it works, what each component (relay, mailbox, hub, DHT node, gateway, …) does, and where the specification stands. Short answers to common questions are in [the FAQ](docs/faq.md).
 
 # DSIP: What Is It and Why Do We Need It?
 

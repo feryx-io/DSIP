@@ -1,0 +1,159 @@
+# DSIP: questions and answers
+
+Short answers to questions people ask about DSIP Core 2.0 (a draft). The [specification](../v2.0/dsip_v_2_0_decentralized_session_initiation_protocol.md)
+decides wherever this page and it differ; each answer ends with the sections it comes from. For how the parts fit
+together, see [the overview](overview.md).
+
+**Identities and addresses**
+
+- [What is a `did:dsip` address?](#what-is-a-diddsip-address)
+- [What happened to `did:key`?](#what-happened-to-didkey)
+- [Can someone get my public key from my address?](#can-someone-get-my-public-key-from-my-address)
+- [Can I change my keys and keep my address?](#can-i-change-my-keys-and-keep-my-address)
+
+**Keys and signatures**
+
+- [Which keys are made with a new identity?](#which-keys-are-made-with-a-new-identity)
+- [Does my identity key sign my messages?](#does-my-identity-key-sign-my-messages)
+- [What signs what?](#what-signs-what)
+- [What happens if I lose a phone?](#what-happens-if-i-lose-a-phone)
+
+**Encryption**
+
+- [What is X-Wing for?](#what-is-x-wing-for)
+- [How is each thing encrypted?](#how-is-each-thing-encrypted)
+- [What can a relay see?](#what-can-a-relay-see)
+- [What does "key not found" mean?](#what-does-key-not-found-mean)
+
+**Calls**
+
+- [Why does a call to a sleeping phone take longer to ring?](#why-does-a-call-to-a-sleeping-phone-take-longer-to-ring)
+
+## Identities and addresses
+
+### What is a `did:dsip` address?
+
+A hash of the identity's public keys. The two public keys, a version byte and a field reserved for a later change of keys
+make a **key record** of 3,233 bytes. The address is `did:dsip:` and 52 characters: the SHA-256 hash of that record.
+
+People and devices use `did:dsip`. An organization can use an address on its own domain, `did:web` or `did:webvh`, which
+publishes the same kinds of keys in a document there.
+
+*Spec: §7.2.*
+
+### What happened to `did:key`?
+
+2.0 does not use it. A `did:key` holds the public key itself, which was fine for a small Ed25519 key. With the
+post-quantum keys of 2.0 every address would be about 2,700 characters long, so `did:dsip` holds a hash instead.
+
+*Spec: §7.2.*
+
+### Can someone get my public key from my address?
+
+No, a hash does not work backwards. Your key record travels with your messages, or comes from a lookup. Whoever receives it
+hashes it and compares the result with your address, so nobody can put other keys in its place.
+
+*Spec: §7.2.*
+
+### Can I change my keys and keep my address?
+
+- **Encryption key:** yes. Your identity signs a statement that names the new one.
+- **Signing key of a `did:dsip`:** no. The address is a hash of it, so a new signing key is a new identity. The key record has
+  a field that would let a later version of DSIP change this.
+- **`did:web` and `did:webvh`:** yes, both.
+
+*Spec: §7.2, §7.3, §7.5.*
+
+## Keys and signatures
+
+### Which keys are made with a new identity?
+
+Two sets, one for the identity and one for the device it is made on. Each has a signing key and an encryption key:
+
+| | Signing key (`ML-DSA-65-Ed25519`) | Encryption key (X-Wing) |
+|---|---|---|
+| **Identity**: the address you share | Approves your devices | Lets people seal things to you |
+| **Device**: this phone or computer, with a `did:dsip` of its own | Signs messages and calls | Lets people seal things to this device |
+
+The signing key is a hybrid of Ed25519 and ML-DSA-65, used as one key. A signature counts only when both parts are valid, so
+forging one means breaking both. X-Wing is a hybrid too, of X25519 and ML-KEM-768.
+
+A device that sends chat messages has one more signing key, for messaging alone ([What signs what?](#what-signs-what)).
+
+*Spec: §7.2, §7.3, §7.4, §10.2, §10.4.*
+
+### Does my identity key sign my messages?
+
+Not in everyday use. The device's key does. The identity's key signs a **delegation**, which says that this device may act for
+you, for 30 days at most. Whoever receives a message checks the device's signature, then the delegation, then that the
+identity's key record matches the address.
+
+*Spec: §7.3, §7.4.*
+
+### What signs what?
+
+| Signed | With |
+|---|---|
+| DSIP messages: invites, answers, and the envelope a chat message travels in | The device's hybrid key |
+| Delegations and revocations of devices | The identity's hybrid key |
+| Chat content inside a conversation's encryption (MLS) | The device's ML-DSA-44 key, made for messaging only and named in its delegation |
+| Audio and video packets | Nothing one by one: SRTP checks each packet with the call's keys, which the signed call setup vouches for |
+
+*Spec: §7.4, §10.2, M§6.1, M§6.2, B§7.*
+
+### What happens if I lose a phone?
+
+You revoke that device, and keep your address. You need the identity's key for it, on another device or in a backup.
+The identity's encryption key is replaced as well, because the lost phone held it.
+
+*Spec: §7.3, §7.4.*
+
+## Encryption
+
+### What is X-Wing for?
+
+Encryption. It signs nothing. A sender uses your public X-Wing key to lock something that only your private key opens. A sealed
+message is therefore signed with the sender's key and encrypted to the receiver's.
+
+It does not encrypt a call's audio itself. It protects the setup and the secrets that faster encryption then works with.
+
+*Spec: §10.4.*
+
+### How is each thing encrypted?
+
+| What | How | X-Wing's part |
+|---|---|---|
+| Call setup: names, media details, network addresses | Sealed to the receiver's key | Direct |
+| Call audio and video | SRTP, with keys the two devices agree directly (DTLS) | Carries a secret from each side that is mixed into those keys |
+| Chat messages | MLS group encryption | Used when the conversation agrees on new keys |
+
+The secrets matter because the DTLS exchange alone is not safe from a future quantum computer: a call recorded today could be
+opened later. They are mixed in when the call's setup was sealed and both apps support it.
+
+*Spec: §10.4, B§7.1, M§6.1.*
+
+### What can a relay see?
+
+Who contacts whom, and when. When the setup is sealed it cannot read the names, the media details or your network
+addresses. It cannot forge a message either, because every message is signed.
+
+*Spec: §10.4, §20.7.*
+
+### What does "key not found" mean?
+
+The app has the address of the person you call and could not get their key record, so it has nothing to seal the call's setup
+with. It looks again for a few seconds. If you call all the same, relays on the way can read the setup. The app
+asks you first, each time.
+
+*Spec: §10.4.*
+
+## Calls
+
+### Why does a call to a sleeping phone take longer to ring?
+
+A phone puts apps to sleep. The relay holds the call and has a push sent through Google or Apple. The phone starts the app, which
+connects and gets the call. That often takes a second or two, and sometimes much longer. Until the phone answers that
+it rings, the caller's app cannot know whether the phone is asleep or out of reach, so it should not play a ringing
+tone yet.
+
+*Spec: §12.9, §12.10, W§5.1.*
