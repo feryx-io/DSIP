@@ -757,6 +757,16 @@ def hub_vectors():
                           [acc(BPH, "upd", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake")],
                           hs(2, 2, R, {ALICE: [1], BOB: [1]})),
                      ]))
+    RB3 = {ALICE: [ALA, APH], BOB: sorted([BLA, BPH])}
+    out.append(trace("hub-commit-removes-and-adds-the-same-device-sends-welcome",
+                     "A commit that removes a member's device and adds the same device again gives it a new leaf, whose secrets "
+                     "only the welcome carries: the welcome is sent, though no device is new to the group (spec-gap 267).",
+                     refs + ["M§6.7"], "hub-trace", hub_ctx(kind="group", roster=RB3), [
+                         (dep("readd-bla", BPH, BOB, "handshake", 1,
+                              commit={"adds": [{"identity": BOB, "device": BLA}], "removes": [{"identity": BOB, "device": BLA}]}),
+                          [acc(BPH, "readd-bla", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), fan(BOB, 1, "welcome")],
+                          hs(2, 2, RB3, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
     out.append(trace("hub-add-other-identitys-device-refused",
                      "Adding a device to another member identity is reserved to that identity's own devices.",
                      ["M§7.3"], "hub-trace", hub_ctx(kind="group"), [

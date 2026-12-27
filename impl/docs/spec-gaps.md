@@ -8204,3 +8204,28 @@ says who is asleep, and which identities exist, to anyone who calls (§19.4).
 **Chosen: (a).** 45 s is RECOMMENDED. No message, no bound and no default changes, so there are no vectors: T-Establish's
 bounds have theirs. In dsip-rs the two are separate settings, as a caller that waits longer than its invite lives is told
 `transport.no-response` by the relay (§12.7 rule 6), and `dsip-phone` sets both.
+
+## 267. M§6.5 rule 5 — a commit that removes a device and adds it again
+
+**Found** 2026-12-27, comparing the implementations by reading. **Decided (2026-12-27, user).**
+
+Spec-gap 50 sends a `welcome` to every identity "that gains a device the group did not have". A commit may remove a device's
+leaf and add the same device with a new one, and the group had that device: read literally, no welcome is sent. The old leaf
+is gone and the secrets of the new one are only in the Welcome, so the device is in the roster and cannot follow the group.
+Rust and Python compared the Adds with the roster before the commit and sent none; the second implementation went by the
+Adds and sent one. No vector and no fuzz target had such a commit.
+
+Choices considered: **(a)** a welcome for every Add; **(b)** refuse such a commit. MLS allows it, and it is how a device
+whose state is lost gets a fresh leaf in one step; **(c)** leave it to the device to re-join by external commit (M§6.8). It
+does not know that it has to.
+
+**Chosen: (a).** M§6.5 rule 5. The identity was a member before the commit, so its queue is not held for the welcome
+(spec-gap 87), and it gets both the commit and the welcome.
+
+What it does not settle: the welcome has a queue of its own (spec-gap 66), so it can overtake the commit when the member's
+mailbox is behind. A device that still has its old leaf then takes it for a redelivery (M§8.5), and is out of the group when
+the commit arrives. M§6.8 lets it back in, as any device of a member.
+
+Vector (hand-authored): `messaging/hub-commit-removes-and-adds-the-same-device-sends-welcome`.
+(`messaging/hub-commit-readds-existing-device-no-welcome` is, whatever its name says, a commit with no Adds.) The fuzz
+target `hub` now makes such commits.
