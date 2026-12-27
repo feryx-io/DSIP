@@ -243,6 +243,8 @@ def gen_hub(r: random.Random):
                     c["moves_to"] = HUB_B
                 elif y < 0.77:
                     c["valid"] = False
+                elif y < 0.85:   # spec-gap 267: a device removed and added again by one commit
+                    c["adds"], c["removes"] = [{"identity": ident, "device": d}], [{"identity": ident, "device": d}]
                 dep["commit"] = c
             ev.append({"deposit": dep})
     ctx = {"component": "hub", "hub": HUB_A, "group": G1, "kind": "group", "now": NOW, "epoch": 2,

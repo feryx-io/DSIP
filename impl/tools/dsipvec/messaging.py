@@ -803,8 +803,9 @@ class Hub:
         if commit.get("moves_to"):  # M§7.4: ordered and fanned out here; everything after goes to the new hub
             self.moved_to = commit["moves_to"]
         if not external:  # an external joiner joined by its own commit; welcomes go only to identities others added
-            # spec-gap 50: to every identity that gained a device, including a member adding its own new device
-            gained = {a["identity"] for a in commit.get("adds", []) if a["device"] not in before.get(a["identity"], set())}
+            # spec-gap 50: to every identity that gained a device, including a member adding its own new device; and
+            # (spec-gap 267) one whose leaf the same commit removed: the Adds decide, not who is new to the roster
+            gained = {a["identity"] for a in commit.get("adds", [])}
             # spec-gap 87: only an identity the commit brought in has no registration to receive sequenced items with
             self.unregistered |= gained - set(before)
             seq = self.digests[d["digest"]]

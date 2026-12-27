@@ -1021,7 +1021,9 @@ The hub MUST:
    join sends none, since the joiner joined by its own commit. (spec-gap 50) "Added identity" means
    every identity that gains a device the group did not have, including a member identity adding its
    own new device (M§6.7, M§12.3): that device is not in the group yet and learns of it only by the
-   `welcome`. (v0.12, spec-gap 116) The member's mailbox is resolved per M§4.2 at each delivery
+   `welcome`. *(2.0, spec-gap 267)* So does every identity the commit adds a device of that the group had before: a
+   commit that removes a device's leaf and adds the device again gives it a new leaf, whose secrets only the `welcome`
+   carries. A hub goes by the Adds of the commit, never by which devices are new to its roster. (v0.12, spec-gap 116) The member's mailbox is resolved per M§4.2 at each delivery
    attempt — its document, else its newest verified hint (§8.1, §8.3) — never taken from where the
    member once bound; a hub whose own mailbox the resolution names delivers in-process. *(2.0, spec-gap 230)* A hub
    MAY reuse a resolution for a short time (60 s at most is RECOMMENDED) for items with a `seq`, which the gap rule
@@ -2623,6 +2625,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 263 | M§7.2 | the leaves of a direct conversation belong to two identities at most (`direct-group`) |
 | 264 | M§6.8 | a `group-record` counts while the device that sent it has a leaf in the personal group (`group-records`); the others send theirs again when a device is removed |
 | 265 | M§6.2 | a lapsed leaf does not refuse a Welcome, an invalid one does (`welcome-leaves`) |
+| 267 | M§6.5 | a hub sends a `welcome` for every device a commit adds, one the same commit removed too |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |
