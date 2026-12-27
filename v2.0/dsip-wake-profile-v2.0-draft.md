@@ -321,7 +321,14 @@ frame arrived for W-Silent, neither a Ping nor a Pong. The binding ends with the
 from then on. A mailbox's connections are §13.2's, and the same holds for it.
 
 Nothing about a wake changes call signaling. A device that binds in time receives the held invite as §13.3 says; one
-that does not is unreachable like any other, and the initiator's T-Establish (§12.10) ends the attempt.
+that does not is unreachable like any other, and the initiator's T-Establish (§12.9) ends the attempt.
+
+**Time to wake (2.0, spec-gap 266).** A push can take longer to reach a device than T-Establish's default of 15 s, and
+nothing tells the initiator that the device it calls sleeps: until the device binds, an attempt that is held looks like
+any other (§19.4). An initiator that calls people's devices SHOULD therefore run T-Establish longer than the default, within
+§12.9's bounds: 45 s is RECOMMENDED. Its invite's validity SHOULD be at least as long: the relay holds the invite, and the
+gateway's push lives, only until `expires_at` (W§5.2), so a longer wait for a shorter invite waits for nothing. Its user
+interface SHOULD NOT present the attempt as ringing before a `ringing` progress arrives (§12.10).
 
 ### W§5.2 `wake`
 
@@ -400,7 +407,7 @@ bounds wakes per handle and per waker, answering `transport.rate-limited` with `
 The woken app binds to the waker named in the data (and its other relays, as usual). On iOS a `call` is reported to
 CallKit at once, a `call-ended` reports the call it names ended (or a call ended at once, if none is shown), and a
 `message` is handled by a notification service extension that may sync before showing anything. A call shown from
-a wake whose invite has not arrived within T-Establish's maximum (60 s, §12.10) is ended. A wake proves nothing: the
+a wake whose invite has not arrived within T-Establish's maximum (60 s, §12.9) is ended. A wake proves nothing: the
 app trusts only what arrives through DSIP and verifies (§8.1).
 
 ## W§6 What a wake shows (spec-gap 171)
@@ -491,3 +498,4 @@ the device registers again on its next binding.
 | 178 | W§3, W§4.2, W§5.3 | one APNs token per enrolment: an iOS device enrols its VoIP and alert tokens apart, registering each with the waker whose kinds it suits |
 | 195 | W§5.1 | a waker MUST ping a silent device and close a connection silent for 90 s: only then is the device unbound, and woken |
 | 196 | W§4.5 | a device leaves pre-signed hints with a waker, which publishes each at its time: a sleeping identity stays findable |
+| 266 | W§5.1 | an initiator waits longer than T-Establish's default for a device that may sleep, and its invite is valid as long |

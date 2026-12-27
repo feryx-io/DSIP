@@ -8185,3 +8185,22 @@ before the seven days are over, and its clock is not the joiner's.
 **Chosen: (a).** M§6.2 "The leaves of a Welcome".
 
 Vectors (hand-authored): `messaging/welcome-leaves-*`.
+
+## 266. W§5.1, §12.9 — how long a caller waits for a device that has to be woken
+
+**Found** 2026-12-27, calling a sleeping phone. **Decided (2026-12-27, user).**
+
+W§5.1 says that a wake changes nothing about call signaling, and that the initiator's T-Establish ends an attempt whose
+device does not bind in time. T-Establish is 15 s by default (§12.9). Two calls of four to a phone whose app was closed found
+it bound after 14 and 15 s, and were cancelled within two seconds of that. An invite's validity is 30 s by default: a relay
+drops one it holds, and the push expires, then, so that an initiator that only waits longer waits for nothing after it.
+Nothing in the profile said either, and W§5.1 and W§5.4 cited §12.10 for the timer.
+
+Choices considered: **(a)** guidance in the Wake Profile: a longer T-Establish within its bounds, and an invite valid as long;
+**(b)** a new default for everybody. A caller of a device that is simply gone would wait three times as long, and an
+attempt between services gains nothing; **(c)** the relay tells the initiator that it woke the device (a `progress`). That
+says who is asleep, and which identities exist, to anyone who calls (§19.4).
+
+**Chosen: (a).** 45 s is RECOMMENDED. No message, no bound and no default changes, so there are no vectors: T-Establish's
+bounds have theirs. In dsip-rs the two are separate settings, as a caller that waits longer than its invite lives is told
+`transport.no-response` by the relay (§12.7 rule 6), and `dsip-phone` sets both.
