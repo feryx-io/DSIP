@@ -8273,3 +8273,50 @@ holding up its group, so it refuses, with a token that says that trying again ma
 
 Vectors (hand-authored): `messaging/leaf-delegation-unresolved-*`, `messaging/welcome-leaves-*unresolved*`,
 `messaging/commit-leaves-*unresolved*`, `messaging/external-join-from-*unresolved*`, `messaging/document-wait-*`.
+
+## 270. §12.8, §14.2, B§5, G§6 — holding a call
+
+**Found** 2026-12-28, writing down how a client lets its user take a second call. **Decided (2026-12-28, user); not yet in the
+spec's text, the vectors or an implementation.**
+
+A party can change a call's media with `update`, and a descriptor's `direction` can be `sendonly` or `inactive`. Nothing says
+that this is a hold. The other side cannot tell one from a microphone that failed, and has nothing to show its user. The
+Gateway Profile meets holds from the SIP side (G§6) and can carry their direction only.
+
+Choices considered, for how a hold is said: **(a)** a mark in the media descriptors, `"hold": true`, beside the direction;
+**(b)** the direction alone, as in SIP: `inactive` can mean other things, and one side's hold cannot be told from both sides';
+**(c)** a new member of `update`: the schemas close a payload's top level, and the plaintext of a sealed body is limited to the
+listed fields (§10.4), so an endpoint without the rule would refuse the message, and the call would not be held at all;
+**(d)** an `info`: it changes nothing negotiated (§12.12), and could contradict what is.
+
+**Chosen: (a).** A descriptor may carry further members, and `media` is sealed as it is, so a relay does not learn of the hold.
+An endpoint without the rule sees a change of direction.
+
+**Proposed text.** §12.8, after rule 7: "**Hold.** A party that holds a call says so with `"hold": true` in every media
+descriptor it sends, in an `update` and in an `answer` to one. The last such message of a party says whether it holds; one
+without the mark says that it does not.
+
+1. To hold, a party sends an `update` that offers every medium of the call, marked: the audio `sendonly` if it plays something
+   (4), else `inactive`; every other medium `inactive`. To resume, it sends an `update` without the mark, with the directions it
+   wants.
+2. From the moment it holds, a party MUST send nothing from its microphone, camera or screen in that call, whether the
+   `update` is answered, rejected or lapses, until it resumes. A hold does not depend on the other side.
+3. A receiver MUST NOT reject an `update` because it is a hold. It stops sending, and SHOULD show its user that the call is on
+   hold. When the hold ends it resumes its audio as it was; a camera or screen the hold stopped starts again only by its user's
+   choice.
+4. The holding party MAY play audio of its choice, such as music, once its `update` is answered, over the call's own media. It
+   MUST NOT ask the held party to fetch any. The held party MAY silence it.
+5. Each party's hold is its own. A party that holds answers an `update` with the mark, and with `inactive`, or `sendonly` if it
+   plays something and was offered a direction that admits it. While both hold, neither plays anything.
+6. A held call is ACTIVE. Its transport is kept up, `bye` ends it, and a hold has no time limit."
+
+B§5: "A hold (Core §12.8) changes the direction of the existing `m=` sections; none is removed, and ICE and DTLS go on. A party
+whose hold was rejected rolls back its description (§5.2) and still sends nothing from its devices." G§6: "A hold on either
+side is carried to the other: a marked `update` becomes a re-INVITE with the same directions, and a re-INVITE that is `sendonly`
+or `inactive` becomes a marked `update`. Music either side plays is audio of the call, and crosses."
+
+What music, and who chooses it, is the client's affair and no part of the protocol.
+
+Vectors to author first: hold and resume; hold with audio; both holding, and one resuming first; an `update` from the held
+party; glare with a hold; a hold rejected, and one that lapses; a mark that is not a boolean, or is on some descriptors only; a
+trunk's hold in both directions. To settle with them: what a receiver makes of a mark on some descriptors only.
