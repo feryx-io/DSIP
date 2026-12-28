@@ -8362,3 +8362,58 @@ document.
 
 To settle with the profile: how a DID document names the manager, how a holder's consent is recorded, and how often a client
 looks.
+
+## 272. M§5.1, M§6.4, M§6.5, M§7.3 — how large a group can be
+
+**Found** 2026-12-28, planning channels for whole organizations; the point spec-gap 200 left open. **Open: a proposal, not decided.**
+
+M§7.3 says "There is no protocol limit on group size". There is one in effect: a commit is one `mls` value, at most
+`MAX_MLS_BYTES` (131,072). M§5.1 says that commits fit for "about 80 members in the worst case", and nothing says what a client does
+beyond that, or how to stay away from the worst case. The members counted are devices, not people.
+
+Measured in dsip-rs (v2026.12.28, `dsip-mls`, openmls 0.9), in bytes. The group was made by one device, the *adder*, which
+added everybody, 16 devices to a commit, each commit with an update path:
+
+| Devices | Add one, by the adder | Update, by the adder | Update, by the last added | Ratchet tree |
+|---|---|---|---|---|
+| 40 | 96,285 | 74,434 | 35,162 | 735,722 |
+| 80 | **145,029** | 123,178 | 45,888 | 1,465,111 |
+| 85 | **150,969** | 129,118 | 49,390 | 1,556,126 |
+| 100 | **168,789** | **146,938** | 68,430 | 1,829,171 |
+| 300 | **408,833** | **386,982** | 79,154 | 5,472,309 |
+| 1,000 | **1,241,655** | **1,219,804** | **610,292** | 18,215,678 |
+| 80, after every device updated once | 59,487 | 37,636 | 32,818 | 1,559,086 |
+
+Bold does not fit. A removal is some 1,200 bytes less than an update where the tree is new. What follows:
+
+1. The adder can add nobody from about 68 devices on (between the measured rows), and cannot update or remove from about 86. It
+   is the worst placed: every device it added is a leaf with no path above it, and the path secret is encrypted to each.
+2. A group in which every device has updated once has small commits: 37,636 bytes in place of 123,178 at 80 devices. MLS has them grow with
+   the logarithm of the group's size from there.
+3. An Add needs no update path (RFC 9420 §12.4). Without one, adding a device took 24,394 bytes at every size measured. M§6 neither
+   says so nor forbids it.
+4. The tree is another matter. It holds about 18,200 bytes for each device, whatever the commits do, and every device that joins fetches
+   all of it (M§6.4): 18 MB at 1,000 devices, and by the same rate 180 MB at 10,000, more than the 104,857,600 of M§4.2's example
+   `max_blob_bytes`. More than half of a leaf is its delegation and key records: a KeyPackage is 21,845 bytes, and was 8.7 KB
+   without them (spec-gap 200).
+
+Choices, for commits: **(a)** keep the tree filled: a commit that only adds SHOULD carry no update path once the group is past some
+size, and a device SHOULD commit an Update soon after it joins, after a random wait so that not all do at once; **(b)** carry a
+commit too large for `mls` by blob, as a tree is. Spec-gap 200 had this and dropped it. The hub and every member then fetch a megabyte for
+one removal at 1,000 devices; **(c)** raise `MAX_MLS_BYTES` and the frame again, which moves the limit in proportion and no further.
+
+Choices, for the tree: **(d)** a leaf that names its delegation by hash, the envelope fetched once and kept: a smaller tree, but a
+member who cannot be checked until something else is fetched (compare spec-gap 269); **(e)** a device that joins without the whole
+tree, which RFC 9420 does not provide for; **(f)** leave it, and let a hub's cap on leaves (M§7.3) say what it serves.
+
+**Proposed: (a) and (f) now.** Neither changes the wire. M§7.3 says in place of its sentence that a group is bounded by what a commit and the tree
+take, with the figures; a hub SHOULD advertise its cap. A client that cannot make a commit fit asks another member's device to make
+it, or says that the group is full, and does not leave a removal undone in silence. **(d)** is decided once groups of thousands are
+wanted, with a measurement of a large group in use. Channels with few writers are better served by the Verified Broadcast
+profile (§22).
+
+What (a) does not settle: a device that joins and never comes online again stays a leaf without a path. Each costs every commit
+about 1,200 bytes until somebody removes it.
+
+To measure before (a) is decided: a group of 300 and of 1,000 devices of which a part never update; what a commit costs a phone
+in time and in traffic; and how the hub's order of commits (M§6.5) holds when many devices update after a large add.
