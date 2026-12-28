@@ -8320,3 +8320,45 @@ What music, and who chooses it, is the client's affair and no part of the protoc
 Vectors to author first: hold and resume; hold with audio; both holding, and one resuming first; an `update` from the held
 party; glare with a hold; a hold rejected, and one that lapses; a mark that is not a boolean, or is on some descriptors only; a
 trunk's hold in both directions. To settle with them: what a receiver makes of a mark on some descriptors only.
+
+## 271. §15, §19.2 — settings an organization makes for its identities
+
+**Found** 2026-12-28, asking who chooses the music of a held call (spec-gap 270). **Decided in outline (2026-12-28, user); a
+companion profile, not yet written.**
+
+`policy.blocked` and `policy.terminated` speak of an organization's policy, and §19.2 names "organization policy engines". Nothing
+says how an organization's settings reach the clients of its identities, whose they may be, or what they may not do. Each
+client would invent it, and a user could not tell what is managed.
+
+Choices considered, for how they travel: **(a)** a document signed by the manager's identity, which the client fetches from the
+manager's address; **(b)** a message to each device: at once, but a new device has missed it, and it needs a queue; **(c)** held
+by the relay: it would give a relay a say over an identity, which §8.1 rules out.
+
+**Chosen: (a),** as a companion profile and not in Core, once a deployment needs it. Until then a client can read the same
+settings from a file that the device's own management puts where only an administrator can write; that needs nothing here.
+
+What the profile is to say:
+
+1. **Who may manage an identity:** the manager its DID document names, or one its holder accepted and can dismiss. A `did:dsip`
+   has no document to name one, so it is managed only by its holder's consent.
+2. **How far:** the settings apply to that identity's account in a client, never to another account or its data.
+3. **The document** is signed by the manager's identity, names the identity it is for, and carries a number that only goes up and an
+   end of validity. A client refuses a number lower than the one it holds.
+4. **A setting** has a value, and is a starting value or locked. Names are a registry that grows; one a client does not know
+   is ignored.
+5. **When it cannot be fetched** the last one stands. Past its end, locked settings stay as they are and the client says that
+   the policy is out of date: being offline loosens nothing, and locks nobody out.
+6. **The user sees** that the account is managed, by whom, and each setting made, and can remove the account.
+7. **Never:** turning off signatures or encryption, recording without the declaration of the Recording Profile (C§3), reading or
+   copying messages, acting for the user, or hiding that the policy is there.
+
+First settings: music on hold, invites from strangers, servers, read receipts and presence, attachments, how long messages stay
+on the device. A file a setting names is fetched by the managed clients when the policy comes, with its SHA-256; the held party
+of a call still fetches nothing (spec-gap 270).
+
+A client applies all this itself, so a changed client can ignore it. What must hold against its user is for the
+organization's relay, mailbox or gateway to refuse, and ending someone's access is a revocation (§7.4) or a change of the DID
+document.
+
+To settle with the profile: how a DID document names the manager, how a holder's consent is recorded, and how often a client
+looks.
