@@ -8249,3 +8249,27 @@ clients of one author had it wrong the same way.
 **Chosen: (a).** No vector: the order of sources and the retries are unchanged (`blob-fetch`), and what is fetched unasked shows
 in no message. An attachment sent across two servers may come some seconds later than it did, at the first retry, when the
 mailbox had not copied it yet.
+
+## 269. M§6.2 — a member whose document the device does not hold
+
+**Found** 2026-12-28, messaging a `did:web` identity from the app. **Decided (2026-12-28, user).**
+
+A leaf's delegation is judged "against the keys the device holds for the subject" (spec-gap 228), and is invalid when it
+verifies under none. An identity whose method has a document has its keys there. M§6.2 did not say what a leaf is whose
+document the device was never given, or could not fetch, and both read as invalid: the Welcome is refused (spec-gap 265)
+and is not sent again, or the commit is not merged, and the device is out of the group. All three implementations did so.
+A device that adds somebody has looked them up; one that is handed a Welcome with a third member has not, and neither has
+one that started again and holds no documents yet.
+
+Choices considered: **(a)** a third answer, *unresolved*: what needs the document is kept, for a bounded time, and the
+group's later items behind it; **(b)** let the leaf in, shown as unauthenticated, as a lapsed one. Members would hold a
+group with somebody in it whom nobody checked, and a delegation nobody signed would look like a domain that is down;
+**(c)** leave it: the hub looked the member up, so the device can. It does not follow, and the hub is not to be believed.
+
+**Chosen: (a).** M§6.2 "A leaf whose document is not held". A day at most: a domain is seldom down for longer, and a member
+whose document is given to the hub and to nobody else holds a group up no longer than that. After it the device judges by
+the keys it kept, so that a member it knew is lapsed and not a stranger. The hub cannot hold a deposit back without
+holding up its group, so it refuses, with a token that says that trying again may do: `mailbox.member-unresolved`.
+
+Vectors (hand-authored): `messaging/leaf-delegation-unresolved-*`, `messaging/welcome-leaves-*unresolved*`,
+`messaging/commit-leaves-*unresolved*`, `messaging/external-join-from-*unresolved*`, `messaging/document-wait-*`.

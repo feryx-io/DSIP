@@ -65,6 +65,7 @@ const REASONS: Record<string, string[]> = {
   "mailbox.quota-exceeded": ["error"],
   "mailbox.no-key-packages": ["error"],
   "mailbox.unsupported-class": ["error"],
+  "mailbox.member-unresolved": ["error"], // M§16, M§6.2 (2.0, spec-gap 269): a hub could not have a member's document
   "mailbox.unsupported-mode": ["error"],
   "mailbox.blob-mismatch": ["error"],
   "mailbox.hub-unreachable": ["error"], // M§16 (spec-gap 72); not yet in the core §15.4 table

@@ -466,8 +466,10 @@ def check_commit_form(inp: dict) -> dict:
 
 def check_welcome_leaves(inp: dict) -> dict:
     """M§6.2 (spec-gap 265): the leaves of the group a Welcome is to; `delegation` is `leaf-delegation`'s answer."""
-    if any(l["delegation"] not in ("valid", "lapsed") for l in inp["leaves"]):
+    if any(l["delegation"] not in ("valid", "lapsed", "unresolved") for l in inp["leaves"]):
         return reject("welcome-unauthenticated-leaf")
+    if any(l["delegation"] == "unresolved" for l in inp["leaves"]):
+        return reject("welcome-leaf-unresolved")  # spec-gap 269: kept until the document is had
     return accept()
 
 
@@ -530,7 +532,7 @@ def check_commit_leaves(inp: dict) -> dict:
     unless that commit does nothing but renew it.
     """
     hub = inp.get("at") == "hub"
-    ok = (lambda d: d == "valid") if hub else (lambda d: d in ("valid", "lapsed"))
+    ok = (lambda d: d in ("valid", "unresolved")) if hub else (lambda d: d in ("valid", "lapsed", "unresolved"))
     sender = inp["sender"]
     if any(not ok(a["delegation"]) for a in inp.get("adds", [])):
         return reject("commit-add-unauthenticated")
@@ -539,13 +541,25 @@ def check_commit_leaves(inp: dict) -> dict:
         return reject("commit-leaf-replaced")
     if any(not ok(u["after"]["delegation"]) for u in new):
         return reject("commit-leaf-unauthenticated")
-    if sender["delegation"] not in ("valid", "lapsed"):
+    if sender["delegation"] not in ("valid", "lapsed", "unresolved"):
         return reject("commit-sender-unauthenticated")  # at the hub and at a member alike: no clock is involved
     if hub and sender["delegation"] == "lapsed":
         renewal = bool(inp.get("path")) and not inp.get("adds") and not inp.get("removes") and not inp.get("updates")
         if not renewal:
             return reject("commit-sender-lapsed")
+    if "unresolved" in [sender["delegation"], *(a["delegation"] for a in inp.get("adds", [])), *(u["after"]["delegation"] for u in new)]:
+        return reject("commit-leaf-unresolved")  # spec-gap 269: refused by nobody, and judged by nobody yet
     return accept()
+
+
+DOCUMENT_WAIT_S = 86400
+
+
+def document_wait(inp: dict) -> dict:
+    """M§6.2 (spec-gap 269): what becomes of the items kept for a DID document that is not held."""
+    if inp.get("resolved") is True:
+        return {"then": "process"}
+    return {"then": "wait" if inp["now"] - inp["since"] < inp.get("max_wait_s", DOCUMENT_WAIT_S) else "judge"}
 
 
 def lapsed_leaf(inp: dict) -> dict:
@@ -569,6 +583,8 @@ def leaf_delegation(inp: dict) -> dict:
     """
     if inp.get("binds") is not True:
         return {"delegation": "invalid"}
+    if inp.get("signed_by") == "unresolved":
+        return {"delegation": "unresolved"}  # spec-gap 269: the subject's document is not held
     if inp.get("signed_by") not in ("current", "retired"):
         return {"delegation": "invalid"}
     if inp["signed_by"] == "retired":
@@ -621,13 +637,15 @@ def check_external_join_from(inp: dict) -> dict:
             return reject("external-join-from-other-hub")
         if gi["epoch"] < ref["epoch"]:
             return reject("external-join-from-older-epoch")
-    if any(l["delegation"] not in ("valid", "lapsed") for l in leaves):
+    if any(l["delegation"] not in ("valid", "lapsed", "unresolved") for l in leaves):
         return reject("external-join-from-unauthenticated-leaf")
     if gi["kind"] == "personal" and any(l["identity"] != me for l in leaves):
         return reject("external-join-from-not-personal")
     known = set(ref["roster"]) if ref is not None else {me}
     if not any(l["device"] == gi["signer"] and l["identity"] in known for l in leaves):
         return reject("external-join-from-unknown-signer")
+    if any(l["delegation"] == "unresolved" for l in leaves):
+        return reject("external-join-from-unresolved-leaf")  # spec-gap 269: not from this one yet
     now = list(dict.fromkeys(l["identity"] for l in leaves))
     before = ref["roster"] if ref is not None else [me]
     return accept(hub=gi["hub"], added=[i for i in now if i not in before], removed=[i for i in before if i not in now])
@@ -2937,6 +2955,8 @@ def run(v: dict) -> dict:
         return check_direct_group(inp)
     if check == "commit-form":
         return check_commit_form(inp)
+    if check == "document-wait":
+        return document_wait(inp)
     if check == "welcome-leaves":
         return check_welcome_leaves(inp)
     if check == "group-records":

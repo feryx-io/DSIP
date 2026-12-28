@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/leaf-delegation-unresolved",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The subject's document is not held (spec-gap 269): nothing says whether it signed.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "leaf-delegation",
+    "binds": true,
+    "signed_by": "unresolved"
+  },
+  "expect": {
+    "delegation": "unresolved"
+  }
+}

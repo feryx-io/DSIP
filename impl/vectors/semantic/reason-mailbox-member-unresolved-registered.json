@@ -1,0 +1,48 @@
+{
+  "vector": "semantic/reason-mailbox-member-unresolved-registered",
+  "format": 1,
+  "kind": "semantic",
+  "description": "mailbox.member-unresolved is registered for error (M§16, spec-gap 269).",
+  "spec_ref": [
+    "§15.4",
+    "M§16"
+  ],
+  "context": {
+    "now": 1760000000,
+    "supported": {
+      "core": "2.0",
+      "profiles": [
+        "interactive-media/1.0",
+        "verified-broadcast/1.0"
+      ],
+      "extensions": []
+    }
+  },
+  "input": {
+    "payload": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "interactive-media/1.0"
+        ],
+        "extensions": [],
+        "critical": []
+      },
+      "type": "error",
+      "id": "01K742SG0074QPH1VG3B6KVTMB",
+      "from": "did:web:mbx.example.com",
+      "to": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "reason": "mailbox.member-unresolved",
+      "issued_at": 1760000005,
+      "expires_at": 1760000035
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "effective": {
+      "reason": "mailbox.member-unresolved",
+      "fallback": "none"
+    }
+  }
+}

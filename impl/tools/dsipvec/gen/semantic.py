@@ -85,6 +85,9 @@ def vectors() -> list[dict]:
     out.append(sv("reason-recording-declined-on-error", "policy.recording-declined on an error is outside its valid-on column: "
                   "accepted with a warning (spec-gap 10).", ["§15.4", "C§7"], {**err_mbx, "reason": "policy.recording-declined"},
                   accept(effective={"reason": "policy.recording-declined", "fallback": "none"}, warnings=["reason-not-valid-on-type"])))
+    out.append(sv("reason-mailbox-member-unresolved-registered", "mailbox.member-unresolved is registered for error (M§16, spec-gap 269).",
+                  ["§15.4", "M§16"], {**err_mbx, "reason": "mailbox.member-unresolved"},
+                  accept(effective={"reason": "mailbox.member-unresolved", "fallback": "none"})))
     for token in ("mailbox.not-served", "mailbox.not-enrolled"):
         out.append(sv(f"reason-{token.replace('.', '-')}-registered", f"{token} is registered for error (M§16, v0.16, spec-gap 130).",
                       ["§15.4", "M§16"], {**err_mbx, "reason": token}, accept(effective={"reason": token, "fallback": "none"})))

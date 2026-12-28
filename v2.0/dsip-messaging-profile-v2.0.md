@@ -897,6 +897,26 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
   M§6.8 asks of a GroupInfo's (`check: "welcome-leaves"`): one whose delegation is **invalid** refuses the Welcome
   (`welcome-unauthenticated-leaf`), and one that is **lapsed** does not. It is in the group and unauthenticated, as
   "Validation" says, and shown as such: a member whose delegation ran out does not keep others from being added.
+- **A leaf whose document is not held (2.0, spec-gap 269).** The keys of an identity whose method has a document (a
+  `did:web`) are in that document, and a device or a hub that does not hold it cannot say how the leaf stands: the
+  delegation is **unresolved**, which is not invalid (`check: "leaf-delegation"`), also when it verifies under a key
+  kept from before: that says whose it was, not whose it is. It MUST ask for the document by the identity's method
+  (§8.1) before it judges the leaf. The rules, for a document that cannot be had now:
+  - Whatever is wrong without it is refused at once: an unresolved leaf hides no invalid one beside it, and no other
+    refusal (`check: "welcome-leaves"`, `"commit-leaves"`, `"external-join-from"`).
+  - **A device** keeps the item that needs the document (a Welcome or a commit that brings such a leaf, a message or a
+    commit sent from one, an external joiner's own leaf included) and every later `handshake` and `application` item
+    of its group behind it, in order, with its state and across restarts. It processes nothing of them, and
+    acknowledges them once they are stored. It asks again, with the backoff of a blob's retries (M§8.4), and processes
+    them in order when it holds the document. It makes no external join from a GroupInfo with such a leaf until then
+    (`external-join-from-unresolved-leaf`). What is kept so is no gap (M§6.5): its timer does not run for it.
+  - **For how long.** It waits 86,400 s at most from the time the first of them was kept (RECOMMENDED;
+    `check: "document-wait"`), and then judges without the document: a leaf that authenticated to it before, or whose
+    delegation verifies under a key it kept (above), is **lapsed**, and any other **invalid**. It goes on asking, and
+    does not wait for that identity again before it has held its document.
+  - **The hub** orders nothing it has not judged and holds nothing back: it refuses the deposit with
+    `mailbox.member-unresolved` and SHOULD say `retry_after`. It answers an external commit whose joiner's leaf is
+    unresolved in the same way. The sender's device discards the commit and tells its user, who can try again.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4: 30 days at most) therefore also bound leaf-key age, which
   helps post-compromise security. A device that cannot sign its own is sent one by a sibling that can (M§12.3).
@@ -2353,6 +2373,7 @@ re-sync, retry once, then surface the failure.
 | `mailbox.unsupported-class` | Unknown deposit `class`, or one the receiver (hub, or the owner's mode) refuses | error |
 | `mailbox.unsupported-mode` | `mailbox-config.mode` is not a registered mode; nothing is changed | error |
 | `mailbox.hub-unreachable` | The mailbox could not hand a forwarded deposit to the group's hub; the device keeps it pending (M§9.4, spec-gap 72) | error |
+| `mailbox.member-unresolved` | The hub could not have the DID document of an identity whose leaf the commit brings or comes from; nothing is ordered; `retry_after` SHOULD be present (M§6.2, spec-gap 269) | error |
 | `mailbox.not-served` | An owner operation from an identity the mailbox does not serve and cannot enrol, or a `release` from one it does not serve (M§4.1, spec-gap 130) | error |
 | `mailbox.not-enrolled` | A `release` for an identity the operator configured; nothing is changed (M§4.1, spec-gap 130) | error |
 | `mailbox.admission-required` | An owner operation from an identity the mailbox does not serve, at a mailbox that enrols only by admission code, carrying none (M§4.1, spec-gap 185) | error |
@@ -2632,6 +2653,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 264 | M§6.8 | a `group-record` counts while the device that sent it has a leaf in the personal group (`group-records`); the others send theirs again when a device is removed |
 | 265 | M§6.2 | a lapsed leaf does not refuse a Welcome, an invalid one does (`welcome-leaves`) |
 | 267 | M§6.5 | a hub sends a `welcome` for every device a commit adds, one the same commit removed too |
+| 269 | M§6.2, M§6.8, M§16 | a leaf whose identity's document is not held is unresolved: a device keeps what needs it and asks again, for a day at most; a hub refuses `mailbox.member-unresolved` |
 | 268 | M§8.4 | what a device fetches without its user: its own mailbox's copy, within a bound |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
