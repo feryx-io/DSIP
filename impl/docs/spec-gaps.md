@@ -8232,7 +8232,7 @@ target `hub` now makes such commits.
 
 ## 268. M§8.4 — which attachments a device fetches without its user
 
-**Found** 2026-12-28, reading what the clients fetch as messages arrive. **Proposed: (a).**
+**Found** 2026-12-28, reading what the clients fetch as messages arrive. **Decided (2026-12-28, user).**
 
 M§8.4 "Fetching" orders the sources of a blob: the mailbox's copy, then the content's `uri`. It does not say whether a device
 goes to the second by itself. M§15.1 says that a mailbox hides its devices' addresses from foreign hosts, for deposits and for
