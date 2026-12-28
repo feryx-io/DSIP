@@ -1609,6 +1609,12 @@ it allows fits: 180 s at 1 Mbit/s, video and audio together, is about 22.5 MB. I
   `blob` at a different `uri` (its mailbox's copy) first, then the content's `uri`. The manifest is not
   encrypted and only reorders sources: whichever source answers, the device verifies against the content's
   `sha256` and `size` (rule 7) and moves on to the next source on a mismatch.
+- **What is fetched without the user** (2.0, spec-gap 268). A device that fetches attachments as they arrive SHOULD
+  fetch only its own mailbox's copy, trying again while the mailbox may still be replicating it (below), and leave
+  every other source until its user asks for the attachment, showing the host and the size. The sender writes the
+  `uri`, and the hub of a conversation is a member's choice (M§7.4, M§15.3): a request to either tells that host the
+  device's address and when the message arrived (M§15.1). It SHOULD also bound the size of an attachment, and how
+  much in a day, it fetches unasked: a sender chooses both.
 - **A ratchet tree** (2.0, spec-gap 210). The `ratchet_tree_blob` of a `welcome` or `group-info` item (M§6.4) is
   replicated as a manifest blob is: on the same conditions, with the same check of the body and the same retries.
   In `items` its `uri` is `{blob_endpoint}/{sha256}` of the member's mailbox once that mailbox holds the tree, and
@@ -2626,6 +2632,7 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 264 | M§6.8 | a `group-record` counts while the device that sent it has a leaf in the personal group (`group-records`); the others send theirs again when a device is removed |
 | 265 | M§6.2 | a lapsed leaf does not refuse a Welcome, an invalid one does (`welcome-leaves`) |
 | 267 | M§6.5 | a hub sends a `welcome` for every device a commit adds, one the same commit removed too |
+| 268 | M§8.4 | what a device fetches without its user: its own mailbox's copy, within a bound |
 | 228 | M§6.2 | how a leaf's delegation stands (`leaf-delegation`): one under a key its subject has since retired is lapsed, not invalid, to a device that held that key, and invalid to one that never did (it re-joins); such a leaf is removed at once after a `compromised` or `lost` rotation, else as an expired one |
 | 229 | M§7.5 | a successor may be created before every member has granted; the others are added by an ordinary Add as they grant |
 | 230 | M§6.5 | a hub may reuse a member's mailbox resolution briefly for sequenced items only; a `welcome` and a `group-info` are delivered on a fresh one |
