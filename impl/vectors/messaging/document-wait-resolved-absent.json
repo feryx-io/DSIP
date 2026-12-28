@@ -1,0 +1,18 @@
+{
+  "vector": "messaging/document-wait-resolved-absent",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Only `true` is had.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "document-wait",
+    "since": 1790000000,
+    "now": 1790000040
+  },
+  "expect": {
+    "then": "wait"
+  }
+}

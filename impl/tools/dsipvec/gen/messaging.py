@@ -5158,6 +5158,24 @@ def group_rule_vectors():
     wl("one-lapsed", "One whose delegation ran out is in the group, unauthenticated, and keeps nobody from joining.", accept(), "valid", "lapsed", "valid")
     wl("one-invalid-refused", "One its subject never signed for refuses the Welcome.", reject("welcome-unauthenticated-leaf"), "valid", "valid", "invalid")
     wl("lapsed-and-invalid-refused", "A lapsed one beside it changes nothing.", reject("welcome-unauthenticated-leaf"), "lapsed", "invalid", "valid")
+    # 269: a leaf whose identity's document is not held
+    wl("one-unresolved-kept", "The device has not read the document of one: it cannot say yet, and keeps the Welcome.",
+       reject("welcome-leaf-unresolved"), "valid", "valid", "unresolved")
+    wl("lapsed-and-unresolved-kept", "A lapsed one keeps nobody from joining, and an unresolved one does for now.",
+       reject("welcome-leaf-unresolved"), "lapsed", "valid", "unresolved")
+    wl("unresolved-hides-no-invalid", "One nobody signed for is refused at once, whatever else is not known yet.",
+       reject("welcome-unauthenticated-leaf"), "unresolved", "valid", "invalid")
+
+    def dw(vid, desc, then, **inp):
+        v(f"document-wait-{vid}", desc, ["M§6.2"], {"check": "document-wait", "since": 1790000000, **inp}, {"then": then})
+    dw("had", "The document came: what waited is processed.", "process", now=1790000040, resolved=True)
+    dw("had-late", "However late.", "process", now=1790172800, resolved=True)
+    dw("waits", "It did not, and the device asks again.", "wait", now=1790000040, resolved=False)
+    dw("last-second", "86,399 s.", "wait", now=1790086399, resolved=False)
+    dw("a-day", "At 86,400 s the leaf is judged without it.", "judge", now=1790086400, resolved=False)
+    dw("own-bound", "A device may wait less.", "judge", now=1790003600, resolved=False, max_wait_s=3600)
+    dw("clock-set-back", "A clock set back is no time passed.", "wait", now=1789990000, resolved=False)
+    dw("resolved-absent", "Only `true` is had.", "wait", now=1790000040)
     return out
 
 
@@ -5403,6 +5421,24 @@ def commit_leaves_vectors():
        path=leaf(ALICE, APH), adds=[], removes=[], updates=[])
     cl("order-leaves-before-sender", "The leaves are judged before the sender.", reject("commit-add-unauthenticated"), "hub",
        sender=bad, adds=[leaf(BOB, BTAB, "invalid")])
+    # spec-gap 269: a leaf whose identity's document is not held
+    lost, wait = leaf(ALICE, APH, "unresolved"), reject("commit-leaf-unresolved")
+    cl("member-add-unresolved-kept", "A member has not read the added identity's document: it keeps the commit.", wait,
+       adds=[leaf(BOB, BTAB, "unresolved")])
+    cl("hub-add-unresolved", "The hub could not have it either, and orders nothing it has not judged.", wait, "hub",
+       adds=[leaf(BOB, BTAB, "unresolved")])
+    cl("member-sender-unresolved-kept", "The committer's own document is not held: nothing says who removes whom.", wait,
+       sender=lost, removes=[{"identity": BOB, "device": BPH}])
+    cl("hub-sender-unresolved-plain-commit", "At the hub likewise; an unresolved sender is not a lapsed one.", wait, "hub", sender=lost)
+    cl("member-update-unresolved-kept", "An Update's new leaf.", wait,
+       updates=[{"before": leaf(BOB, BPH), "after": leaf(BOB, BPH, "unresolved")}])
+    cl("member-path-leaf-unresolved-kept", "The committer's new leaf.", wait, path=lost)
+    cl("unresolved-hides-no-invalid", "An add nobody signed for refuses the commit, whatever else is not known yet.",
+       reject("commit-add-unauthenticated"), adds=[leaf(BOB, BTAB, "unresolved"), leaf(CAROL, CPH, "invalid")])
+    cl("unresolved-replacing-another-refused", "Whose leaf it replaces needs no document.", reject("commit-leaf-replaced"),
+       path=leaf(BOB, APH, "unresolved"))
+    cl("order-lapsed-sender-before-unresolved", "The hub refuses a lapsed sender's Add without the added one's document.",
+       reject("commit-sender-lapsed"), "hub", sender=lapsed, adds=[leaf(BOB, BTAB, "unresolved")])
 
     def ll(vid, desc, state, expect, **kw):
         out.append(mv(f"lapsed-leaf-{vid}", desc, ["M§6.2"], {"check": "lapsed-leaf", "state": state, **kw}, {"propose": expect}))
@@ -5440,6 +5476,12 @@ def commit_leaves_vectors():
     ld("unknown-key-invalid", "Under no key this device holds for the subject: it cannot be told from a delegation the "
        "subject never signed.", "invalid", binds=True, signed_by="unknown")
     ld("unknown-key-expired-invalid", "Expiry does not make it the subject's.", "invalid", binds=True, signed_by="unknown", expired=True)
+    ld("unresolved", "The subject's document is not held (spec-gap 269): nothing says whether it signed.", "unresolved",
+       binds=True, signed_by="unresolved")
+    ld("unresolved-expired", "Nor whether what ran out was the subject's.", "unresolved", binds=True, signed_by="unresolved",
+       expired=True, revoked=True)
+    ld("unresolved-not-bound-invalid", "One that binds another leaf is invalid with any document.", "invalid", binds=False,
+       signed_by="unresolved")
     ld("not-bound-invalid", "Signed by the subject for another device or key, or without `dsip.messaging`.", "invalid",
        binds=False, signed_by="current")
     ld("order-binds-before-key", "Binding is judged first.", "invalid", binds=False, signed_by="retired")
@@ -5539,6 +5581,15 @@ def external_join_from_vectors():
        group_info={**gi, "epoch": 1, "leaves": [leaf(ALICE, APH, "invalid")]})
     xf("order-leaves-before-signer", "The leaves before the signer.", reject("external-join-from-unauthenticated-leaf"), held=held,
        group_info={**gi, "signer": MPH, "leaves": gi["leaves"] + [leaf(MALLORY, MPH, "invalid")]})
+    # spec-gap 269: a leaf whose identity's document is not held
+    xf("unresolved-leaf-not-yet", "The device has not read the document of one member: it joins from this GroupInfo when it "
+       "has.", reject("external-join-from-unresolved-leaf"), ["M§6.2"], held=held,
+       group_info={**gi, "leaves": [leaf(ALICE, APH), leaf(BOB, BPH), leaf(CAROL, CPH, "unresolved")]})
+    xf("unresolved-hides-no-invalid", "One nobody signed for refuses the GroupInfo at once.",
+       reject("external-join-from-unauthenticated-leaf"), ["M§6.2"], held=held,
+       group_info={**gi, "leaves": [leaf(ALICE, APH, "unresolved"), leaf(BOB, BPH), leaf(CAROL, CPH, "invalid")]})
+    xf("order-signer-before-unresolved", "What needs no document is judged first.", reject("external-join-from-unknown-signer"),
+       ["M§6.2"], held=held, group_info={**gi, "signer": MPH, "leaves": gi["leaves"] + [leaf(MALLORY, MPH, "unresolved")]})
     return out
 
 

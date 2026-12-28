@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/document-wait-last-second",
+  "format": 1,
+  "kind": "messaging",
+  "description": "86,399 s.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "document-wait",
+    "since": 1790000000,
+    "now": 1790086399,
+    "resolved": false
+  },
+  "expect": {
+    "then": "wait"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "vector": "messaging/document-wait-a-day",
+  "format": 1,
+  "kind": "messaging",
+  "description": "At 86,400 s the leaf is judged without it.",
+  "spec_ref": [
+    "M§6.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "document-wait",
+    "since": 1790000000,
+    "now": 1790086400,
+    "resolved": false
+  },
+  "expect": {
+    "then": "judge"
+  }
+}

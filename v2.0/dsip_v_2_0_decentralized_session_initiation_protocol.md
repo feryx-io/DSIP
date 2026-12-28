@@ -1709,6 +1709,7 @@ The "valid on" column governs the four session message types, `reject`, `cancel`
 | `mailbox.quota-exceeded` | The owner's quota is exhausted; `retry_after` MAY be present | error |
 | `mailbox.no-key-packages` | No KeyPackage or last resort is available for the target | error |
 | `mailbox.unsupported-class` | Unknown deposit class, or one the receiver refuses | error |
+| `mailbox.member-unresolved` | The DID document of an identity a group change needs could not be had; try again (Messaging Profile M§6.2) | error |
 | `mailbox.unsupported-mode` | Unregistered mailbox mode; nothing is changed | error |
 | `mailbox.blob-mismatch` | An uploaded blob's length or SHA-256 differs from its authorization | error |
 
