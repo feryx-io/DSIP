@@ -8229,3 +8229,23 @@ the commit arrives. M§6.8 lets it back in, as any device of a member.
 Vector (hand-authored): `messaging/hub-commit-removes-and-adds-the-same-device-sends-welcome`.
 (`messaging/hub-commit-readds-existing-device-no-welcome` is, whatever its name says, a commit with no Adds.) The fuzz
 target `hub` now makes such commits.
+
+## 268. M§8.4 — which attachments a device fetches without its user
+
+**Found** 2026-12-28, reading what the clients fetch as messages arrive. **Proposed: (a).**
+
+M§8.4 "Fetching" orders the sources of a blob: the mailbox's copy, then the content's `uri`. It does not say whether a device
+goes to the second by itself. M§15.1 says that a mailbox hides its devices' addresses from foreign hosts, for deposits and for
+replicated blobs. A sender names the `uri`, and may name one its mailbox cannot replicate; the copy is then not there, and a
+device that goes on by itself tells a host of the sender's choosing its address and when the message came. The hub is no
+exception: a direct conversation's is its creator's mailbox, and a member can move it. The Rust messenger and the browser
+client asked the hub by themselves and left other hosts to the user. Nothing bounded how much either fetched unasked, except
+the size of each.
+
+Choices considered: **(a)** a SHOULD: unasked only from the device's own mailbox, within a bound the device sets; **(b)** the same
+as a MUST. A service with nobody to ask, such as an archive, fetches everything on purpose; **(c)** leave it to clients. Two
+clients of one author had it wrong the same way.
+
+**Chosen: (a).** No vector: the order of sources and the retries are unchanged (`blob-fetch`), and what is fetched unasked shows
+in no message. An attachment sent across two servers may come some seconds later than it did, at the first retry, when the
+mailbox had not copied it yet.
