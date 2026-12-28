@@ -10,6 +10,10 @@ together, see [the overview](overview.md).
 - [What happened to `did:key`?](#what-happened-to-didkey)
 - [Can someone get my public key from my address?](#can-someone-get-my-public-key-from-my-address)
 - [Can I change my keys and keep my address?](#can-i-change-my-keys-and-keep-my-address)
+- [What is the difference between `did:web` and `did:webvh`?](#what-is-the-difference-between-didweb-and-didwebvh)
+- [Which kind of address should I use?](#which-kind-of-address-should-i-use)
+- [What happens when the domain of a `did:web` address is down?](#what-happens-when-the-domain-of-a-didweb-address-is-down)
+- [Can I have more than one address?](#can-i-have-more-than-one-address)
 
 **Keys and signatures**
 
@@ -63,6 +67,52 @@ hashes it and compares the result with your address, so nobody can put other key
 - **`did:web` and `did:webvh`:** yes, both.
 
 *Spec: §7.2, §7.3, §7.5.*
+
+### What is the difference between `did:web` and `did:webvh`?
+
+Both put your public keys in a document on your own domain. The difference is what the web host can do with it:
+
+| | `did:web` | `did:webvh` |
+|---|---|---|
+| What is published | One document, replaced when it changes | A log of every version, each linked to the one before and signed |
+| Can the host put in other keys? | Yes, and nothing in the document shows it | No, a changed log fails its checks |
+| Can the host show an old version? | Yes | Yes, but anyone who has seen a newer one refuses it |
+| Can the host take it offline? | Yes | Yes |
+| The address | `did:web:example.com:alice` | The same, with an identifier made from the first version of the log in front of the domain |
+
+"vh" stands for verifiable history. The log is signed with keys of its own, today usually Ed25519, so against a future
+quantum computer the log is only as strong as those signatures. DSIP's own signatures are hybrid with every kind of address.
+
+*Spec: §7.2, §8.4.*
+
+### Which kind of address should I use?
+
+- **A person:** `did:dsip`. It needs no domain and no web host, and nobody can take it away.
+- **An organization that wants its name in the address:** `did:webvh` if its apps and servers support it, because the host
+  cannot replace the keys. Otherwise `did:web`, which is simpler. Whoever controls the domain or the web host then controls
+  the identity.
+
+The three can call and message each other. `did:webvh` needs support in the app and the servers at both ends, and the DSIP
+app does not have it yet.
+
+*Spec: §7.2, §8.4.*
+
+### What happens when the domain of a `did:web` address is down?
+
+An app that already holds the document can go on using it for a while. One that does not cannot check the keys. In a
+conversation, it keeps what depends on them and asks again, for a day at most, and does not treat the person as a forger.
+
+A `did:dsip` address has no domain to go down.
+
+*Spec: §7.2, §8.1, M§6.2.*
+
+### Can I have more than one address?
+
+Yes, as many as you like: a personal `did:dsip` beside a company's `did:web`, for example. Each is an identity of its own,
+with its own keys, devices and contacts, and nothing in DSIP links them. Someone who knows both may still link them, by
+your name or by the network they are used from. Whether an app can hold several at once is up to the app.
+
+*Spec: §7.1, §7.2.*
 
 ## Keys and signatures
 
