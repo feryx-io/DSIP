@@ -899,24 +899,24 @@ service is the core delegation model (§7.4) plus DID resolution (§8.1):
   "Validation" says, and shown as such: a member whose delegation ran out does not keep others from being added.
 - **A leaf whose document is not held (2.0, spec-gap 269).** The keys of an identity whose method has a document (a
   `did:web`) are in that document, and a device or a hub that does not hold it cannot say how the leaf stands: the
-  delegation is **unresolved**, which is not invalid (`check: "leaf-delegation"`), also when it verifies under a key kept
-  from before: that says whose it was, not whose it is. It MUST ask for the document by the
-  identity's method (§8.1) before it judges the leaf. The rules, for a document that cannot be had now:
+  delegation is **unresolved**, which is not invalid (`check: "leaf-delegation"`), also when it verifies under a key
+  kept from before: that says whose it was, not whose it is. It MUST ask for the document by the identity's method
+  (§8.1) before it judges the leaf. The rules, for a document that cannot be had now:
   - Whatever is wrong without it is refused at once: an unresolved leaf hides no invalid one beside it, and no other
     refusal (`check: "welcome-leaves"`, `"commit-leaves"`, `"external-join-from"`).
   - **A device** keeps the item that needs the document (a Welcome or a commit that brings such a leaf, a message or a
-    commit sent from one, an external joiner's own leaf included) and every later `handshake` and `application` item of its group behind it, in order, with its
-    state and across restarts. It processes nothing of them, and acknowledges them once they are stored. It asks again,
-    with the backoff of a blob's retries (M§8.4), and processes them in order when it holds the document. It makes no
-    external join from a GroupInfo with such a leaf until then (`external-join-from-unresolved-leaf`). What is kept so is
-    no gap (M§6.5): its timer does not run for it.
-  - **For how long.** It waits 86,400 s at most from the time the first of them was kept (RECOMMENDED;
-    `check: "document-wait"`), and then judges without the document: a leaf that authenticated to it before, or whose
+    commit sent from one, an external joiner's own leaf included) and every later `handshake` and `application` item
+    of its group behind it, in order, with its state and across restarts. It processes nothing of them, and
+    acknowledges them once they are stored. It asks again, with the backoff of a blob's retries (M§8.4), and processes
+    them in order when it holds the document. It makes no external join from a GroupInfo with such a leaf until then
+    (`external-join-from-unresolved-leaf`). What is kept so is no gap (M§6.5): its timer does not run for it.
+  - **For how long.** It waits 86,400 s at most from the time the first of them was kept (RECOMMENDED; `check:
+    "document-wait"`), and then judges without the document: a leaf that authenticated to it before, or whose
     delegation verifies under a key it kept (above), is **lapsed**, and any other **invalid**. It goes on asking, and
     does not wait for that identity again before it has held its document.
   - **The hub** orders nothing it has not judged and holds nothing back: it refuses the deposit with
-    `mailbox.member-unresolved` and SHOULD say `retry_after`. So it does an external
-    commit whose joiner's leaf is unresolved. The sender's device discards the commit and tells its user, who can try again.
+    `mailbox.member-unresolved` and SHOULD say `retry_after`. It answers an external commit whose joiner's leaf is
+    unresolved. The sender's device discards the commit and tells its user, who can try again.
 - **Renewal.** A device MUST commit an Update carrying a renewed delegation before its current one
   expires. Delegation lifetimes (§7.4: 30 days at most) therefore also bound leaf-key age, which
   helps post-compromise security. A device that cannot sign its own is sent one by a sibling that can (M§12.3).
