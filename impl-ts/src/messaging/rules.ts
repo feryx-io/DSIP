@@ -10,7 +10,7 @@
  * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
  * M§7.1 (what makes a group the personal group, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave,
  * spec-gap 224; what a commit carries, spec-gap 261), M§7.2 (two identities in a direct conversation, spec-gap 263),
- * M§6.8 (whose `group-record` counts, spec-gap 264), M§6.2 (the leaves of a Welcome, spec-gap 265).
+ * M§6.8 (whose `group-record` counts, spec-gap 264), M§6.2 (the leaves of a Welcome, spec-gap 265; a leaf whose document is not held, spec-gap 269).
  */
 import type { JsonObject } from "../did.js";
 import { b64urlDecode, ulidSeconds, utf8Decode } from "../encoding.js";
@@ -246,12 +246,13 @@ export function commitForm(i: { proposals: CommitProposal[]; external?: boolean 
 /**
  * Whether a device joins the group of a Welcome, by how its leaves' delegations stand: a lapsed one does not refuse it
  * (the leaf is in the group and unauthenticated); an invalid one does. Any value that is neither `valid` nor `lapsed`
- * is invalid.
+ * is invalid, but for `unresolved`: with no invalid leaf beside it, the Welcome is kept until the document is held.
  *
- * Spec: M§6.2 "The leaves of a Welcome" (2.0, spec-gap 265)
+ * Spec: M§6.2 "The leaves of a Welcome" (2.0, spec-gap 265), "A leaf whose document is not held" (2.0, spec-gap 269)
  */
 export function welcomeLeaves(i: { leaves: { delegation: string }[] }): Verdict {
-  if (i.leaves.some((leaf) => leaf.delegation !== "valid" && leaf.delegation !== "lapsed")) return reject("welcome-unauthenticated-leaf");
+  if (i.leaves.some((leaf) => !["valid", "lapsed", "unresolved"].includes(leaf.delegation))) return reject("welcome-unauthenticated-leaf");
+  if (i.leaves.some((leaf) => leaf.delegation === "unresolved")) return reject("welcome-leaf-unresolved");
   return { verdict: "accept" };
 }
 
@@ -308,7 +309,10 @@ export interface JoinGroupInfo {
   epoch: number;
   /** The device that signed the GroupInfo. */
   signer: string;
-  /** `valid`: M§6.2 holds; `lapsed`: it holds but for being live (spec-gap 139); `invalid`: anything else. */
+  /**
+   * `valid`: M§6.2 holds; `lapsed`: it holds but for being live (spec-gap 139); `unresolved`: the document of the
+   * leaf's identity is not held yet (2.0, spec-gap 269); `invalid`: anything else.
+   */
   leaves: (Leaf & { delegation: string })[];
 }
 
@@ -318,7 +322,8 @@ export interface JoinGroupInfo {
  * changes the device renders when it joins (M§7.3).
  *
  * Spec: M§6.8 "The GroupInfo a device joins from" (2.0, spec-gap 220); order of the checks: vectors README,
- * `external-join-from`.
+ * `external-join-from`. M§6.2 "A leaf whose document is not held" (2.0, spec-gap 269): a GroupInfo that would be
+ * accepted but for an unresolved leaf is not joined from yet (`external-join-from-unresolved-leaf`).
  */
 export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInfo; held?: GroupReference; record?: GroupReference }): Verdict {
   const gi = i.group_info;
@@ -334,7 +339,7 @@ export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInf
     if (gi.epoch < ref.epoch) return reject("external-join-from-older-epoch");
   }
   // M§6.8: a lapsed delegation is still its subject's (spec-gap 139); any other failure refuses the whole join
-  if (gi.leaves.some((leaf) => leaf.delegation !== "valid" && leaf.delegation !== "lapsed")) {
+  if (gi.leaves.some((leaf) => !["valid", "lapsed", "unresolved"].includes(leaf.delegation))) {
     return reject("external-join-from-unauthenticated-leaf");
   }
   // M§6.8: in a personal group every leaf is the device's own identity
@@ -342,6 +347,8 @@ export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInf
   // M§6.8: the signer is a leaf of an identity in the reference's roster; with no reference, of the device's own
   const known = (identity: string): boolean => (ref ? ref.roster.includes(identity) : identity === i.identity);
   if (!gi.leaves.some((leaf) => leaf.device === gi.signer && known(leaf.identity))) return reject("external-join-from-unknown-signer");
+  // M§6.2 (spec-gap 269): last, so that an unresolved leaf hides no other refusal
+  if (gi.leaves.some((leaf) => leaf.delegation === "unresolved")) return reject("external-join-from-unresolved-leaf");
   // M§6.8, M§7.3: the roster changes the device renders, as it would have had it seen their commits.
   // Vectors README (`external-join-from`): with no reference the roster compared with is the one identity; an
   // added identity is told once, in the order of its first leaf.
@@ -357,7 +364,8 @@ export function externalJoinFrom(i: { identity: string; group_info: JoinGroupInf
 
 // ---- M§6.2 the leaves a commit brings
 
-/** A leaf with its credential already judged: `valid`, `lapsed` (it holds but for being live) or `invalid`. Spec: M§6.2 (spec-gap 222) */
+/** A leaf with its credential already judged: `valid`, `lapsed` (it holds but for being live), `unresolved` (its
+ * identity's document is not held) or `invalid`. Spec: M§6.2 (2.0, spec-gaps 222, 269) */
 type JudgedLeaf = Leaf & { delegation: string };
 
 /**
@@ -369,8 +377,12 @@ type JudgedLeaf = Leaf & { delegation: string };
  * Spec: M§6.2 "Leaves a commit brings, and the leaf it comes from" (2.0, spec-gap 222), M§7.3; order of the
  * checks: vectors README, `commit-leaves` — the rules run in order, each over every leaf before the next: all
  * adds, then the path and every update for replacement, then the path and every update for passing, then the
- * sender. An `at` that is not `hub` is `member`; a `delegation` that is none of the three is `invalid`; a leaf
- * of a revoked device is `lapsed`; an empty list is none; a `before` is compared by identity and device only.
+ * sender. An `at` that is not `hub` is `member`; a `delegation` that is none of the known ones is
+ * `invalid`; a leaf of a revoked device is `lapsed`; an empty list is none; a `before` is compared by identity and
+ * device only.
+ * Spec: M§6.2 "A leaf whose document is not held" (2.0, spec-gap 269) — an `unresolved` leaf passes every rule, so that
+ * whatever is wrong without the document is refused; then `commit-leaf-unresolved`, which refuses nothing: a member
+ * keeps the commit, and the hub answers `mailbox.member-unresolved`.
  */
 export function commitLeaves(i: {
   at: string;
@@ -386,7 +398,8 @@ export function commitLeaves(i: {
   const removes = i.removes ?? [];
   // M§6.2: the hub's clock is the one that orders, so only the hub asks for a live delegation; members share
   // no clock and take a leaf whose delegation has run out as in the group and unauthenticated
-  const passes = (leaf: JudgedLeaf): boolean => leaf.delegation === "valid" || (!hub && leaf.delegation === "lapsed");
+  const passes = (leaf: JudgedLeaf): boolean => 
+    leaf.delegation === "valid" || leaf.delegation === "unresolved" || (!hub && leaf.delegation === "lapsed");
   if (adds.some((leaf) => !passes(leaf))) return reject("commit-add-unauthenticated");
   // M§6.2: a leaf changes its keys and its delegation, never whose it is; the path replaces the sender's leaf
   const replacements: { before: Leaf; after: JudgedLeaf }[] = [...(i.path ? [{ before: i.sender, after: i.path }] : []), ...updates];
@@ -396,13 +409,15 @@ export function commitLeaves(i: {
   if (replacements.some((r) => !passes(r.after))) return reject("commit-leaf-unauthenticated");
   // M§6.2: a commit sent from a leaf whose delegation was not signed by its subject for that device and key is
   // refused by hub and member alike, renewal or not
-  if (i.sender.delegation !== "valid" && i.sender.delegation !== "lapsed") return reject("commit-sender-unauthenticated");
+  if (!["valid", "lapsed", "unresolved"].includes(i.sender.delegation)) return reject("commit-sender-unauthenticated");
   if (hub && i.sender.delegation === "lapsed") {
     // M§6.2: the hub refuses a commit from a leaf that is no longer live, except one that does nothing but
     // replace that leaf with a live one (the renewal arriving late; the path passed above, so it is live)
     const renewalOnly = i.path !== undefined && adds.length === 0 && removes.length === 0 && updates.length === 0;
     if (!renewalOnly) return reject("commit-sender-lapsed");
   }
+  const judged = [i.sender, ...adds, ...replacements.map((r) => r.after)];
+  if (judged.some((leaf) => leaf.delegation === "unresolved")) return reject("commit-leaf-unresolved");
   return { verdict: "accept" };
 }
 
@@ -491,20 +506,40 @@ export function lapsedLeaf(i: { state: string; expired_for_s?: number; reason?: 
 }
 
 /**
- * How a leaf's delegation stands to this device: `valid`, `lapsed` or `invalid`, the value `commit-leaves` and
- * `external-join-from` take. The first that applies: it does not bind the leaf → `invalid`; it verifies under
+ * How a leaf's delegation stands to this device: `valid`, `lapsed`, `unresolved` or `invalid`, the value `commit-leaves` and
+ * `external-join-from` take. The first that applies: it does not bind the leaf → `invalid`; the document of its
+ * subject is not held and still waited for → `unresolved`, whatever else and whatever keys were kept; it verifies under
  * neither the subject's current key nor one this device verified earlier and kept → `invalid`; under a retired
  * key → `lapsed`, whatever else; expired or revoked → `lapsed`; else `valid`.
  *
  * Spec: M§6.2 "How a delegation stands" (2.0, spec-gap 228); vectors README, `leaf-delegation` — `binds` not
- * true (absent included) is `invalid`; `binds`, `expired` and `revoked` are true only as the JSON value `true`.
+ * true (absent included) is `invalid`; `binds`, `expired` and `revoked` are true only as the JSON value `true`;
+ * M§6.2 "A leaf whose document is not held" (2.0, spec-gap 269).
  */
 export function leafDelegation(i: { binds?: unknown; signed_by?: unknown; expired?: unknown; revoked?: unknown }): JsonObject {
   if (i.binds !== true) return { delegation: "invalid" };
+  if (i.signed_by === "unresolved") return { delegation: "unresolved" };
   if (i.signed_by !== "current" && i.signed_by !== "retired") return { delegation: "invalid" };
   if (i.signed_by === "retired") return { delegation: "lapsed" };
   if (i.expired === true || i.revoked === true) return { delegation: "lapsed" };
   return { delegation: "valid" };
+}
+
+/** How long a device waits for a document, in seconds. Spec: M§6.2 (2.0, spec-gap 269; RECOMMENDED) */
+const DOCUMENT_WAIT_S = 86_400;
+
+/**
+ * What a device does with the items it keeps because a leaf's document is not held: `process` them in order once every
+ * document they wait for is held, however late; `wait`; or, `max_wait_s` after the first of them was kept, `judge`
+ * the leaf without the document, by the keys the device kept (`leafDelegation` with `retired` or `unknown`).
+ *
+ * Spec: M§6.2 "A leaf whose document is not held" (2.0, spec-gap 269); vectors README, `document-wait` — a `now`
+ * before `since` is no time passed.
+ */
+export function documentWait(i: { since: number; now: number; resolved?: unknown; max_wait_s?: number }): { then: "process" | "wait" | "judge" } {
+  if (i.resolved === true) return { then: "process" };
+  const waited = Math.max(0, i.now - i.since);
+  return { then: waited < (i.max_wait_s ?? DOCUMENT_WAIT_S) ? "wait" : "judge" };
 }
 
 /** Spec: M§5.7 (spec-gap 53) — a registration belongs to the identity: `left` only when no leaf of it remains. */

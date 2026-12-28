@@ -202,6 +202,8 @@ function messaging(v: Vector): Json | undefined {
       return checkRenewal(i as never, v.context as unknown as ReceiverContext);
     case "delegation-renewal-send":
       return renewalDue(i as never, (v.context as { now: number }).now);
+    case "document-wait":
+      return rules.documentWait(i as never);
     case "leave-proposals":
       return rules.leaveProposals(i as never);
     case "standalone-proposal":
