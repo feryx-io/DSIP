@@ -8415,5 +8415,26 @@ profile (§22).
 What (a) does not settle: a device that joins and never comes online again stays a leaf without a path. Each costs every commit
 about 1,200 bytes until somebody removes it.
 
-To measure before (a) is decided: a group of 300 and of 1,000 devices of which a part never update; what a commit costs a phone
-in time and in traffic; and how the hub's order of commits (M§6.5) holds when many devices update after a large add.
+**(a) measured** in the same way, adds without a path, and the devices named updating once as they join:
+
+| Devices | Updated once | Update, by the adder | Remove, by the adder | Largest update on joining | Ratchet tree |
+|---|---|---|---|---|---|
+| 300 | 4 of 5 | 42,452 | 46,023 | 55,520 | 5,844,399 |
+| 300 | 1 in 8 | 47,204 | 59,091 | 55,520 | 5,581,395 |
+| 1,000 | 1 in 2 | 44,860 | 51,995 | 57,928 | 19,407,239 |
+| 1,000 | 1 in 8 | 49,612 | 61,499 | 57,928 | 18,604,277 |
+| 4,000 | 1 in 32 | 80,566 | 120,967 | 117,396 | 73,373,171 |
+| 8,000 | 1 in 64 | 119,804 | **198,221** | **194,650** | 146,265,118 |
+
+So the commits of 1,000 devices fit with room, even when seven in eight never update. The last two rows have few devices updating
+because the measurement takes long; more of them make commits smaller, as the rows of 1,000 show. They were added 64 and 128 to a
+commit, and a device updating before its batch has done so pays for the rest of the batch.
+
+What (a) leaves is not the size of a commit but how much there is of it. On a desktop processor a member took a commit of 1,000 devices in
+0.3 s and of 8,000 in 1.7 s, and joining took 0.8 s and 5.3 s after a download of 18.6 MB and 146 MB. A delegation lasts 30 days at most
+(§7.4) and is renewed by an Update in every group (M§6.2), so 8,000 devices make at least 267 commits a day, each to every
+device. One group serves some hundreds of devices, perhaps a thousand. A channel of thousands of people wants another construction,
+which is a gap of its own.
+
+To measure before (a) is decided: what a commit costs a phone in time and in traffic, and how the hub's order of commits (M§6.5)
+holds when many devices update after a large add.
