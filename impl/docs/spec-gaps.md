@@ -8468,8 +8468,7 @@ channel is of this kind, and MUST NOT turn a group into one without its members 
 
 **Proposed construction**
 
-1. **The channel** is described by an object its owner signs: its id, name, owner, key service, store, and who may write (all members, or
-   those named). It carries a version that only goes up. A channel for announcements is one with few writers.
+1. **The channel** is described by an object its owner signs: its id, name, owner, key service, store, and its rules (8). It carries a version that only goes up. A channel for announcements is one with few writers.
 2. **The key** is 32 random bytes with an id. The key service is an identity with a device of its own, named to every member as a
    recorder is (C§5). A device asks it for a key by id; the service checks the device's delegation (§7.4) and its identity's
    membership, and answers with the key sealed (HPKE, §10.4) to the device's own key agreement key, the `#ka` of its key record
@@ -8487,11 +8486,20 @@ channel is of this kind, and MUST NOT turn a group into one without its members 
 6. **History.** The key service gives a new member the older keys as far back as the channel allows.
 7. **Not sent:** `delivered` receipts and activity. How far a user has read goes to their personal group (M§10.5). Files are
    blobs as in M§8.4.
+8. **Who may write** is a rule of the channel, which its owner changes by signing a new version: all members, the identities it
+   names, or those with a role it names, such as the members of a department. Rules of the same form say who may reply and who may
+   react; without them, whoever may write. A role is shown by a credential that the owner, or a service it names for this, signs for an
+   identity: the role and an end of validity, some days away. The writer's device sends it with the message. So nobody edits a
+   channel when a person changes department, and readers check a writer without being given the list of who has the role.
+   The store judges a message when it takes it, by the newest version it holds. A reader judges it by the version the message
+   names, so what somebody wrote while they might stays valid afterwards.
 
 To settle before any text:
 
 - **A store that lies.** In a group every member follows the same commits. Here a store can leave out a message, or show two readers
   different ones, unseen. A message that names the `seq` and digest of the last one its writer saw would show it.
+- **A writer who no longer may** can name an old version of the channel. The store refuses that; a store that is in league with
+  them does not, and a reader cannot tell from the message alone. The same is so of a role credential until it ends.
 - **Mentions.** The store cannot know whom to wake. The writer can name the mentioned identities to it in clear, which tells it who is
   mentioned and nothing of what is said.
 - **Reactions** by thousands of people: each a message, or counted, and by whom.
