@@ -8410,8 +8410,7 @@ tree, which RFC 9420 does not provide for; **(f)** leave it, and let a hub's cap
 **Chosen: (a) and (f).** Neither changes the wire. M§7.3 says in place of its sentence that a group is bounded by what a commit and the tree
 take, with the figures; a hub SHOULD advertise its cap. A client that cannot make a commit fit asks another member's device to make
 it, or says that the group is full, and does not leave a removal undone in silence. **(d)** is decided once groups of thousands are
-wanted, with a measurement of a large group in use. Channels with few writers are better served by the Verified Broadcast
-profile (§22).
+wanted, with a measurement of a large group in use. Channels of thousands are spec-gap 273.
 
 What (a) does not settle: a device that joins and never comes online again stays a leaf without a path. Each costs every commit
 about 1,200 bytes until somebody removes it.
@@ -8439,3 +8438,66 @@ which is a gap of its own.
 
 To measure before the text is written, for the size past which an Add carries no path and for the wait: what a commit costs a phone in time and in traffic, and how the hub's order of commits (M§6.5)
 holds when many devices update after a large add.
+
+## 273. M§2.2, M§6, M§12, M§19 — a channel of thousands of people
+
+**Found** 2026-12-28, measuring groups for spec-gap 272. **Direction decided (2026-12-28, user): one key for the channel. The rest
+is a proposal.**
+
+"Groups are the unit of encryption" (M§2.2), and a group serves some hundreds of devices. An organization has channels of thousands of
+people, most of whom only read. As one group, 4,000 people with two devices each are 8,000 leaves: 146 MB to join, and at least
+267 commits a day for renewed delegations alone, each to every device (spec-gap 272). Every message also goes to every
+device, whether or not anybody opens the channel. The Verified Broadcast profile (§22) is no way out: it describes live
+media streams and carries no messages.
+
+Choices considered:
+
+- **(a)** One group, with the remedies of spec-gap 272. The size of a commit is mended, their number and the tree are not.
+- **(b)** One symmetric key for the channel, which a service of the channel's owner gives to each member's device. Messages are stored once and
+  fetched.
+- **(c)** The writers in a group, whose exporter makes the readers' key. The service of (b) is still needed for the readers, who can
+  open everything the writers send, so the group protects nothing more.
+- **(d)** A key for each writer, sealed to every device. A writer's first message costs one sealing for each device: some 10 MB for 8,000.
+- **(e)** A server that reads the messages. It gives up what the profile is for.
+
+**Chosen: (b).** M§12 already does this for one identity: a key its devices share, and records kept at a mailbox and fetched.
+
+**What it gives up, to be stated to users.** Whoever gets a channel key opens every message under it, and there is no recovery
+until the key changes: neither the forward secrecy nor the healing of MLS. The key service can read the channel. A client MUST show that a
+channel is of this kind, and MUST NOT turn a group into one without its members being told.
+
+**Proposed construction**
+
+1. **The channel** is described by an object its owner signs: its id, name, owner, key service, store, and who may write (all members, or
+   those named). It carries a version that only goes up. A channel for announcements is one with few writers.
+2. **The key** is 32 random bytes with an id. The key service is an identity with a device of its own, named to every member as a
+   recorder is (C§5). A device asks it for a key by id; the service checks the device's delegation (§7.4) and its identity's
+   membership, and answers with the key sealed (HPKE, §10.4) to the device's own key agreement key, the `#ka` of its key record
+   (§7.2). Devices ask when they meet a key id they do not hold, so a new key costs nothing to those who are not reading.
+3. **A message** is a content object (M§8.1) with the channel id, the key id and the channel's version in it, signed by the
+   writer's device, then encrypted under a key derived from the channel key and the message id. The signature is inside, so
+   that a holder of the channel key cannot write as another member, and names the channel, so that nobody can move a
+   message to another. A reader checks the signature, the delegation and that the writer may write.
+4. **The store** gives each message its `seq`, keeps one copy, and serves devices of members by cursor, as `sync` does (M§5.4). It
+   refuses a deposit from an identity that may not write. It holds no key. To devices that ask, it says that a channel has something new,
+   not what, and says it once for many messages.
+5. **A new key** is made when a member leaves or is removed, when a device is revoked, and at some interval in any case. Writers
+   use the newest one they know of, and the store refuses a message under one that was replaced. Until a removal reaches both
+   services the leaver still reads; after it, the store no longer serves them, whichever keys they kept.
+6. **History.** The key service gives a new member the older keys as far back as the channel allows.
+7. **Not sent:** `delivered` receipts and activity. How far a user has read goes to their personal group (M§10.5). Files are
+   blobs as in M§8.4.
+
+To settle before any text:
+
+- **A store that lies.** In a group every member follows the same commits. Here a store can leave out a message, or show two readers
+  different ones, unseen. A message that names the `seq` and digest of the last one its writer saw would show it.
+- **Mentions.** The store cannot know whom to wake. The writer can name the mentioned identities to it in clear, which tells it who is
+  mentioned and nothing of what is said.
+- **Reactions** by thousands of people: each a message, or counted, and by whom.
+- **Who may run the key service** when the owner is a person and not an organization; and one for each side when two
+  organizations share a channel.
+- **Moving** a group that has outgrown its construction, and the size at which a client proposes it.
+- **Signatures** are large: a composite signature (§10.2) is about 3.4 KB, on every message, and its writer's delegation and key records have
+  to be had once.
+- **Where it is written:** a profile of its own beside Messaging 2.0. A client without it is not affected.
