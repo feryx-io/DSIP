@@ -1,0 +1,39 @@
+{
+  "vector": "media-binding/hold-false-on-one",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "false is no mark.",
+  "spec_ref": [
+    "§12.8",
+    "B§5.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "hold",
+    "media": [
+      {
+        "type": "audio",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:audio/opus"
+          }
+        ],
+        "hold": false
+      },
+      {
+        "type": "video",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:video/h264"
+          }
+        ],
+        "hold": true
+      }
+    ]
+  },
+  "expect": {
+    "holds": false
+  }
+}

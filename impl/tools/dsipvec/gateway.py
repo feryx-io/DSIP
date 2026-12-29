@@ -208,6 +208,7 @@ class GatewayCall:
         self.sip = "idle"      # calling → early → confirmed → terminated
         self.answered = False
         self.cancelled = False
+        self.dsip_inactive = False  # the DSIP side holds with `inactive` (G§6)
 
     def step(self, ev: dict) -> list[dict]:
         out: list[dict] = []
@@ -235,6 +236,7 @@ class GatewayCall:
                 out.append({"sip": {"response": r["status"], "q850": r.get("q850"), "reason_header": r["reason_header"]}})
             elif t == "update":
                 direction = m.get("direction", "sendrecv")
+                self.dsip_inactive = bool(m.get("hold")) and direction == "inactive"
                 out.append({"sip": {"request": "re-INVITE", "direction": direction}})
             elif t == "info":
                 # G§9 (spec-gap 70): DTMF crosses as `info` about media:dtmf, only while the call is up;
@@ -342,7 +344,9 @@ class GatewayCall:
                 out.append({"sip": {"response": 603}})   # round one: no transfer
             elif s.get("request") == "re-INVITE":
                 direction = s.get("direction", "sendrecv")
-                out.append({"dsip": {"local": "update", "direction": direction}})
+                # G§6 "Hold" (spec-gap 270); an `inactive` while the DSIP side is itself `inactive` tells nothing of the trunk
+                hold = direction == "sendonly" or (direction == "inactive" and not self.dsip_inactive)
+                out.append({"dsip": {"local": "update", "direction": direction, **({"hold": True} if hold else {})}})
             else:
                 out.append({"ignore": f"sip {s}"})
         elif ev.get("timer") == "C":

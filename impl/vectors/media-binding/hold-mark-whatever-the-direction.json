@@ -1,0 +1,29 @@
+{
+  "vector": "media-binding/hold-mark-whatever-the-direction",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "The mark says it, not the direction.",
+  "spec_ref": [
+    "§12.8",
+    "B§5.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "hold",
+    "media": [
+      {
+        "type": "audio",
+        "direction": "sendrecv",
+        "codecs": [
+          {
+            "id": "codec:audio/opus"
+          }
+        ],
+        "hold": true
+      }
+    ]
+  },
+  "expect": {
+    "holds": true
+  }
+}

@@ -121,6 +121,13 @@ def vectors() -> list[dict]:
     upd = session_msg("update", "upd", sid, BPH, APH, NOW + 60, answered_by="user",
                       media=[{"type": "video", "direction": "sendrecv", "codecs": [{"id": "codec:video/h264"}]}])
     out.append(pv("update-valid-escalation", "update", "Screening → user escalation update with video offer.", ["§12.8", "§14.4"], upd))
+    # §12.8 "Hold" (spec-gap 270)
+    held = [{"type": "audio", "direction": "sendonly", "hold": True, "codecs": [{"id": "codec:audio/opus"}]},
+            {"type": "video", "direction": "inactive", "hold": True, "codecs": [{"id": "codec:video/h264"}]}]
+    out.append(pv("update-hold", "update", "A hold: every descriptor marked, the audio sendonly, the video inactive.", ["§12.8"], {**upd, "media": held}))
+    for v, name in (("true", "string"), (1, "number"), (None, "null")):
+        out.append(pv(f"update-hold-{name}", "update", f"The mark is a boolean: a {name} is not one.", ["§12.8"],
+                      {**upd, "media": [{**held[0], "hold": v}]}, ok=False))
     out.append(pv("update-no-media", "update", "update MUST carry a media offer.", ["§12.8"],
                   {k: v for k, v in upd.items() if k != "media"}, ok=False))
     info = session_msg("info", "info", sid, BPH, APH, NOW + 6, about="transport:webrtc",

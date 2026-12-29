@@ -251,6 +251,9 @@ Escalation — adding video, or a screener moving from `recvonly` to `sendrecv` 
 appends `m=` sections; `media[]` order in the descriptor MUST follow `m=` order (§2.1), so
 already-negotiated media keep their index and `sdp_mid`.
 
+**Hold** *(2.0, spec-gap 270)*. A hold (Core §12.8) changes the direction of the existing `m=` sections; none is removed, and ICE
+and DTLS go on. A party whose hold was rejected rolls back its description (§5.2) and still sends nothing from its devices.
+
 ### 5.4 ICE restart: unsupported in 1.0
 
 An `update` whose SDP changes `ice-ufrag`/`ice-pwd` on any `m=` section is an ICE restart.

@@ -2,7 +2,7 @@
 
 **Status:** Companion profile to DSIP 2.0 — normative 1.0 for a conformant DSIP↔SIP gateway
 (conformance piece `DSIP Gateway Profile 1.0`, §24.4). **Conformance:** the `gateway/` category of the DSIP vector suite
-(`impl/vectors/gateway/`, 66 vectors; the Python harness, the Rust reference implementation and an independent
+(`impl/vectors/gateway/`, 72 vectors; the Python harness, the Rust reference implementation and an independent
 TypeScript implementation agree on every one) pins the reason tables (G§4), SDP
 mapping (G§6), caller claims (G§5), the downgrade rule (G§7) and the controller state machine
 (G§3). Resolves gateway spec-gaps 23–29, revised in place for 78 and 79 (`impl/docs/spec-gaps.md`).
@@ -203,6 +203,10 @@ re-derived per side.
 - **DSIP selection → trunk m= lines:** the negotiated codecs and direction become the SIP leg's
   offer/answer. The gateway transcodes when the two sides' codecs differ (Opus 48 kHz ⇄ G.711
   8 kHz / G.722 16 kHz), Opus↔Opus when the trunk offers Opus.
+- **Hold** *(2.0, spec-gap 270)*. A hold on either side is carried to the other. A marked `update` (§12.8) becomes a re-INVITE with
+  the same direction. A re-INVITE that is `sendonly` or `inactive` becomes an `update` with that direction, marked; one that is
+  `sendrecv` or `recvonly` carries no mark. SIP cannot say whose hold an `inactive` is: while the DSIP side holds with
+  `inactive`, an `inactive` re-INVITE is carried without the mark. Music either side plays is audio of the call, and crosses.
 
 ## G§7 Trust downgrade (§6.3)
 
