@@ -761,6 +761,36 @@ def vectors() -> list[dict]:
                          step({"recv": msg("bye", "bye", BPH, sid, NOW + 86510, reason="user.hangup")},
                               [MEDIA("stop"), UI("ended", reason="user.hangup")], **{sid: sess("initiator", "ENDED")}),
                      ]))
+    out.append(trace("hold-ends-when-we-hang-up", "Ending a held call ourselves is no different: media stop covers what was played, and nothing of the hold is left.",
+                     ["§12.8"], ALICE_SELF, initiator_to_active(sid) + [
+                         step(do_upd(u1, hold=True, hold_audio=True), [upd(BPH, u1, True), OFF], **A(ob(u1), "self")),
+                         step(got_ans("ua1", BPH, NOW + 102, u1), [APPLY, PLAY], **A(None, "self")),
+                         step({"local": "hangup", "session": sid},
+                              [{"send": {"type": "bye", "to": BPH, "session": sid, "reason": "user.hangup"}}, MEDIA("stop")], **{sid: sess("initiator", "ENDED")}),
+                     ]))
+    out.append(trace("hold-again-with-other-audio",
+                     "We hold and play; a further hold that plays something too changes nothing we send; one that plays nothing offers inactive, so what we play stops when it goes out, not when it is answered.",
+                     ["§12.8"], ALICE_SELF, initiator_to_active(sid) + [
+                         step(do_upd(u1, hold=True, hold_audio=True), [upd(BPH, u1, True), OFF], **A(ob(u1), "self")),
+                         step(got_ans("ua1", BPH, NOW + 102, u1), [APPLY, PLAY], **A(None, "self")),
+                         step(do_upd(u2, hold=True, hold_audio=True), [upd(BPH, u2, True)], **A(ob(u2), "self")),
+                         step(got_ans("ua2", BPH, NOW + 103, u2), [APPLY], **A(None, "self")),
+                         step(do_upd(u3, hold=True), [upd(BPH, u3, True), QUIET], **A(ob(u3), "self")),
+                         step({"recv": msg("reject", "r3", BPH, sid, NOW + 104, reason="media.unsupported", in_reply_to=u3)},
+                              [UI("update_rejected", reason="media.unsupported")], **A(None, "self")),
+                         step(do_upd(u4, hold=True, hold_audio=True), [upd(BPH, u4, True)], **A(ob(u4), "self")),
+                         step(got_ans("ua4", BPH, NOW + 105, u4), [APPLY, PLAY], **A(None, "self")),
+                     ]))
+    out.append(trace("hold-by-the-peer-ends-with-an-answer",
+                     "A holder's answer has the mark. An answer of the peer's without it says that the peer holds no more, as an update of its would.",
+                     ["§12.8"], ALICE_SELF, initiator_to_active(sid) + [
+                         step({"recv": msg("update", "u1", BPH, sid, NOW + 101, hold=True)}, [UI("update_offered")], **A(ib(u1))),
+                         step(do_ans(u1), [ans(BPH, u1), APPLY, OFF, HELD], **A(None, "peer")),
+                         step(do_upd(u2), [upd(BPH, u2)], **A(ob(u2), "peer")),
+                         step(got_ans("ua2", BPH, NOW + 103, u2, hold=True), [APPLY], **A(None, "peer")),
+                         step(do_upd(u3), [upd(BPH, u3)], **A(ob(u3), "peer")),
+                         step(got_ans("ua3", BPH, NOW + 104, u3), [APPLY, ON, UNHELD], **A()),
+                     ]))
     out.append(trace("hold-refused-while-an-update-is-outstanding",
                      "One update at a time: a hold asked for while another update is outstanding is refused here, and the call is not held; the client asks again.",
                      ["§12.8"], ALICE_SELF, initiator_to_active(sid) + [

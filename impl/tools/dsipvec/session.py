@@ -493,6 +493,7 @@ class Endpoint:
                 # Impl: ENDING is collapsed into ENDED — local teardown is synchronous in this engine.
                 self.stop_all(s)
                 s.outstanding = None
+                s.holds = s.held = s.playing = False
                 # B§8: the media layer ends a failed path with `media.failed`; default is user.hangup
                 self.send(type="bye", to=s.peer, session=s.id, reason=ev.get("reason") or "user.hangup")
                 self.emit({"media": "stop"})
@@ -547,6 +548,7 @@ class Endpoint:
                 s.update_hold = hold
                 if hold:  # "Hold" rule 2: at once, whatever becomes of the update; a resume waits for its answer
                     s.hold_audio = bool(ev.get("hold_audio"))
+                    s.hold_audio_agreed = s.hold_audio_agreed and s.hold_audio  # rule 4: `inactive` offered stops it now
                     self.set_hold(s, True, s.held)
                 s.outstanding = {"id": ev["id"], "direction": "outbound"}
                 s.update_expires_at = self.now + ev.get("validity", 30)  # §12.9: the update's validity, 30 s by default

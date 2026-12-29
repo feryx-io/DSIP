@@ -206,7 +206,8 @@ re-derived per side.
 - **Hold** *(2.0, spec-gap 270)*. A hold on either side is carried to the other. A marked `update` (§12.8) becomes a re-INVITE with
   the same direction. A re-INVITE that is `sendonly` or `inactive` becomes an `update` with that direction, marked; one that is
   `sendrecv` or `recvonly` carries no mark. SIP cannot say whose hold an `inactive` is: while the DSIP side holds with
-  `inactive`, an `inactive` re-INVITE is carried without the mark. Music either side plays is audio of the call, and crosses.
+  `inactive` (by the last `update` that came from it, whatever the trunk made of the re-INVITE), an `inactive` re-INVITE is
+  carried without the mark. Music either side plays is audio of the call, and crosses.
 
 ## G§7 Trust downgrade (§6.3)
 

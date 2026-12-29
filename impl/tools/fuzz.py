@@ -487,6 +487,8 @@ def gen_endpoint(r: random.Random):
             m = {"type": "answer", "id": mid(), "from": peer, "session": sid, "answered_by": r.choice(["user", "screening", "butler"])}
             if r.random() < 0.3:
                 m["in_reply_to"] = r.choice(upd)
+                if r.random() < 0.4:
+                    m["hold"] = True  # §12.8 "Hold" (spec-gap 270)
             ev.append({"recv": m})
         elif x < 0.50:
             m = {"type": "reject", "id": mid(), "from": peer, "session": r.choice(sessions + intro_ids), "reason": r.choice(REASONS)}
@@ -502,7 +504,8 @@ def gen_endpoint(r: random.Random):
         elif x < 0.67:
             upd.append(mid())  # a received update has an id of its own; later replies may name it
             ev.append({"recv": {"type": "update", "id": upd[-1], "from": peer, "session": sid,
-                                **({"answered_by": "user"} if r.random() < 0.3 else {})}})
+                                **({"answered_by": "user"} if r.random() < 0.3 else {}),
+                                **({"hold": True} if r.random() < 0.4 else {})}})
         elif x < 0.71:
             ev.append({"recv": {"type": "info", "id": mid(), "from": peer, "session": sid,
                                 "about": r.choice(["transport:webrtc", "media:dtmf", "x-vendor:thing"])}})
@@ -517,7 +520,8 @@ def gen_endpoint(r: random.Random):
         elif x < 0.92:
             y = r.random()
             if y < 0.5:
-                ev.append({"local": "update", "session": sid, "id": r.choice(upd)})
+                hold = r.choice([{}, {"hold": True}, {"hold": True, "hold_audio": True}])
+                ev.append({"local": "update", "session": sid, "id": r.choice(upd), **hold})
             elif y < 0.8:
                 ev.append({"local": "answer_update", "session": sid, "in_reply_to": r.choice(upd)})
             else:

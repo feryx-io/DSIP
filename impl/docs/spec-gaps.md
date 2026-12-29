@@ -8335,7 +8335,11 @@ trunk's hold in both directions. To settle with them: what a receiver makes of a
   answered exchange. A hold that lost a glare is told in the `answer` to the update that won.
 - **At a gateway,** an `inactive` from the trunk while the DSIP side holds with `inactive` carries no mark: SIP has no way to say whose it is.
 
-Vectors: `state/hold-*` (11), `media-binding/hold-*` (6), `payload/update-hold*` (4), `gateway/trace-hold-*` (3) and
+- **Two readings differed in the second implementation,** and are settled by vectors: a further hold without audio stops what is played when it
+  is sent (`hold-again-with-other-audio`), and an `answer` without the mark ends the hold the receiver knew of
+  (`hold-by-the-peer-ends-with-an-answer`).
+
+Vectors: `state/hold-*` (14), `media-binding/hold-*` (6), `payload/update-hold*` (4), `gateway/trace-hold-*` (3) and
 `gateway/trace-inbound-refer-and-hold`, whose update now carries the mark.
 
 ## 271. §15, §19.2 — settings an organization makes for its identities
