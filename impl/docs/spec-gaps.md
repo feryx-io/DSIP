@@ -8509,3 +8509,28 @@ To settle before any text:
 - **Signatures** are large: a composite signature (§10.2) is about 3.4 KB, on every message, and its writer's delegation and key records have
   to be had once.
 - **Where it is written:** a profile of its own beside Messaging 2.0. A client without it is not affected.
+
+## 274. M§14.1, M§6.2 — first contact from an identity whose document is not held
+
+**Found** 2026-12-28, messaging between two `did:web` identities on different servers. **Proposed; not yet in the spec's text or the
+vectors.**
+
+M§14.1 has a device verify the signature of a delivered introduction or grant, and the binding of its signer to `from`. When
+`from` is a `did:web`, the binding is under a key of its document, which the device has usually never needed before: a
+stranger's introduction is the first it hears of them. The text does not say what the device does then. One that judges with
+what it holds drops the item, and it is lost, since the mailbox has handed it over. Spec-gap 269 settled this for the leaves of
+a group only.
+
+Choices considered: **(a)** fetch before judging, and hold up the mailbox's delivery until the fetch ends; **(b)** keep the item, go
+on, and judge it when the document is there; **(c)** leave the item unacknowledged at the mailbox, where it holds up what comes
+after it.
+
+**Proposed: (b), as for a leaf.** The device MUST ask for the document by the identity's method before it judges the item. It
+keeps the item with its state, across restarts, and acknowledges it once it is stored. It asks again with the backoff of a
+blob's retries (M§8.4), for at most 86,400 s (`check: "document-wait"`), and then judges with what it holds, which refuses an
+item whose signer it still cannot verify. What can be judged without the document (the item's size, and the envelope's signature
+when its signer's key is known) is judged first, and no document is asked for when that fails. Nothing else waits behind the
+item. How many are kept is bounded (RECOMMENDED: 64, the oldest gives way). A user is told of a request only once it is verified.
+
+No wire change. `dsip-messaging-device` (dsip-rs) does this, with tests; `impl-ts` has no device that receives first contact from a
+mailbox. The wait itself is pinned by `messaging/document-wait-*`.
