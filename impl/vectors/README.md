@@ -1025,7 +1025,9 @@ the group left (spec-gap 128) is tested for `view.group` the same way, first (`m
 tested against the hub's old epoch and roster. The trace has no first GroupInfo of a group: its hub always has a view.
 A refused deposit of any class changes nothing in the snapshot. Device lists in `roster` are sorted. An `ack` is taken only for the
 head of that identity's queue (a welcome's with `class: welcome`); anything else changes nothing. Fan-out to an identity
-the commit brought in waits for its welcome's acknowledgement; a member gaining a device gets the commit *and* a welcome —
+the commit brought in waits for its welcome's acknowledgement; every identity the
+commit's Adds name gets one welcome, also for a device the roster had already (spec-gap 267; whether MLS admits such an Add is
+`valid`'s to say), and none by an external commit; a member gaining a device gets the commit *and* a welcome —
 its queue is not held, on a retry or after a restart either, and its welcome's acknowledgement re-sends nothing: only an
 identity with no registration yet was waiting — and an acknowledgement from one still waiting moves its queue but sends
 nothing (spec-gap 87).

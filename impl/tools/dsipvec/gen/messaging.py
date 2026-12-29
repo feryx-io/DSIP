@@ -767,6 +767,24 @@ def hub_vectors():
                           [acc(BPH, "readd-bla", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), fan(BOB, 1, "welcome")],
                           hs(2, 2, RB3, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
                      ]))
+    out.append(trace("hub-commit-adds-a-device-the-group-has-sends-welcome",
+                     "A hub goes by the Adds of the commit, never by which devices are new to its roster: an Add of a device that is in "
+                     "its roster already, with no Remove beside it, sends the welcome too, and leaves the roster as it is (spec-gap 267).",
+                     refs + ["M§6.7"], "hub-trace", hub_ctx(kind="group", roster=RB3), [
+                         (dep("add-bla-again", BPH, BOB, "handshake", 1,
+                              commit={"adds": [{"identity": BOB, "device": BLA}], "removes": []}),
+                          [acc(BPH, "add-bla-again", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), fan(BOB, 1, "welcome")],
+                          hs(2, 2, RB3, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
+    out.append(trace("hub-commit-adds-its-own-sender-sends-welcome",
+                     "The same when the device added is the one that commits: only an external commit sends no welcome to its own "
+                     "sender, and this is an ordinary one (spec-gap 267).",
+                     refs + ["M§6.7"], "hub-trace", hub_ctx(kind="group", roster=RB3), [
+                         (dep("add-self", BPH, BOB, "handshake", 1,
+                              commit={"adds": [{"identity": BOB, "device": BPH}], "removes": []}),
+                          [acc(BPH, "add-self", 1), fan(ALICE, 1, "handshake"), fan(BOB, 1, "handshake"), fan(BOB, 1, "welcome")],
+                          hs(2, 2, RB3, {ALICE: [1], BOB: [1]}, welcomes={BOB: [1]})),
+                     ]))
     out.append(trace("hub-add-other-identitys-device-refused",
                      "Adding a device to another member identity is reserved to that identity's own devices.",
                      ["M§7.3"], "hub-trace", hub_ctx(kind="group"), [

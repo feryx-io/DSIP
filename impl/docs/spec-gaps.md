@@ -8230,6 +8230,10 @@ Vector (hand-authored): `messaging/hub-commit-removes-and-adds-the-same-device-s
 (`messaging/hub-commit-readds-existing-device-no-welcome` is, whatever its name says, a commit with no Adds.) The fuzz
 target `hub` now makes such commits.
 
+**2026-12-29:** the fuzz target found that the second implementation still sent none for an Add, without a Remove, of a device its roster
+had. The text covers it ("A hub goes by the Adds of the commit"). Vectors (hand-authored):
+`messaging/hub-commit-adds-a-device-the-group-has-sends-welcome`, `messaging/hub-commit-adds-its-own-sender-sends-welcome`.
+
 ## 268. M§8.4 — which attachments a device fetches without its user
 
 **Found** 2026-12-28, reading what the clients fetch as messages arrive. **Decided (2026-12-28, user).**
