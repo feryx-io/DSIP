@@ -2,7 +2,7 @@
  * The hub: one ordering authority per group.
  *
  * Spec: M§6.5 (authenticate depositors, order commits, bound staleness, sequence, fan out in
- * order, welcomes queued — spec-gaps 34, 50, 59, 66), M§6.8 (external joins, spec-gap 62), M§7.3
+ * order, welcomes queued — spec-gaps 34, 50, 59, 66, 267), M§6.8 (external joins, spec-gap 62), M§7.3
  * (device-ownership rule on the public commit), M§6.5 rules 1 and 3 (a deposit of any class only from a device that
  * has a leaf now; an application message of the epoch before only from one that also had a leaf then, spec-gap 223), M§7.4 (moving the group, spec-gap 60), M§9.3
  * (idempotent re-deposits), M§11.2 (ephemeral is forwarded, never stored), M§7.1 (a personal group gains no leaf
@@ -289,11 +289,13 @@ export class Hub implements Machine {
       }
       for (const leaf of d.commit.adds) {
         const devices = (roster[leaf.identity] ??= []);
-        if (devices.includes(leaf.device)) continue;
-        devices.push(leaf.device);
-        devices.sort(byCodePoint);
-        // spec-gap 50: every identity that gains a device the group did not have gets a welcome —
-        // except by external commit, where the joiner joined by its own commit
+        if (!devices.includes(leaf.device)) {
+          devices.push(leaf.device);
+          devices.sort(byCodePoint);
+        }
+        // rule 5 (spec-gap 50; 2.0, spec-gap 267): every identity the commit adds a device of gets a welcome, whether
+        // or not the roster had the device: "A hub goes by the Adds of the commit". Not by external commit, where the
+        // joiner joined by its own commit
         if (!d.commit.external && !welcomed.includes(leaf.identity)) welcomed.push(leaf.identity);
         if (!recipients.includes(leaf.identity) && !d.commit.external && !joined.includes(leaf.identity)) joined.push(leaf.identity);
       }
