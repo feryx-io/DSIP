@@ -3,7 +3,7 @@
  * races, glare, renegotiation and first contact.
  *
  * Spec: §12.2 (who may send a session's messages), §12.4 (state machine), §12.5 (cancel/answer race), §12.6 (glare), §12.7 (forking, as the
- * initiator sees it), §12.8 (renegotiation), §12.9 (timers), §12.10 (progress), §12.12 (info),
+ * initiator sees it), §12.8 (renegotiation, hold), §12.9 (timers), §12.10 (progress), §12.12 (info),
  * §19.4 (first contact), P§12.3–P§12.5 (presence keys in the grants issued and held, rotation, re-granting).
  *
  * Every message reaching this engine has already passed signature, replay and shape checks
@@ -36,8 +36,11 @@ interface Session {
   /** Responder: the invite's `expires_at`. */
   inviteExpires?: number;
   outstanding: { id: string; direction: "outbound" | "inbound" } | null;
+  /** The outstanding update says that its sender holds the call: every descriptor in it is marked (§12.8 "Hold"). */
+  updateHolds?: boolean;
   /** The outstanding update's `expires_at`: unanswered then, it lapses (§12.8 rule 7). */
   updateExpires?: number;
+  hold: Hold;
   media: boolean;
   /** Consecutive `queued` progresses (§12.10). */
   requeues: number;
@@ -47,6 +50,34 @@ interface Session {
   answered?: boolean;
   /** Responder: a message from the initiator has arrived since our answer (§12.5 rule 2). */
   initiatorSpoke: boolean;
+}
+
+/**
+ * Who holds a call, and what we play while we do.
+ *
+ * Spec: §12.8 "Hold" (2.0, spec-gap 270) — each party's hold is its own (rule 5)
+ */
+interface Hold {
+  /** We hold: from the sending of our `update` that holds until one of ours without the mark is answered (rule 2). */
+  self: boolean;
+  /** The peer holds, as it said in the last answered exchange (rule 3). */
+  peer: boolean;
+  /** We asked to play something while we hold (rule 4). */
+  audioWanted: boolean;
+  /** An exchange was answered since we asked: the direction is negotiated, so it may play (rule 4). */
+  audioAgreed: boolean;
+}
+
+const NO_HOLD: Hold = { self: false, peer: false, audioWanted: false, audioAgreed: false };
+
+/** While either side holds, neither microphone, camera nor screen is sent. Spec: §12.8 "Hold" rules 2 and 3 */
+function devicesOff(h: Hold): boolean {
+  return h.self || h.peer;
+}
+
+/** What we play is on the wire. Spec: §12.8 "Hold" rules 4 and 5 ("While both hold, neither plays anything") */
+function audioPlays(h: Hold): boolean {
+  return h.self && !h.peer && h.audioWanted && h.audioAgreed;
 }
 
 interface Grant {
@@ -214,6 +245,8 @@ export class Endpoint {
         const s = this.sessions.get(id);
         if (s) {
           sessions[id] = { role: s.role, state: s.state, renegotiating: s.outstanding?.direction === "outbound", outstanding_update: s.outstanding };
+          // vectors README: a session on hold says whose hold it is, one that is not has no such member (§12.8 "Hold")
+          if (devicesOff(s.hold)) (sessions[id] as JsonObject)["hold"] = !s.hold.peer ? "self" : s.hold.self ? "both" : "peer";
         } else {
           // vectors README, "Restart" (§12.9, 2.0, spec-gap 235): a session id it does not hold snapshots as `null`,
           // whether a restart ended it, now or earlier, or it never held it
@@ -288,10 +321,30 @@ export class Endpoint {
     for (const name of ["T-Establish", "T-Ring", "T-Queue", "T-Ring-Local"]) this.stop(name, session);
   }
 
+  /**
+   * Who holds changes, or what we may play: emit what that changes here, in the order of the vectors README
+   * (`hold_audio_stop`, `devices_off` / `devices_on`, `hold_audio_start`, `ui held` / `held_end`).
+   *
+   * Spec: §12.8 "Hold" rules 2–5
+   */
+  private setHold(s: Session, change: Partial<Hold>): void {
+    const was = s.hold;
+    const is = { ...was, ...change };
+    // a hold of ours that has ended takes what we wanted to play with it; the next one asks again
+    if (!is.self) is.audioWanted = false;
+    if (!is.audioWanted) is.audioAgreed = false;
+    s.hold = is;
+    if (audioPlays(was) && !audioPlays(is)) this.emit.push({ media: "hold_audio_stop" });
+    if (devicesOff(was) !== devicesOff(is)) this.emit.push({ media: devicesOff(is) ? "devices_off" : "devices_on" });
+    if (!audioPlays(was) && audioPlays(is)) this.emit.push({ media: "hold_audio_start" });
+    if (was.peer !== is.peer) this.emit.push({ ui: is.peer ? "held" : "held_end" });
+  }
+
   /** End a session: media stops (when running) before the end is surfaced. */
   private end(id: string, s: Session, surface?: string): void {
     s.state = "ENDED";
     s.outstanding = null; // §12.8 rule 6: bye discards a pending update
+    s.hold = NO_HOLD; // §12.8 "Hold" rule 6: the end of the call ends it; `media stop` covers the devices and what we play
     if (s.media) {
       s.media = false;
       this.emit.push({ media: "stop" });
@@ -342,7 +395,7 @@ export class Endpoint {
         // a session id is used once (§12.9): a session this endpoint holds, live or ended, is never overwritten
         if (s) return void this.emit.push({ refused: "invalid-state" });
         const to = e["to"] as string;
-        this.sessions.set(id, { role: "initiator", state: "INVITING", to, outstanding: null, media: false, requeues: 0, initiatorSpoke: false });
+        this.sessions.set(id, { role: "initiator", state: "INVITING", to, outstanding: null, hold: NO_HOLD, media: false, requeues: 0, initiatorSpoke: false });
         // §19.4: the grantee MAY reference a held grant in the invite's `grant` field: only one that admits the
         // invite, i.e. live and carrying `dsip.invite` (spec-gap 151)
         const held = [...this.grantsHeld.entries()].find(
@@ -403,7 +456,18 @@ export class Endpoint {
         s.outstanding = { id: e["id"] as string, direction: "outbound" };
         // §12.9: the update's validity, 30 s unless the trace names one
         s.updateExpires = this.now + (typeof e["validity"] === "number" ? e["validity"] : 30);
-        this.send("update", s.peer!, { session: id, id: e["id"]!, ...("answered_by" in e ? { answered_by: e["answered_by"]! } : {}) });
+        s.updateHolds = e["hold"] === true;
+        this.send("update", s.peer!, {
+          session: id, id: e["id"]!, ...("answered_by" in e ? { answered_by: e["answered_by"]! } : {}), ...(s.updateHolds ? { hold: true } : {}),
+        });
+        if (s.updateHolds) {
+          // §12.8 "Hold" rule 2: we hold from the moment it is sent, whatever becomes of it
+          // Impl: each update that holds says anew whether we want to play something. One that asks again while we
+          // already do keeps what was agreed; one that does not ask (its audio is `inactive`) stops it as it is sent.
+          // `hold_audio` without `hold` means nothing, and a resume leaves the wish as it was until it is answered.
+          const audioWanted = e["hold_audio"] === true;
+          this.setHold(s, { self: true, audioWanted, audioAgreed: audioWanted && s.hold.audioWanted && s.hold.audioAgreed });
+        }
         return;
       case "answer_update":
       case "reject_update": {
@@ -413,8 +477,11 @@ export class Endpoint {
         s.outstanding = null;
         if (verb === "answer_update") {
           // Impl: `answer` requires `answered_by`; a renegotiation answer is the user's unless the event says otherwise
-          this.send("answer", s.peer!, { session: id, answered_by: e["answered_by"] ?? "user", in_reply_to: e["in_reply_to"]! });
+          this.send("answer", s.peer!, { session: id, answered_by: e["answered_by"] ?? "user", in_reply_to: e["in_reply_to"]!, ...(s.hold.self ? { hold: true } : {}) });
           this.emit.push({ media: "apply_update" });
+          // §12.8 "Hold" rule 3: what the peer's update says of its hold counts now that we answer it. Rule 5: our own
+          // answer carries our mark, and selects the direction for what we play
+          this.setHold(s, { peer: s.updateHolds === true, audioAgreed: true });
         } else {
           // §12.8 rule 5: a rejected update leaves the session as it was
           this.send("reject", s.peer!, { session: id, reason: e["reason"]!, in_reply_to: e["in_reply_to"]! });
@@ -890,6 +957,7 @@ export class Endpoint {
       } else {
         if (s.outstanding) this.emit.push({ ui: "update_rejected", reason: "session.glare" });
         s.outstanding = { id: theirs, direction: "inbound" };
+        s.updateHolds = m["hold"] === true; // counts once we answer it (§12.8 "Hold" rule 3)
         // vectors README, "Update expiry": the trace's expires_at, or 30 s after its receipt
         s.updateExpires = typeof m["expires_at"] === "number" ? m["expires_at"] : this.now + 30;
         this.emit.push({ ui: "update_offered" });
@@ -903,7 +971,17 @@ export class Endpoint {
         this.emit.push({ drop: "stale-update-reply" });
       } else {
         s.outstanding = null;
-        this.emit.push(type === "answer" ? { media: "apply_update" } : { ui: "update_rejected", reason: this.reasonOf(m) });
+        if (type === "reject") {
+          // §12.8 rule 5, and "Hold" rule 2: whoever held before still does, and we do if this update was our hold
+          this.emit.push({ ui: "update_rejected", reason: this.reasonOf(m) });
+        } else {
+          this.emit.push({ media: "apply_update" });
+          // §12.8 "Hold" rule 2: our update without the mark, answered, ends our hold. Rule 3: the answer says whether
+          // the peer holds
+          // Impl: an answer without the mark from a peer that held says that it no longer does. Rule 2 has a hold end
+          // with an `update`, but rule 3 takes a party at its last word, and rule 5 has a party that holds mark its answer.
+          this.setHold(s, { self: s.updateHolds === true, peer: m["hold"] === true, audioAgreed: true });
+        }
       }
       return true;
     }
@@ -921,7 +999,7 @@ export class Endpoint {
     const from = m["from"] as string;
     const fresh = (state: State): Session => ({
       role: "responder", state, to: from, peer: from, inviteExpires: m["expires_at"] as number | undefined,
-      outstanding: null, media: false, requeues: 0, initiatorSpoke: false,
+      outstanding: null, hold: NO_HOLD, media: false, requeues: 0, initiatorSpoke: false,
     });
     const existing = this.sessions.get(id);
     const inviter = this.identityOf(from);
