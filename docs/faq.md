@@ -111,6 +111,7 @@ A `did:dsip` address has no domain to go down.
 Yes, as many as you like: a personal `did:dsip` beside a company's `did:web`, for example. Each is an identity of its own,
 with its own keys, devices and contacts, and nothing in DSIP links them. Someone who knows both may still link them, by
 your name or by the network they are used from. Whether an app can hold several at once is up to the app.
+The DSIP app can, from version 0.13.0.
 
 *Spec: §7.1, §7.2.*
 
