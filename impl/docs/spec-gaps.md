@@ -8365,7 +8365,8 @@ looks.
 
 ## 272. M§5.1, M§6.4, M§6.5, M§7.3 — how large a group can be
 
-**Found** 2026-12-28, planning channels for whole organizations; the point spec-gap 200 left open. **Open: a proposal, not decided.**
+**Found** 2026-12-28, planning channels for whole organizations; the point spec-gap 200 left open. **Decided (2026-12-28, user); not yet in the
+spec's text or an implementation.**
 
 M§7.3 says "There is no protocol limit on group size". There is one in effect: a commit is one `mls` value, at most
 `MAX_MLS_BYTES` (131,072). M§5.1 says that commits fit for "about 80 members in the worst case", and nothing says what a client does
@@ -8406,7 +8407,7 @@ Choices, for the tree: **(d)** a leaf that names its delegation by hash, the env
 member who cannot be checked until something else is fetched (compare spec-gap 269); **(e)** a device that joins without the whole
 tree, which RFC 9420 does not provide for; **(f)** leave it, and let a hub's cap on leaves (M§7.3) say what it serves.
 
-**Proposed: (a) and (f) now.** Neither changes the wire. M§7.3 says in place of its sentence that a group is bounded by what a commit and the tree
+**Chosen: (a) and (f).** Neither changes the wire. M§7.3 says in place of its sentence that a group is bounded by what a commit and the tree
 take, with the figures; a hub SHOULD advertise its cap. A client that cannot make a commit fit asks another member's device to make
 it, or says that the group is full, and does not leave a removal undone in silence. **(d)** is decided once groups of thousands are
 wanted, with a measurement of a large group in use. Channels with few writers are better served by the Verified Broadcast
@@ -8436,5 +8437,5 @@ What (a) leaves is not the size of a commit but how much there is of it. On a de
 device. One group serves some hundreds of devices, perhaps a thousand. A channel of thousands of people wants another construction,
 which is a gap of its own.
 
-To measure before (a) is decided: what a commit costs a phone in time and in traffic, and how the hub's order of commits (M§6.5)
+To measure before the text is written, for the size past which an Add carries no path and for the wait: what a commit costs a phone in time and in traffic, and how the hub's order of commits (M§6.5)
 holds when many devices update after a large add.
