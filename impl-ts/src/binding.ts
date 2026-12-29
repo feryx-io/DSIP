@@ -4,7 +4,7 @@
  *
  * Spec: B§2 (transport descriptor), B§2.1 (descriptor/SDP authority), B§2.2 (SDP profile),
  * B§3.3 (DTLS role), B§3.4 (codec mapping), B§4.3–B§4.4 (candidate timing and attribution),
- * B§5 (renegotiation, no ICE restart), B§6.1 (one answer per offer), B§7 (encryption floor),
+ * B§5 (renegotiation, hold, no ICE restart), B§6.1 (one answer per offer), B§7 (encryption floor),
  * B§7.1 (post-quantum media keys: `pq`), B§8 (failure handling).
  * `B§n` cites `v2.0/dsip-webrtc-media-binding-v2.0.md`.
  */
@@ -229,6 +229,17 @@ export function oneAnswer(offer: JsonObject, answers: JsonObject[], sealed: read
     return { from, applied: true };
   });
   return { applied, legs };
+}
+
+/**
+ * Whether the descriptors of an `update`, or of the `answer` to one, say that their sender holds the call: every one
+ * of them has the mark, whatever its direction.
+ *
+ * Spec: §12.8 "Hold", B§5.3 "Hold" (2.0, spec-gap 270)
+ * Impl: no descriptors say nothing, so an empty list does not hold; only the JSON `true` is the mark.
+ */
+export function holds(media: JsonObject[]): boolean {
+  return media.length > 0 && media.every((d) => d["hold"] === true);
 }
 
 /** Trickle-candidate timing for one session. Spec: B§4.3, B§4.4 */
