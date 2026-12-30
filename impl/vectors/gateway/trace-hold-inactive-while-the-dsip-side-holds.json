@@ -1,0 +1,242 @@
+{
+  "vector": "gateway/trace-hold-inactive-while-the-dsip-side-holds",
+  "format": 1,
+  "kind": "gateway",
+  "description": "While the DSIP side holds with inactive, the trunk's inactive (a session refresh, say) cannot be told from its own hold and carries no mark; its sendonly is a hold, and so is an inactive once the DSIP side plays something or has resumed.",
+  "spec_ref": [
+    "G§6",
+    "§12.8"
+  ],
+  "context": {
+    "direction": "inbound"
+  },
+  "input": {
+    "check": "trace",
+    "steps": [
+      {
+        "event": {
+          "sip": {
+            "request": "INVITE",
+            "from_tn": "+15551234567"
+          }
+        }
+      },
+      {
+        "event": {
+          "dsip": {
+            "type": "answer",
+            "answered_by": "user"
+          }
+        }
+      },
+      {
+        "event": {
+          "dsip": {
+            "type": "update",
+            "direction": "inactive",
+            "hold": true
+          }
+        }
+      },
+      {
+        "event": {
+          "sip": {
+            "request": "re-INVITE",
+            "direction": "inactive"
+          }
+        }
+      },
+      {
+        "event": {
+          "sip": {
+            "request": "re-INVITE",
+            "direction": "sendonly"
+          }
+        }
+      },
+      {
+        "event": {
+          "dsip": {
+            "type": "update",
+            "direction": "sendonly",
+            "hold": true
+          }
+        }
+      },
+      {
+        "event": {
+          "sip": {
+            "request": "re-INVITE",
+            "direction": "inactive"
+          }
+        }
+      },
+      {
+        "event": {
+          "dsip": {
+            "type": "update",
+            "direction": "sendrecv"
+          }
+        }
+      },
+      {
+        "event": {
+          "sip": {
+            "request": "re-INVITE",
+            "direction": "inactive"
+          }
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "dsip": {
+              "local": "place_call",
+              "claims": [
+                {
+                  "type": "tel",
+                  "number": "+15551234567",
+                  "attestation": "none",
+                  "verified": false,
+                  "verifier": "did:web:gw.example"
+                }
+              ],
+              "trust_basis": "Gateway attested by gw.example · no attestation"
+            }
+          },
+          {
+            "sip": {
+              "response": 100
+            }
+          }
+        ],
+        "state": {
+          "dsip": "offered",
+          "sip": "early"
+        }
+      },
+      {
+        "emit": [
+          {
+            "sip": {
+              "response": 200,
+              "direction": "sendrecv"
+            }
+          },
+          {
+            "media": "bridge"
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "sip": {
+              "request": "re-INVITE",
+              "direction": "inactive"
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "dsip": {
+              "local": "update",
+              "direction": "inactive"
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "dsip": {
+              "local": "update",
+              "direction": "sendonly",
+              "hold": true
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "sip": {
+              "request": "re-INVITE",
+              "direction": "sendonly"
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "dsip": {
+              "local": "update",
+              "direction": "inactive",
+              "hold": true
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "sip": {
+              "request": "re-INVITE",
+              "direction": "sendrecv"
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      },
+      {
+        "emit": [
+          {
+            "dsip": {
+              "local": "update",
+              "direction": "inactive",
+              "hold": true
+            }
+          }
+        ],
+        "state": {
+          "dsip": "active",
+          "sip": "confirmed"
+        }
+      }
+    ]
+  }
+}

@@ -243,6 +243,17 @@ def vectors() -> list[dict]:
                   ["B§6.1", "B§8"], {"check": "one-answer", "offer": off, "answers": [answer(frm=BPH, s=sdp(setup="actpass")), answer(frm=BLA)]},
                   {"applied": BLA, "legs": [{"from": BPH, "bye": "media.failed", "code": "binding-setup-invalid"}, {"from": BLA, "applied": True}]}))
     out += pq_vectors()
+    # Core §12.8 "Hold" (spec-gap 270): what an update's or an answer's descriptors say of their sender
+    d = lambda t, direction, *hold: {"type": t, "direction": direction, "codecs": [{"id": "codec:audio/opus" if t == "audio" else "codec:video/h264"}],
+                                     **({"hold": hold[0]} if hold else {})}
+    for vid, desc, media, holds in (
+        ("hold-every-descriptor", "Every descriptor has the mark: the sender holds.", [d("audio", "sendonly", True), d("video", "inactive", True)], True),
+        ("hold-audio-only-call", "One descriptor, marked: the sender holds.", [d("audio", "inactive", True)], True),
+        ("hold-some-descriptors", "The mark on some descriptors only says nothing: the sender does not hold.", [d("audio", "inactive", True), d("video", "inactive")], False),
+        ("hold-false-on-one", "false is no mark.", [d("audio", "inactive", False), d("video", "inactive", True)], False),
+        ("hold-direction-alone", "inactive without the mark is not a hold.", [d("audio", "inactive"), d("video", "inactive")], False),
+        ("hold-mark-whatever-the-direction", "The mark says it, not the direction.", [d("audio", "sendrecv", True)], True)):
+        out.append(bv(vid, desc, ["§12.8", "B§5.3"], {"check": "hold", "media": media}, {"holds": holds}))
     return out
 
 

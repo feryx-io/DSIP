@@ -8280,8 +8280,8 @@ Vectors (hand-authored): `messaging/leaf-delegation-unresolved-*`, `messaging/we
 
 ## 270. §12.8, §14.2, B§5, G§6 — holding a call
 
-**Found** 2026-12-28, writing down how a client lets its user take a second call. **Decided (2026-12-28, user); not yet in the
-spec's text, the vectors or an implementation.**
+**Found** 2026-12-28, writing down how a client lets its user take a second call. **Decided (2026-12-28, user); written into §12.8,
+B§5.3 and G§6 on 2026-12-29, with vectors.**
 
 A party can change a call's media with `update`, and a descriptor's `direction` can be `sendonly` or `inactive`. Nothing says
 that this is a hold. The other side cannot tell one from a microphone that failed, and has nothing to show its user. The
@@ -8324,6 +8324,23 @@ What music, and who chooses it, is the client's affair and no part of the protoc
 Vectors to author first: hold and resume; hold with audio; both holding, and one resuming first; an `update` from the held
 party; glare with a hold; a hold rejected, and one that lapses; a mark that is not a boolean, or is on some descriptors only; a
 trunk's hold in both directions. To settle with them: what a receiver makes of a mark on some descriptors only.
+
+**Settled with the vectors (2026-12-29).** The text in §12.8 is the one that counts; it differs from the proposal here:
+
+- **A mark on some descriptors only says nothing:** a party holds when every descriptor has it. Refusing such a message instead would
+  give an `update` a new way to fail, for a mistake that harms nobody: the sender's devices are off either way.
+- **A resume takes effect with its answer,** a hold with its sending. A resume that is rejected or lapses leaves the call held,
+  as rule 5 of §12.8 has it for every other update; a hold cannot wait, because a person may speak.
+- **An `update` that is rejected or lapses says nothing of its sender's hold,** so "the last such message" is the last one of an
+  answered exchange. A hold that lost a glare is told in the `answer` to the update that won.
+- **At a gateway,** an `inactive` from the trunk while the DSIP side holds with `inactive` carries no mark: SIP has no way to say whose it is.
+
+- **Two readings differed in the second implementation,** and are settled by vectors: a further hold without audio stops what is played when it
+  is sent (`hold-again-with-other-audio`), and an `answer` without the mark ends the hold the receiver knew of
+  (`hold-by-the-peer-ends-with-an-answer`).
+
+Vectors: `state/hold-*` (14), `media-binding/hold-*` (6), `payload/update-hold*` (4), `gateway/trace-hold-*` (3) and
+`gateway/trace-inbound-refer-and-hold`, whose update now carries the mark.
 
 ## 271. §15, §19.2 — settings an organization makes for its identities
 

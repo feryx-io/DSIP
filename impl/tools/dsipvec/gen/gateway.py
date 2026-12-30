@@ -215,13 +215,39 @@ def vectors() -> list[dict]:
         ({"dsip": {"type": "progress", "status": "ringing"}}, [{"sip": {"response": 180}}], st("alerting", EARLY)),
         ({"sip": {"request": "CANCEL"}}, [{"sip": {"response": 200}}, {"dsip": {"local": "cancel"}}, {"sip": {"response": 487}}], st("ended", TERM)),
     ], ctx={"direction": "inbound"}))
-    out.append(trace("trace-inbound-refer-and-hold", "REFER is declined in round one; a hold re-INVITE becomes a DSIP update with the mirrored direction.", ["§12.8"], [
+    out.append(trace("trace-inbound-refer-and-hold", "REFER is declined in round one; a hold re-INVITE becomes a DSIP update with the mirrored direction and the mark of a hold.", ["§12.8", "G§6"], [
         ({"sip": {"request": "INVITE", "from_tn": "+15551234567"}},
          [{"dsip": {"local": "place_call", "claims": [{"type": "tel", "number": "+15551234567", "attestation": "none", "verified": False, "verifier": GW}],
                     "trust_basis": "Gateway attested by gw.example · no attestation"}}, {"sip": {"response": 100}}], st("offered", EARLY)),
         ({"dsip": {"type": "answer", "answered_by": "user"}}, [{"sip": {"response": 200, "direction": "sendrecv"}}, {"media": "bridge"}], st("active", CONF)),
         ({"sip": {"request": "REFER"}}, [{"sip": {"response": 603}}], st("active", CONF)),
-        ({"sip": {"request": "re-INVITE", "direction": "sendonly"}}, [{"dsip": {"local": "update", "direction": "sendonly"}}], st("active", CONF)),
+        ({"sip": {"request": "re-INVITE", "direction": "sendonly"}}, [{"dsip": {"local": "update", "direction": "sendonly", "hold": True}}], st("active", CONF)),
+    ], ctx={"direction": "inbound"}))
+    # G§6 "Hold" (spec-gap 270)
+    up = [({"sip": {"request": "INVITE", "from_tn": "+15551234567"}},
+           [{"dsip": {"local": "place_call", "claims": [{"type": "tel", "number": "+15551234567", "attestation": "none", "verified": False, "verifier": GW}],
+                      "trust_basis": "Gateway attested by gw.example · no attestation"}}, {"sip": {"response": 100}}], st("offered", EARLY)),
+          ({"dsip": {"type": "answer", "answered_by": "user"}}, [{"sip": {"response": 200, "direction": "sendrecv"}}, {"media": "bridge"}], st("active", CONF))]
+    ACT = st("active", CONF)
+    out.append(trace("trace-hold-by-the-trunk", "The trunk holds, silent and with music, and resumes: sendonly and inactive are marked, sendrecv and recvonly are not.", ["G§6", "§12.8"], up + [
+        ({"sip": {"request": "re-INVITE", "direction": "inactive"}}, [{"dsip": {"local": "update", "direction": "inactive", "hold": True}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "sendonly"}}, [{"dsip": {"local": "update", "direction": "sendonly", "hold": True}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "sendrecv"}}, [{"dsip": {"local": "update", "direction": "sendrecv"}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "recvonly"}}, [{"dsip": {"local": "update", "direction": "recvonly"}}], ACT),
+    ], ctx={"direction": "inbound"}))
+    out.append(trace("trace-hold-by-the-dsip-side", "The DSIP side holds, silent and with music, and resumes: each becomes a re-INVITE with its direction.", ["G§6", "§12.8"], up + [
+        ({"dsip": {"type": "update", "direction": "inactive", "hold": True}}, [{"sip": {"request": "re-INVITE", "direction": "inactive"}}], ACT),
+        ({"dsip": {"type": "update", "direction": "sendonly", "hold": True}}, [{"sip": {"request": "re-INVITE", "direction": "sendonly"}}], ACT),
+        ({"dsip": {"type": "update", "direction": "sendrecv"}}, [{"sip": {"request": "re-INVITE", "direction": "sendrecv"}}], ACT),
+    ], ctx={"direction": "inbound"}))
+    out.append(trace("trace-hold-inactive-while-the-dsip-side-holds", "While the DSIP side holds with inactive, the trunk's inactive (a session refresh, say) cannot be told from its own hold and carries no mark; its sendonly is a hold, and so is an inactive once the DSIP side plays something or has resumed.", ["G§6", "§12.8"], up + [
+        ({"dsip": {"type": "update", "direction": "inactive", "hold": True}}, [{"sip": {"request": "re-INVITE", "direction": "inactive"}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "inactive"}}, [{"dsip": {"local": "update", "direction": "inactive"}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "sendonly"}}, [{"dsip": {"local": "update", "direction": "sendonly", "hold": True}}], ACT),
+        ({"dsip": {"type": "update", "direction": "sendonly", "hold": True}}, [{"sip": {"request": "re-INVITE", "direction": "sendonly"}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "inactive"}}, [{"dsip": {"local": "update", "direction": "inactive", "hold": True}}], ACT),
+        ({"dsip": {"type": "update", "direction": "sendrecv"}}, [{"sip": {"request": "re-INVITE", "direction": "sendrecv"}}], ACT),
+        ({"sip": {"request": "re-INVITE", "direction": "inactive"}}, [{"dsip": {"local": "update", "direction": "inactive", "hold": True}}], ACT),
     ], ctx={"direction": "inbound"}))
     out.append(trace("trace-dtmf-both-ways",
                      "DTMF crosses as info about media:dtmf (G§9, spec-gap 70): a SIP INFO becomes a DSIP info and a DSIP info becomes "

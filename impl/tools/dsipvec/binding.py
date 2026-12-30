@@ -378,6 +378,8 @@ def run(v: dict) -> Any:
         return check_offer(inp["payload"], inp.get("sealed")).to_expect()
     if check == "answer":
         return check_answer(inp["offer"], inp["payload"], inp.get("sealed")).to_expect()
+    if check == "hold":  # Core §12.8 "Hold" (spec-gap 270): the sender holds when every descriptor has the mark
+        return {"holds": bool(inp["media"]) and all(d.get("hold") is True for d in inp["media"])}
     if check == "pq-keys":
         return {"keys": pq_keys(bytes.fromhex(inp["ekm"]), inp.get("pq_offer"), inp.get("pq_answer"), inp["offer_id"], inp["answer_id"]).hex()}
     if check == "role":

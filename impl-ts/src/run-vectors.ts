@@ -7,7 +7,7 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Authority, Subscriber, type BroadcastContext } from "./broadcast-state.js";
-import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, oneAnswer, pqMediaKeys } from "./binding.js";
+import { Candidates, Renegotiation, checkAnswer, checkOffer, dtlsRoles, holds, oneAnswer, pqMediaKeys } from "./binding.js";
 import { verifyPublication, type Capabilities } from "./broadcast.js";
 import { runBundleStore, runPuts, verifyHint, type HintContext } from "./dht.js";
 import { runAliasTransparency } from "./kt/alias-transparency.js";
@@ -308,6 +308,8 @@ function mediaBinding(v: Vector): Json {
     }
     case "role":
       return dtlsRoles(i["offer_setup"] as string, i["answer_setup"] as string);
+    case "hold":
+      return { holds: holds(i["media"] as JsonObject[]) };
     case "one-answer":
       return oneAnswer(i["offer"] as JsonObject, i["answers"] as JsonObject[], (i["sealed"] ?? []) as string[][]);
     case "candidates":

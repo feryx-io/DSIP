@@ -230,6 +230,10 @@
             "inactive"
           ]
         },
+        "hold": {
+          "type": "boolean",
+          "description": "true in every descriptor of an update, or of the answer to one: its sender holds the call (spec 12.8)."
+        },
         "codecs": {
           "type": "array",
           "minItems": 1,

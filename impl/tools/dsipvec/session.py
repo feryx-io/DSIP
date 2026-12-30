@@ -49,6 +49,13 @@ class Session:
     answered_device: str | None = None
     outstanding: dict | None = None  # {"id":…, "direction": "outbound"|"inbound"}
     update_expires_at: int | None = None  # §12.8 rule 7: the outstanding update's expires_at
+    # §12.8 "Hold" (spec-gap 270). Impl: each side's hold is kept apart; what an update says of one waits for its answer
+    holds: bool = False              # we hold: from the moment we say so, until our update without the mark is answered
+    held: bool = False               # the peer holds: from our answer to its update, or its answer to ours
+    update_hold: bool = False        # the mark on the outstanding update, whoever sent it
+    hold_audio: bool = False         # we want to play something while we hold
+    hold_audio_agreed: bool = False  # and an exchange since we wanted it was answered
+    playing: bool = False
     cancelled: bool = False          # initiator sent cancel (any reason)
     was_active: bool = False
     post_answer_seen: bool = False   # responder: initiator message observed after our answer
@@ -60,8 +67,11 @@ class Session:
         return self.outstanding is not None and self.outstanding["direction"] == "outbound"
 
     def snapshot(self) -> dict:
-        return {"role": self.role, "state": self.state, "renegotiating": self.renegotiating,
+        snap = {"role": self.role, "state": self.state, "renegotiating": self.renegotiating,
                 "outstanding_update": dict(self.outstanding) if self.outstanding else None}
+        if self.holds or self.held:
+            snap["hold"] = "both" if self.holds and self.held else "self" if self.holds else "peer"
+        return snap
 
 
 class Endpoint:
@@ -165,9 +175,26 @@ class Endpoint:
         for name in ("T-Establish", "T-Ring", "T-Queue", "T-Ring-Local"):
             self.stop_timer(s, name)
 
+    def set_hold(self, s: Session, holds: bool, held: bool) -> None:
+        """Spec: §12.8 "Hold" (spec-gap 270): what changes with either side's hold, in the order media, then ui."""
+        sent, was_held = not (s.holds or s.held), s.held
+        s.holds, s.held = holds, held
+        sends = not (holds or held)
+        plays = holds and not held and s.hold_audio_agreed  # rules 4 and 5
+        if s.playing and not plays:
+            self.emit({"media": "hold_audio_stop"})
+        if sends != sent:
+            self.emit({"media": "devices_on" if sends else "devices_off"})  # rules 2 and 3
+        if plays and not s.playing:
+            self.emit({"media": "hold_audio_start"})
+        s.playing = plays
+        if held != was_held:
+            self.emit({"ui": "held" if held else "held_end"})
+
     def end(self, s: Session, ui_reason: str | None, media_stop: bool = False) -> None:
         self.stop_all(s)
         s.outstanding = None  # §12.8 rule 6: bye wins; pending update discarded
+        s.holds = s.held = s.playing = False
         if media_stop:
             self.emit({"media": "stop"})
         s.state = "ENDED"
@@ -466,6 +493,7 @@ class Endpoint:
                 # Impl: ENDING is collapsed into ENDED — local teardown is synchronous in this engine.
                 self.stop_all(s)
                 s.outstanding = None
+                s.holds = s.held = s.playing = False
                 # B§8: the media layer ends a failed path with `media.failed`; default is user.hangup
                 self.send(type="bye", to=s.peer, session=s.id, reason=ev.get("reason") or "user.hangup")
                 self.emit({"media": "stop"})
@@ -514,7 +542,14 @@ class Endpoint:
             elif s.outstanding is not None:
                 self.emit({"refused": "update-pending"})  # §12.8 rule 2: one outstanding, both directions
             else:
-                self.send(type="update", to=s.peer, session=s.id, id=ev["id"], answered_by=ev.get("answered_by"))
+                hold = bool(ev.get("hold"))
+                self.send(type="update", to=s.peer, session=s.id, id=ev["id"], answered_by=ev.get("answered_by"),
+                          hold=hold or None)
+                s.update_hold = hold
+                if hold:  # "Hold" rule 2: at once, whatever becomes of the update; a resume waits for its answer
+                    s.hold_audio = bool(ev.get("hold_audio"))
+                    s.hold_audio_agreed = s.hold_audio_agreed and s.hold_audio  # rule 4: `inactive` offered stops it now
+                    self.set_hold(s, True, s.held)
                 s.outstanding = {"id": ev["id"], "direction": "outbound"}
                 s.update_expires_at = self.now + ev.get("validity", 30)  # §12.9: the update's validity, 30 s by default
         elif kind in ("answer_update", "reject_update"):
@@ -522,8 +557,10 @@ class Endpoint:
                     and s.outstanding["id"] == ev["in_reply_to"]):
                 if kind == "answer_update":
                     self.send(type="answer", to=s.peer, session=s.id, answered_by=ev.get("answered_by", "user"),
-                              in_reply_to=ev["in_reply_to"])
+                              in_reply_to=ev["in_reply_to"], hold=s.holds or None)  # "Hold" rule 5
                     self.emit({"media": "apply_update"})
+                    s.hold_audio_agreed = s.holds and s.hold_audio
+                    self.set_hold(s, s.holds, s.update_hold)
                 else:
                     self.send(type="reject", to=s.peer, session=s.id, reason=ev["reason"], in_reply_to=ev["in_reply_to"])
                 s.outstanding = None
@@ -796,6 +833,8 @@ class Endpoint:
                 if s.outstanding and s.outstanding["direction"] == "outbound" and s.outstanding["id"] == m["in_reply_to"]:
                     s.outstanding = None
                     self.emit({"media": "apply_update"})
+                    s.hold_audio_agreed = s.update_hold and s.hold_audio
+                    self.set_hold(s, s.update_hold, m.get("hold") is True)
                 else:
                     self.emit({"drop": "stale-update-reply"})
                 return
@@ -865,6 +904,7 @@ class Endpoint:
                 self.error(m, "session.update-pending")
                 return
         s.outstanding = {"id": m["id"], "direction": "inbound"}
+        s.update_hold = m.get("hold") is True
         s.update_expires_at = m.get("expires_at", self.now + 30)  # the trace's default: 30 s from its receipt
         self.emit({"ui": "update_offered"})
         if "answered_by" in m:

@@ -2,9 +2,10 @@
   "vector": "gateway/trace-inbound-refer-and-hold",
   "format": 1,
   "kind": "gateway",
-  "description": "REFER is declined in round one; a hold re-INVITE becomes a DSIP update with the mirrored direction.",
+  "description": "REFER is declined in round one; a hold re-INVITE becomes a DSIP update with the mirrored direction and the mark of a hold.",
   "spec_ref": [
-    "§12.8"
+    "§12.8",
+    "G§6"
   ],
   "context": {
     "direction": "inbound"
@@ -110,7 +111,8 @@
           {
             "dsip": {
               "local": "update",
-              "direction": "sendonly"
+              "direction": "sendonly",
+              "hold": true
             }
           }
         ],

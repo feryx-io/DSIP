@@ -1,0 +1,39 @@
+{
+  "vector": "media-binding/hold-every-descriptor",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "Every descriptor has the mark: the sender holds.",
+  "spec_ref": [
+    "§12.8",
+    "B§5.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "hold",
+    "media": [
+      {
+        "type": "audio",
+        "direction": "sendonly",
+        "codecs": [
+          {
+            "id": "codec:audio/opus"
+          }
+        ],
+        "hold": true
+      },
+      {
+        "type": "video",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:video/h264"
+          }
+        ],
+        "hold": true
+      }
+    ]
+  },
+  "expect": {
+    "holds": true
+  }
+}

@@ -215,6 +215,8 @@ export class GatewayCall {
   private dsip: string;
   private sip: string;
   private answered = false;
+  /** The DSIP side holds with `inactive`: its last `update` was marked and had that direction (G§6 "Hold"). */
+  private dsipHoldsInactive = false;
 
   constructor(private readonly ctx: { direction: "inbound" | "outbound"; early_media?: string }) {
     this.dsip = "idle";
@@ -276,7 +278,12 @@ export class GatewayCall {
         return [{ sip: { response: status!, ...rest } }];
       }
     }
-    if (type === "update") return [{ sip: { request: "re-INVITE", direction: m["direction"]! } }];
+    if (type === "update") {
+      // G§6 "Hold": the direction crosses; SIP has no mark to carry
+      // Impl: the DSIP side's hold is judged by its last `update` as it is carried, not by the trunk's response to it
+      this.dsipHoldsInactive = m["hold"] === true && m["direction"] === "inactive";
+      return [{ sip: { request: "re-INVITE", direction: m["direction"]! } }];
+    }
     if (type === "bye") {
       const { method, ...rest } = reasonOutbound(m["reason"] as string, "active");
       [this.dsip, this.sip] = ["ended", "terminated"];
@@ -308,13 +315,23 @@ export class GatewayCall {
       case "REFER":
         return [{ sip: { response: 603 } }]; // G§3.2: transfer is out of scope this version
       case "re-INVITE":
-        return [{ dsip: { local: "update", direction: s["direction"]! } }];
+        return [{ dsip: { local: "update", direction: s["direction"]!, ...(this.trunkHolds(s["direction"]!) ? { hold: true } : {}) } }];
       case "INFO":
         // G§9: a SIP INFO is always answered 200, carried or not
         return [{ sip: { response: 200 } }, this.up ? this.dtmfToDsip(s) : { ignore: "sip dtmf outside the established call" }];
       default:
         throw new Error(`gateway: unexpected SIP request ${String(s["request"])}`);
     }
+  }
+
+  /**
+   * Whether a re-INVITE of this direction is the trunk's hold. An `inactive` while the DSIP side holds with `inactive`
+   * is not said to be: SIP cannot tell whose it is.
+   *
+   * Spec: G§6 "Hold" (2.0, spec-gap 270)
+   */
+  private trunkHolds(direction: Json): boolean {
+    return direction === "sendonly" || (direction === "inactive" && !this.dsipHoldsInactive);
   }
 
   private sipResponse(s: JsonObject): Json[] {

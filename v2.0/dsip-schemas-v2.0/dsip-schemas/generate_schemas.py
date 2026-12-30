@@ -102,6 +102,7 @@ COMMON_DEFS = {
                 "description": "Registered media purpose, e.g. sign-language, caption (spec 20).",
             },
             "direction": {"enum": ["sendrecv", "sendonly", "recvonly", "inactive"]},
+            "hold": {"type": "boolean", "description": "true in every descriptor of an update, or of the answer to one: its sender holds the call (spec 12.8)."},
             "codecs": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/codec"}},
         },
         "required": ["type", "direction", "codecs"],

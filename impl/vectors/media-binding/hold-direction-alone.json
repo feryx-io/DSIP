@@ -1,0 +1,37 @@
+{
+  "vector": "media-binding/hold-direction-alone",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "inactive without the mark is not a hold.",
+  "spec_ref": [
+    "§12.8",
+    "B§5.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "hold",
+    "media": [
+      {
+        "type": "audio",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:audio/opus"
+          }
+        ]
+      },
+      {
+        "type": "video",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:video/h264"
+          }
+        ]
+      }
+    ]
+  },
+  "expect": {
+    "holds": false
+  }
+}

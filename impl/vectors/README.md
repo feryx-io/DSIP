@@ -462,7 +462,7 @@ other, `ui error`. An `error` whose `session` is not held is surfaced as before.
 | `{"local":"auto_reject","session":ID,"reason":TOKEN}` | policy rejects at OFFERED |
 | `{"local":"accept","session":ID,"answered_by":V}` | user/service answers → `answer` |
 | `{"local":"decline","session":ID,"reason"?}` | `reject` with `reason` (the host's choice, sent as given), or `user.declined` without one |
-| `{"local":"update","session":ID,"id":ULID,"answered_by":V?,"validity":SECONDS?}` | send `update`; it expires `validity` seconds from now (default 30, §12.9) |
+| `{"local":"update","session":ID,"id":ULID,"answered_by":V?,"validity":SECONDS?,"hold":true?,"hold_audio":true?}` | send `update`; it expires `validity` seconds from now (default 30, §12.9). With `hold` its descriptors are all marked (§12.8 "Hold") and the call is held from then on; without, it carries no mark, and ends our hold when it is answered. `hold_audio`: we want to play something while we hold |
 | `{"local":"answer_update","session":ID,"in_reply_to":ULID}` | answer the inbound outstanding update; the `send` carries `answered_by: "user"` (the schema requires it on every `answer`); with no matching inbound update → `refused no-pending-update` |
 | `{"local":"reject_update","session":ID,"in_reply_to":ULID,"reason":TOKEN}` | reject it |
 | `{"local":"info","session":ID}` | send `info` |
@@ -629,6 +629,12 @@ mailbox fans out: a `cancel` to the identity reaches its live legs in DID order,
 in, and a device that binds into several live attempts gets their invites in id order (spec-gap 89). An invite to an identity that has never bound here is answered `send error transport.unknown-recipient`.
 For an endpoint, optionally `"contacts": {"allow": […], "grants_issued": […], "grants_held": […], "requests": […], "pending_sent": […]}` (sorted ids).
 
+A session on hold also has `"hold": "self" | "peer" | "both"` (§12.8 "Hold", spec-gap 270); one that is not has no such member. A
+received `update` or `answer` carries `"hold": true` when every media descriptor in it has the mark, and so does a sent one. What
+changes with a hold comes after `media apply_update`, or after the `send` of the update that holds, in this order: `hold_audio_stop`,
+`devices_off` / `devices_on`, `hold_audio_start`, `ui held` / `held_end`. When the session ends, however it does, `media stop` covers all of it. A trace carries no directions: a peer's
+`update` is taken to admit what we play.
+
 Only the sessions / attempts named in `expect` are compared (`{}` names none); `contacts`, `inbox`,
 `publications` and `subscriptions` are compared in full when present. `emit` is compared exactly, in order.
 
@@ -642,6 +648,9 @@ Only the sessions / attempts named in `expect` are compared (`{}` names none); `
 | `{"forward": {"type": …, "reason": …, "from": DEVICE}}` | relay forwards a leg message to the initiator |
 | `{"timer": "start", "name": "T-Ring", "seconds": 120}` / `{"timer":"stop","name":…}` / `{"timer":"fire","name":…}` | timer lifecycle (`T-Establish`, `T-Ring`, `T-Queue`, `T-Ring-Local`); `stop` is emitted only for a running timer; a restart emits only `start` |
 | `{"media": "start" \| "stop" \| "apply_update"}` | media-layer instruction |
+| `{"media": "devices_off" \| "devices_on"}` | §12.8 "Hold": this side stops, or may again, send from its devices: off while either side holds |
+| `{"media": "hold_audio_start" \| "hold_audio_stop"}` | §12.8 "Hold" rules 4 and 5: what we play as the holding party: while we hold, the peer does not, and an exchange since we asked for it was answered |
+| `{"ui": "held"}` / `{"ui": "held_end"}` | the peer's hold begins, or ends |
 | `{"ui": "progress", "status": …}` | caller-side ringing/queued/etc. |
 | `{"ui": "answered", "answered_by": …}` | caller-side, including `screening` |
 | `{"ui": "offered"}` | responder-side invite admitted to OFFERED |
@@ -792,6 +801,7 @@ envelope pipeline: inputs are decoded payloads or event traces. `input.check` se
 | `offer` | `payload` = an `invite`/`update` body (`media`, `transports`); `sealed` (optional) = the names of the fields of `payload` that arrived sealed (§10.4), none when absent | verdict (B§2, B§2.1, B§2.2, B§7.1) |
 | `answer` | `offer` + `payload` (an `answer` body with `from`); `sealed` as for `offer`, about `payload` | verdict (B§2.1, B§3.1, B§3.3, B§7.1) |
 | `pq-keys` | `ekm` (hex), `offer_id`, `answer_id`, and `pq_offer`, `pq_answer` (each the `pq` of a descriptor that passed its check, so a valid one, or absent; what a `pq` that is not valid gives is outside this check) | `{"keys": hex}`: the keying material SRTP uses, `OKM` when both are present and `ekm` otherwise (B§7.1) |
+| `hold` | `media` (the descriptors of an `update`, or of the `answer` to one) | `{"holds": true\|false}`: whether they say that their sender holds the call (Core §12.8 "Hold"); no descriptors say nothing |
 | `role` | `offer_setup`, `answer_setup` | `{"verdict":"accept","offerer":"server\|client","answerer":…}` or verdict (B§3.3) |
 | `candidates` | `steps` of `local_candidate` / `gathering_complete` / `active` / `remote_description` / `remote_info{from,candidates,end_of_candidates}` / `session_end`; `context.peer` | per-step `emit`: `buffer{local\|remote,n}`, `send_info{candidates,end_of_candidates}`, `apply n`, `remote_end`, `ignore{after-end\|not-party\|ended}`, `drop_buffered n` (B§4.2–B§4.4) |
 | `renegotiation` | `steps` of `local_reoffer{ufrag}` / `remote_answer` / `remote_reject` / `remote_reoffer{ufrag}` / `answer_update`; `context.ufrag` | per-step `emit`: `local_description{pending\|current}`, `apply`, `rollback`, `reject{reason,detail}`, `error binding-ice-restart` (B§5) |
@@ -859,7 +869,8 @@ Details the table leaves out, all part of the contract:
   `inviting`/`proceeding` (outbound), `offered`/`alerting` (inbound), `active`, `ended`; SIP leg: `calling`, `early`,
   `confirmed`, `terminated`. The DSIP leg is told things as the endpoint engine's own local events: `place_call {claims,
   trust_basis}`, `alert`, `accept {answered_by: gateway}`, `auto_reject {reason, detail}`, `cancel`, `hangup {reason}`,
-  `update {direction}`, `info {about, data}`. What is not carried is `{"ignore": TEXT}` with exactly: `dsip info <about>`,
+  `update {direction, hold?}`, `info {about, data}`. `hold: true`, there and on an `update` that comes from the DSIP leg, is the mark
+  of a hold (Core §12.8, G§6). What is not carried is `{"ignore": TEXT}` with exactly: `dsip info <about>`,
   `dsip dtmf outside the established call`, `sip dtmf outside the established call`. A SIP request is answered before the
   DSIP leg is told (`200` then `hangup`; `200`, `cancel`, then `487`); a 2xx is ACKed before anything else.
 

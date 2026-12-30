@@ -1,0 +1,29 @@
+{
+  "vector": "media-binding/hold-audio-only-call",
+  "format": 1,
+  "kind": "media-binding",
+  "description": "One descriptor, marked: the sender holds.",
+  "spec_ref": [
+    "§12.8",
+    "B§5.3"
+  ],
+  "context": {},
+  "input": {
+    "check": "hold",
+    "media": [
+      {
+        "type": "audio",
+        "direction": "inactive",
+        "codecs": [
+          {
+            "id": "codec:audio/opus"
+          }
+        ],
+        "hold": true
+      }
+    ]
+  },
+  "expect": {
+    "holds": true
+  }
+}
