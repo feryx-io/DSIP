@@ -1,11 +1,11 @@
-# DSIP Presence Profile (`presence/0.1`, `presence/0.2`)
+# DSIP Presence Profile (`presence/0.1`, `presence/0.2`, `presence/0.3`)
 
 **Status:** DRAFT, companion profile to DSIP 2.0. Cite as `P§n`. It collects spec-gaps 134–137, decided 2026-10-19,
 and the choices made 2026-10-22 on the outline (`impl/docs/presence-profile-outline.md`): a device sends its signed
 `presence` record itself (no new message), under `dsip.signaling`, with the timers of P§8 and the reason category
 `presence` (P§9). Spec-gaps 142–148, decided 2026-10-22/23, add the record's profile token, how a subscriber reaches
 the authority, who may watch, audiences and shares (P§6, P§7). Spec-gaps 152–157, decided 2026-10-23/24, add records sealed to subscribers, `presence/0.2` (P§12).
-P§3–P§8 and P§12 are pinned by vectors.
+Spec-gap 275, decided 2026-12-30, adds the state of a phone that sleeps, `presence/0.3` (P§13). P§3–P§8, P§12 and P§13 are pinned by vectors.
 
 The core stays as it is: presence is optional (§9.1), private by default (§9.2), carried by `subscribe`/`notify`
 (§9.3), and never published to the DHT (§8.5). This profile fills in what §9 leaves open: how a device's signed record
@@ -22,7 +22,8 @@ This profile defines:
 - **who may watch** and **audiences**: which subscribers are admitted, and which records each sees (P§6);
 - **time-boxed shares** of presence, and ending one early (P§7);
 - the profile's **timers** (P§8) and **reason tokens** (P§9);
-- **sealed records** (`presence/0.2`): a record's state encrypted to the subscribers its audience admits (P§12).
+- **sealed records** (`presence/0.2`): a record's state encrypted to the subscribers its audience admits (P§12);
+- **resting records** (`presence/0.3`): what is shown of a device while it sleeps and can be woken (P§13).
 
 Out of scope: presence bridged to SIP SIMPLE, XMPP or carrier presence; calendar or meeting integration; enterprise policy distribution (a deployment pattern, P§11); detail levels beyond the
 state (`activity`, `note`; P§6); presence carried in messaging groups (P§11, spec-gap 148).
@@ -66,7 +67,7 @@ supported, and one that does not refuses the record (§11.2).
 
 **Validity at any receiver** (§12.9). A record is kept and forwarded for its whole lifetime, so like a reachability
 hint (spec-gap 96) its age is bounded by `expires_at`, not by the 300 s replay window: a `presence` envelope whose
-`expires_at − issued_at` exceeds 3,600 s is invalid (`presence-validity`), an `issued_at` more than 300 s in the future
+`expires_at − issued_at` exceeds 3,600 s (a resting record's: 86,400 s, P§13) is invalid (`presence-validity`), an `issued_at` more than 300 s in the future
 is invalid (`replay-window`), and one past its `expires_at` is expired. The record's `seq` (below), not its id, decides
 whether a re-observed record replaces another.
 
@@ -80,7 +81,7 @@ envelope pipeline is refused with `error` (`to` the publishing device,
 
 1. `presence.signer-mismatch`: the record names no `device`, or its `subject` is not the identity the signing device
    is delegated by (§7.4), as the authority learned it when the device bound (§13.2).
-2. `presence.lifetime`: `expires_at − issued_at` is below 60 s or above 3,600 s (P§8).
+2. `presence.lifetime`: `expires_at − issued_at` is below 60 s or above 3,600 s (P§8; for a resting record P§13.2).
 3. `presence.stale`: the authority holds a record for the same `(subject, device, audience)` (P§6) whose `seq` is equal
    or greater.
 4. `policy.rate-limited`: the authority accepted a record from this device for the same audience less than 5 s earlier
@@ -104,7 +105,8 @@ subscription gets one `notify` for its subject, subjects in order.
 phone changing networks does not flicker `offline`. The grace runs from the first unbind: a further unbind while it
 runs changes nothing, and a record accepted from the device meanwhile keeps the grace running. A device that binds
 again within the grace keeps its record as if it had never left. When the grace runs out, the record is dropped as at
-expiry. A grace of 0 drops it at the unbind.
+expiry. A grace of 0 drops it at the unbind. A resting record is not dropped by an unbind: from then on it stands in
+place of what was dropped (P§13).
 
 **Notifying.** A subscription gets a `notify` when an event changes its body: an accepted record, a record dropped, or
 a binding change of a device that holds no record. A binding change that leaves the body as it was sends nothing.
@@ -118,7 +120,7 @@ a binding change of a device that holds no record. A binding change that leaves 
 - **Combining rule**, deterministic so every subscriber agrees. The candidates are the state of every record that is
   still valid (`expires_at` after now), plus `available` when the body's assertion is `available`. With no candidate,
   the identity is `offline`. Otherwise it takes the highest-ranked candidate: `dnd` > `busy` > `available` > `away` >
-  `offline`, an unknown state ranking as `available` (P§5). Among candidates of equal rank, a record comes before the
+  `reachable` > `offline` (`reachable`: 2.0, spec-gap 275), an unknown state ranking as `available` (P§5). Among candidates of equal rank, a record comes before the
   assertion (the device's own signed word before the authority's claim); then a registered state before an unknown
   one; then unknown ones in code-point order.
 - The result names the effective state (a registered value), the token that won (shown raw when unknown, P§5), and
@@ -129,7 +131,8 @@ a binding change of a device that holds no record. A binding change that leaves 
 ## P§5 States (spec-gap 136)
 
 - Registry `dsip-presence-state`, shape `[a-z][a-z0-9-]*`, at most 64 characters; initial values `available`, `busy`,
-  `away`, `dnd`, `offline`. It is open: implementations MUST NOT reject an unknown token.
+  `away`, `dnd`, `offline`; `reachable` since 2.0 (spec-gap 275). It is open: implementations MUST NOT reject an unknown token.
+- `reachable`: no app of theirs is open, and a device of theirs can be woken: a call should ring (P§13).
 - Fallback: an unknown state is shown as `available` (and ranked as `available` in P§4), with the token displayed raw.
   A newer state must never make a reachable person look unreachable.
 - "Invisible" is client behaviour, not a state: an invisible device publishes `offline`, or nothing. P§2.2 is what
@@ -214,6 +217,7 @@ records (P§12): the authority then routes by an opaque tag and never sees a sta
 | Timer | Default | Bounds | Meaning |
 |---|---|---|---|
 | Record lifetime | 300 s | 60–3,600 s | A record's `expires_at` minus `issued_at`. Devices publish again before expiry. |
+| T-Presence-Rest | 86,400 s | 60–86,400 s | A resting record's `expires_at` minus `issued_at` (P§13; spec-gap 275). |
 | T-Presence-Grace | 60 s | 0–300 s | After a device unbinds, how long the authority keeps its record. |
 | Publish interval | — | ≥ 5 s per device | Between two accepted records of one device; sooner is refused `policy.rate-limited`. Keeps presence from being a traffic channel. |
 | T-Presence-Rotate | 60 s | 0–3,600 s | The least time between two rotations of one key scope by one device (P§12.5). Grants ending meanwhile are rotated together when it has passed. |
@@ -235,7 +239,9 @@ condition: the record is refused; the device does not send the same record again
 |---|---|---|
 | `presence.signer-mismatch` | The record's `device` is missing or is not the signer, or its `subject` is not the signer's identity | `error` |
 | `presence.lifetime` | The record's lifetime is outside P§8's bounds | `error` |
+| `presence.not-wakeable` | A resting record of a device for which the authority holds no wake registration for calls (P§13.2) | `error` |
 | `presence.stale` | The authority holds a record of the same device with an equal or greater `seq` | `error` |
+| `presence.resting-invalid` | A resting record does not name `presence/0.3` (P§13.1) | `error` |
 | `presence.sealed-invalid` | A sealed record does not name `presence/0.2`, or its `kid` is not for its audience (P§12.2) | `error` |
 
 `policy.rate-limited` (§15) covers the publish interval.
@@ -248,6 +254,9 @@ condition: the record is refused; the device does not send the same record again
 - A record names a device. Showing the per-device breakdown to subscribers reveals how many devices someone has and
   which one is active. Clients SHOULD show the combined state only.
 - Presence history is metadata. Authorities SHOULD keep no record past its expiry; P§3 has them forget it.
+- `reachable` and `available` tell a subscriber when an app of the subject's is open. `offline` and `available` tell it the
+  same without P§13. That a device can be woken is told only by its own signed record, and never of a device that is invisible (P§13.3).
+- A resting record sealed under P§12 tells the authority that it is one, and nothing of its state.
 - A sealed record (P§12) hides its state and its audience's name from the authority, not that the device is bound, when
   it publishes, how many audiences it publishes for, or how many times each audience's key has rotated (the epoch is in
   `kid`). P§12.2's padding and a steady refresh keep a state change from showing in a record's size or timing.
@@ -393,3 +402,88 @@ A client MAY say that it holds presence it cannot read.
   in its assertion their devices count as holding no record it sees.
 - A subject chooses per audience: one audience sealed and another plain is allowed, the same audience both ways is not,
   and no record is ever published in both forms.
+
+## P§13 A device that sleeps (`presence/0.3`; 2.0, spec-gap 275)
+
+A phone's system stops an app soon after the screen locks. The connection goes, or the relay closes it after W-Silent
+(W§5.1), the binding ends, and after T-Presence-Grace the device's record is dropped (P§3). Nothing is then left of the
+device but its wake registration (W§4.2), and with that a call to it still rings. A **resting record** says what is shown
+of the device in that time. The device signs it, as it signs every record (P§2.4), and leaves it with its authority while it is
+awake: a system that stops an app does not wait for it to say so.
+
+### P§13.1 The resting record
+
+A resting record is a `presence` record (P§3) with `"resting": true`. It names `presence/0.3` in `dsip.profiles`, beside
+`presence/0.2` when it is sealed (P§12.2); any receiver refuses one that does not (`presence-resting-invalid`, reason
+`presence.resting-invalid`). `resting` is `true` or absent, and in clear also in a sealed record, since the authority acts on it.
+
+```json
+{
+  "dsip": {"core": "2.0", "min_core": "2.0", "profiles": ["presence/0.3"], "extensions": [], "critical": []},
+  "type": "presence",
+  "id": "01K742SG0000000000PRES0003",
+  "from": "did:dsip:alicephone",
+  "to": "did:dsip:alicerelay",
+  "subject": "did:web:alice.example",
+  "device": "did:dsip:alicephone",
+  "state": "reachable",
+  "resting": true,
+  "seq": 12,
+  "issued_at": 1760000000,
+  "expires_at": 1760086400
+}
+```
+
+Its state is what the device wants shown while it sleeps: `reachable`, or the state its user has chosen when they chose one, such
+as `dnd`. A record that is not resting is called **ordinary** here.
+
+### P§13.2 At the authority
+
+An authority that keeps resting records says so in its `hello` capabilities (§13.2): `"presence": {"resting": true}`. It is
+one that also wakes devices (W§4.4), and the registration spoken of below is the one it keeps for the device (W§4.2).
+It **can wake** a device when it holds a registration of the device whose `kinds` are absent or include `call`.
+
+**Accepting.** A resting record is checked as P§3 says, with these differences: its lifetime is 60 s to 86,400 s (rule 2,
+`presence.lifetime`); after rule 2, one of a device that the authority cannot wake is refused `presence.not-wakeable`; and
+resting records are kept beside the ordinary ones. So `presence.stale` compares a resting record with the resting record held for the same
+`(subject, device, audience)` only, and the publish interval runs apart for resting records and ordinary ones: a device may send one of
+each at once.
+
+**In the body.** A resting record takes part in a body (P§3, P§6) only while the authority holds no ordinary record for the same
+`(subject, device, audience)`. It then stands where the ordinary one would: it is one of the `records`, and a device it is seen of does not count in the
+assertion. This holds whether or not the device is bound. So a device that a push woke, and that is bound for a moment without anybody
+looking at it, does not become `available`.
+
+**Kept until.** The authority drops a resting record
+
+- at its `expires_at`;
+- when it can no longer wake the device: the registration ended (W§4.3: it expired, the device removed it, the gateway answered that the platform
+  no longer knows the app, the delegation was revoked or expired), or was replaced by one without `call`.
+
+An unbind does not drop it, and starts no grace for it. The end of a grace drops the device's ordinary records only. Resting records are
+kept over a restart, as registrations are.
+
+**To whom.** A subscription whose `subscribe` does not list `presence/0.3` in `dsip.profiles` is given no resting record, and its
+body is what it would be if there were none.
+
+### P§13.3 At the device
+
+- A device that has registered to be woken for calls leaves a resting record for each audience it publishes to, `main` included, with an authority that keeps them. It
+  leaves a new one when it is bound and the one it left is more than an hour old, also when it was bound by a push; and at once when the state its user chose
+  changes, or a key or tag it was sealed under does (P§12.5).
+- While its app is in use, a device that has left a resting record publishes an ordinary record, `available` when its user chose no state: the
+  authority's assertion no longer speaks for it. A device that was woken and is not in use publishes none.
+- **Invisible.** A device whose user becomes invisible MUST replace its resting records by ones that say `offline` when it replaces its ordinary ones.
+- **A device that would not ring** MUST NOT leave a resting record that says otherwise. When its user turns calls or notifications off, or the platform
+  does, it ends its registration (`remove`, W§4.2), which drops the record. A device that signs out does the same.
+
+### P§13.4 At the subscriber
+
+A resting record is verified and combined as any other (P§4, P§5); `resting` changes nothing in the rule. A client shows `reachable`
+apart from `available`, and SHOULD NOT word it as a promise:
+
+- neither Apple nor Google says whether a push arrived, so a device whose battery is empty is `reachable` until its resting record expires;
+- a device left alone for longer than T-Presence-Rest becomes `offline`, though it could still be woken;
+- a device registered with `callers: granted` (W§5.1) is woken only for a caller whose grant has `dsip.invite`. A subscriber without such a grant sees
+  `reachable`, and its call wakes nothing;
+- a sealed resting record becomes unreadable (P§12.4) when its scope's epoch has risen twice while the device slept.

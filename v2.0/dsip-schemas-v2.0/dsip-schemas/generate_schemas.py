@@ -472,13 +472,14 @@ schemas["alias-monitor"] = base(
 
 schemas["presence"] = base(
     "presence", session_scoped=False,
-    description="A device's signed presence record (spec 9.4), published to its authority and carried in notify bodies (Presence Profile P3, v0.17). device, when present, must equal from (semantic check); its age is bounded by expires_at, capped at 3600 s (spec 12.9). state is from the open registry dsip-presence-state: unknown tokens are accepted and shown as available (P5). A sealed record (presence/0.2, P12) carries kid and sealed_state in place of state.",
+    description="A device's signed presence record (spec 9.4), published to its authority and carried in notify bodies (Presence Profile P3, v0.17). device, when present, must equal from (semantic check); its age is bounded by expires_at, capped at 3600 s, or 86400 s for a resting record (spec 12.9, P13). state is from the open registry dsip-presence-state: unknown tokens are accepted and shown as available (P5). A sealed record (presence/0.2, P12) carries kid and sealed_state in place of state.",
     extra_props={
         "subject": {"$ref": "#/$defs/did", "description": "The identity whose presence this is."},
         "device": {"$ref": "#/$defs/did", "description": "The device the record describes; the signer (P4). Absent in a v0.16-form record."},
         "state": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64,
-                  "description": "dsip-presence-state token (P5): available, busy, away, dnd, offline; open."},
-        "seq": {"type": "integer", "minimum": 0, "description": "Ordered per (subject, device) (P4)."},
+                  "description": "dsip-presence-state token (P5): available, busy, away, dnd, offline, reachable; open."},
+        "resting": {"const": True, "description": "A resting record (presence/0.3, P13; spec-gap 275): shown while the authority holds no ordinary record of the device for the audience. Names presence/0.3 (semantic check)."},
+        "seq": {"type": "integer", "minimum": 0, "description": "Ordered per (subject, device, audience), resting records apart (P3, P6, P13)."},
         "audience": {"type": "string", "pattern": "^[a-z][a-z0-9-]*$", "maxLength": 64,
                      "description": "The audience this record is for, a token the subject chooses (P6, spec-gap 145); absent: every admitted subscriber."},
         "kid": {"type": "string", "pattern": "^(main|[a-z][a-z0-9-]*)\\.(0|[1-9][0-9]*)$", "maxLength": 86,

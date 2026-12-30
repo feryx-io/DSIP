@@ -170,7 +170,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `grant-validity` | `grant` with `expires_at − issued_at` > 604,800 s (§12.9, §19.4; spec-gap 254) | |
 | `hint-validity` | `reachability-hint` with `expires_at − issued_at` > 3,600 s (§12.9, DHT profile §2; spec-gap 96) | |
 | `hint-seq` | `reachability-hint` whose `seq` is an integer other than its `issued_at` (DHT profile §2; spec-gap 233). A `seq` that is absent or no integer is left to the schema | |
-| `presence-validity` | `presence` with `expires_at − issued_at` > 3,600 s (§12.9, P§3, P§8; v0.17, spec-gap 134) | |
+| `presence-validity` | `presence` with `expires_at − issued_at` > 3,600 s (§12.9, P§3, P§8; v0.17, spec-gap 134), or > 86,400 s when its `resting` is `true` (P§13; 2.0, spec-gap 275) | |
 | `sealed-not-critical` | a payload carries `sealed` but `dsip.critical` does not list `sealed-body/1.0` (§10.4; spec-gap 97) | |
 | `sealed-alg-unsupported` | `sealed.alg` is not `hpke-base-xwing-sha256-aes256gcm` (§10.4; also sealed introductions, kind `messaging`) | |
 | `body-unseal-failed` | `enc`/`ct` not base64url, or the HPKE open fails — wrong key, tampered, or AAD of another message (§10.4) | |
@@ -198,6 +198,7 @@ implementation under test MUST emit that token when it signals the failure.
 | `subscription-lifetime-exceeded` | `expires_in` above the per-event cap (presence 3,600) (§9.3) | `policy.subscription-lifetime` on `error` (v0.7) |
 | `presence-signer-mismatch` | a `presence` record whose `device` is present and is not `from` (P§3; v0.17, spec-gap 135) | `presence.signer-mismatch` on `error` |
 | `presence-sealed-invalid` | a `presence` record carrying `sealed_state` whose `dsip.profiles` (a list) does not contain `presence/0.2`, whose `audience` is `main`, or whose `kid`'s scope (the part before its last `.`) is not its `audience` (`main` when it has none) (P§12.2; v0.17, spec-gaps 152, 157); checked after `presence-signer-mismatch` | `presence.sealed-invalid` on `error` |
+| `presence-resting-invalid` | a `presence` record carrying `resting` whose `dsip.profiles` (a list) does not contain `presence/0.3` (P§13.1; 2.0, spec-gap 275) | `presence.resting-invalid` on `error` |
 | `rotation-subject-mismatch` | `key-rotation.from` ≠ `subject` (§7.5) | |
 | `rotation-next-same-as-previous` | `key-rotation.next` = `previous` (§7.5) | |
 | `rotation-signer-not-previous` | `key-rotation` signed by a method other than `previous` without `recovery: true` (§7.5; `context.signer_kid`) | |
@@ -256,7 +257,7 @@ runs 13 only; `kind: semantic` runs 12–14).
     no sealable fields admits none (`sealed-field-not-sealable` for any opened key). On success the opened fields replace `sealed` and stages 13–14
     run on the merged payload.
 13. `unknown-type` → `schema-invalid`
-14. Stateless semantic checks (`selection-not-subset`, `subscription-lifetime-exceeded`, `introduction-too-large`, `grant-unknown-introduction`, `hello-in-reply-to-mismatch`, `hello-uri-not-served`, `presence-signer-mismatch`, `rotation-*`)
+14. Stateless semantic checks (`selection-not-subset`, `subscription-lifetime-exceeded`, `introduction-too-large`, `grant-unknown-introduction`, `hello-in-reply-to-mismatch`, `hello-uri-not-served`, `presence-signer-mismatch`, then `presence-sealed-invalid`, then `presence-resting-invalid`, `rotation-*`)
 
 **Stage 7b and the `hello` URI** (§10.2, §13.2; spec-gap 219). `context.addressed_as` lists the DIDs the receiver
 acts on envelopes for: a service's own DID; an endpoint's device and identity. With it, a payload whose `to` is a
@@ -785,6 +786,18 @@ is checked, kept, expired and routed exactly as a plain one (the checks above re
 `dsip.profiles` of the envelope: a subscription whose `subscribe` lists `presence/0.2` there reads sealed records
 (snapshot `sealed: true`); any other, `own` included, sees no sealed record at all — they are left out of its
 `records`, and in its assertion their devices count as holding no record it sees.
+
+**Resting records** (P§13; 2.0, spec-gap 275). `{"wake":"registered","device","kinds"?}` says that the authority took a wake registration of the
+device (W§4.2), in place of any earlier one, and `{"wake":"ended","device"}` that it ended (W§4.3; for a device with none it does nothing).
+The authority can wake a device whose latest registration has not ended and whose `kinds` are absent or include `call`. A received `presence` with
+`"resting": true` is checked as above, except: `presence.lifetime` bounds it to 60–86,400 s; then `presence.not-wakeable` when the authority cannot wake
+`device`; `presence.stale` compares it with the resting record held for the same `(subject, device, audience)`; the publish interval
+runs per `(device, audience)` and apart from the ordinary records'. A resting record is given to a subscription only when its `subscribe` listed `presence/0.3` in `profiles`
+(snapshot `resting: true`; `own` included), and only while no ordinary record is held for the same `(subject, device, audience)`, whether or not
+the subscription sees that one. It is then one of the body's `records`, in the same order, its summary with `resting: true`, and its device does
+not count in that subscription's assertion. It is dropped at `expires_at`, and as soon as the authority cannot wake the device, which notifies like any drop. An
+unbind, a grace that ends and a restart leave it, and it starts no grace. A restart keeps the registrations. Snapshot
+`resting: {subject: {device: {seq, state | kid, expires_at}}}`, keyed as `presence`, which holds the ordinary records only.
 
 `subscriber`: `{"local":"subscribe","id","to","target","events","expires_in"}`, `{"recv": notify|reject}`, `advance`.
 Emissions: `send subscribe`, `{"ui":"notify","event","state"}`, `{"ui":"subscription_terminated","reason"}`,

@@ -22,6 +22,7 @@ GRANT_MAX_VALIDITY_S = 604800  # §19.4 (2.0, spec-gap 254)
 INTRODUCTION_MAX_VALIDITY_S = 604800  # §19.4; Impl: enforced at stage 9 (spec-gap 31)
 HINT_MAX_VALIDITY_S = 3600  # §12.9, DHT profile §2 (v0.8, spec-gap 96)
 PRESENCE_MAX_VALIDITY_S = 3600  # §12.9, Presence Profile P§3 (v0.17, spec-gap 134)
+RESTING_MAX_VALIDITY_S = 86400  # §12.9, P§13 (2.0, spec-gap 275)
 WS_MAX_ENVELOPE_BYTES = 524288  # §13.2, ws/2.0 (spec-gap 200)
 ALG = pq.ALG  # §10.2, the one algorithm
 MAX_DSIP_KEYS = 4  # §7.2
@@ -443,8 +444,9 @@ def verify(envelope: Any, ctx: Context, frame_text: str | None = None, *, extra_
             return Verdict.reject("replay-window"), None
     elif msg_type == "presence":
         # §12.9 (v0.17, spec-gap 134): the authority keeps a record and forwards it in notify bodies for its whole
-        # lifetime (P§3), so as for a hint its age is bounded by expires_at under a 3,600 s cap; the future bound stays.
-        if ea - ia > PRESENCE_MAX_VALIDITY_S:
+        # lifetime (P§3), so as for a hint its age is bounded by expires_at under a cap, 3,600 s or a resting
+        # record's 86,400 s (P§13); the future bound stays.
+        if ea - ia > (RESTING_MAX_VALIDITY_S if p.get("resting") is True else PRESENCE_MAX_VALIDITY_S):
             return Verdict.reject("presence-validity"), None
         if ia > ctx.now + REPLAY_WINDOW_S:
             return Verdict.reject("replay-window"), None

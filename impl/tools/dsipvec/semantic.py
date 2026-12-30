@@ -206,6 +206,11 @@ def check_semantic(payload: dict, ctx: dict, encoded_size: int | None = None) ->
         if (not isinstance(profiles, list) or "presence/0.2" not in profiles or audience == "main"
                 or payload["kid"].rsplit(".", 1)[0] != (audience or "main")):
             return Verdict.reject("presence-sealed-invalid", "presence.sealed-invalid")
+    if t == "presence" and "resting" in payload:
+        # P§13.1 (2.0, spec-gap 275): a resting record names presence/0.3
+        profiles = payload["dsip"].get("profiles")
+        if not isinstance(profiles, list) or "presence/0.3" not in profiles:
+            return Verdict.reject("presence-resting-invalid", "presence.resting-invalid")
     if t == "key-rotation":  # §7.5 (v0.7, spec-gap 22)
         if payload["subject"] != payload["from"]:
             return Verdict.reject("rotation-subject-mismatch")

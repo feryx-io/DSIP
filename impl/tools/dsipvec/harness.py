@@ -188,6 +188,8 @@ def snapshot_for(comp, key: str, expected) -> object:
         return comp.snapshot_publications()
     if key == "presence":
         return comp.snapshot_presence()
+    if key == "resting":
+        return comp.snapshot_resting()
     if key == "subscriptions":
         return comp.snapshot_subscriptions() if isinstance(comp, Authority) else comp.snapshot()
     raise KeyError(key)
