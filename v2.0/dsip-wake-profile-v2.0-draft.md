@@ -185,6 +185,9 @@ A waker forgets a device's registration:
 - when the waker forgets the device: a relay at the end of §13.3's retention window, a mailbox when the device stops
   being a registered device (M§4.4).
 
+*(2.0, spec-gap 275)* A relay that keeps resting presence records drops a device's when its registration ends, or no longer
+wakes it for calls (P§13.2).
+
 A device registers again on every binding at which its registration has less than half its lifetime left, and at
 once when its platform token changes.
 

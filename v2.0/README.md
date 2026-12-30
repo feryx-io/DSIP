@@ -24,7 +24,7 @@ what 2.0 changes, with spec-gaps 197–207. `../v1.0/` stays as it is: 1.0 is fi
 | `dsip-messaging-profile-v2.0.md` | Messaging Profile 2.0 and Mailbox 2.0 (`messaging/2.0`) | draft 2.0 (Appendix M-B) |
 | `dsip-messaging-schemas-draft/` | Messaging Profile schema set | regenerated for 2.0 |
 | `dsip-dht-hints-profile-v2.0-draft.md` | DHT Reachability Hints Profile | draft; thin hints and the credential bundle (§2.1, spec-gap 205), `/dsip/hints/2.0`, Pkarr withdrawn (§9) |
-| `dsip-presence-profile-v2.0-draft.md` | Presence Profile, cited `P§n` | draft; sealed-record secret is the X-Wing seed (P§12.1) |
+| `dsip-presence-profile-v2.0-draft.md` | Presence Profile, cited `P§n` | draft; sealed-record secret is the X-Wing seed (P§12.1); resting records, `presence/0.3` (P§13, spec-gap 275) |
 | `dsip-wake-profile-v2.0-draft.md` | Wake Profile, cited `W§n` | draft; wake key is a `did:dsip`, `seal_key` is X-Wing |
 | `dsip-wake-schemas-draft/` | Wake Profile schema set | regenerated for 2.0 |
 | `dsip-number-attestation-profile-v2.0-draft.md` | Number Attestation Profile, cited `N§n` | draft; STIR/SHAKEN stays ES256, `did:dsip` back-reference open (spec-gap 204) |
