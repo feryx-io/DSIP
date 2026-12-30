@@ -10,7 +10,8 @@
  * notifying on body changes), P§4 (`seq` per `(subject, device)`), P§6 (admission order, audiences, the body per
  * subscription), P§7 (a share's `valid_until`, revocation), P§8 (lifetime bounds, T-Presence-Grace, the
  * publish interval), P§12.6 (sealed records kept and routed as plain ones, given only to subscriptions that
- * listed `presence/0.2`).
+ * listed `presence/0.2`), P§13.2 (2.0, spec-gap 275: resting records, kept while the authority can wake the device
+ * and shown while it holds no ordinary record in their place; given only to subscriptions that listed `presence/0.3`).
  */
 import type { Json, JsonObject } from "./did.js";
 import { byCodePoint } from "./recording/recording.js";
@@ -36,7 +37,12 @@ interface PresenceRecord {
   sealed_state?: string;
   seq: number;
   expires_at: number;
+  /** A resting record: what is shown of the device while it sleeps. A record without it is ordinary. Spec: P§13.1 */
+  resting?: boolean;
 }
+
+/** Subject → {@link recordKey} → record. */
+type RecordStore = Map<string, Map<string, PresenceRecord>>;
 
 /** Spec: P§8 — T-Presence-Grace default, seconds. */
 export const PRESENCE_GRACE_DEFAULT_S = 60;
@@ -46,6 +52,8 @@ const OFFLINE_RETENTION_DEFAULT_S = 86_400;
 export const PRESENCE_LIFETIME_MIN_S = 60;
 /** Spec: P§8 — record lifetime upper bound, seconds. */
 export const PRESENCE_LIFETIME_MAX_S = 3600;
+/** Spec: P§8 (T-Presence-Rest), P§13.2 — a resting record's lifetime upper bound, seconds. */
+export const PRESENCE_REST_MAX_S = 86_400;
 /** Spec: P§8 — least interval between two accepted records of one device and audience, seconds. */
 export const PRESENCE_PUBLISH_INTERVAL_S = 5;
 
@@ -72,6 +80,8 @@ interface Subscription {
   audience?: string;
   /** Its `subscribe` listed `presence/0.2` in `profiles`: it is given sealed records. Spec: P§12.6 */
   sealed?: boolean;
+  /** Its `subscribe` listed `presence/0.3` in `profiles`: it is given resting records. Spec: P§13.2 */
+  resting?: boolean;
   /** The last presence body sent, for "notified exactly when its own body changes". Spec: P§6 */
   lastBody?: string;
 }
@@ -121,13 +131,19 @@ export class Authority {
    * last binding ended.
    */
   private readonly lastEnded = new Map<string, number>();
-  private readonly records = new Map<string, Map<string, PresenceRecord>>(); // subject → recordKey → record
+  /** The ordinary records. */
+  private readonly records: RecordStore = new Map();
+  /** The resting records, kept beside the ordinary ones. Spec: P§13.2 */
+  private readonly resting: RecordStore = new Map();
+  /** Devices with a wake registration that serves calls: those this authority can wake. Spec: P§13.2, W§4.2 */
+  private readonly wakeable = new Set<string>();
   /**
    * {@link graceKey} → when the unbind grace runs out. Spec: P§3, P§6 — the grace is per device.
    * Spec: §13.2 (2.0, spec-gap 250) — and of the binding that ended: a binding for another identity does not cancel it.
    */
   private readonly graceUntil = new Map<string, number>();
-  private readonly lastAccepted = new Map<string, number>(); // recordKey → when its last record was accepted
+  private readonly lastAccepted = new Map<string, number>(); // recordKey → when its last ordinary record was accepted
+  private readonly lastResting = new Map<string, number>(); // recordKey → when its last resting record was accepted (P§13.2)
   /** `target identity \n grant id` → the grant's `valid_until`. Spec: P§7 */
   private readonly revoked = new Map<string, number>();
 
@@ -147,6 +163,7 @@ export class Authority {
       });
     } else if (e["local"] === "issue_capability") this.capabilities.set(e["token"] as string, e["target"] as string);
     else if (e["relay"] === "bind" || e["relay"] === "unbind") this.bindingChange(e);
+    else if (e["wake"] === "registered" || e["wake"] === "ended") this.registration(e);
     else if (e["restart"] === true) this.restart();
     else throw new Error(`unknown authority event ${JSON.stringify(e)}`);
     return this.emit;
@@ -168,22 +185,27 @@ export class Authority {
           ...(s.grant ? { grant: s.grant.id } : {}),
           ...(s.audience !== undefined ? { audience: s.audience } : {}),
           ...(s.sealed ? { sealed: true } : {}),
+          ...(s.resting ? { resting: true } : {}),
         }]),
       );
     }
-    if ("presence" in expect) {
-      const presence: JsonObject = {};
-      for (const [subject, held] of this.records) {
-        if (held.size === 0) continue;
-        presence[subject] = Object.fromEntries(
-          [...held].map(([key, r]) => {
-            const grace = this.graceUntil.get(graceKey(subject, r.device));
-            const form: JsonObject = r.state !== undefined ? { state: r.state } : { kid: r.kid! };
-            return [key, { seq: r.seq, ...form, expires_at: r.expires_at, ...(grace !== undefined ? { grace_until: grace } : {}) }];
-          }),
-        );
-      }
-      out["presence"] = presence;
+    if ("presence" in expect) out["presence"] = this.recordsSnapshot(this.records);
+    if ("resting" in expect) out["resting"] = this.recordsSnapshot(this.resting);
+    return out;
+  }
+
+  /** The records of one store by subject and key; the grace is of ordinary records only (P§13.2). */
+  private recordsSnapshot(store: RecordStore): JsonObject {
+    const out: JsonObject = {};
+    for (const [subject, held] of store) {
+      if (held.size === 0) continue;
+      out[subject] = Object.fromEntries(
+        [...held].map(([key, r]) => {
+          const grace = r.resting ? undefined : this.graceUntil.get(graceKey(subject, r.device));
+          const form: JsonObject = r.state !== undefined ? { state: r.state } : { kid: r.kid! };
+          return [key, { seq: r.seq, ...form, expires_at: r.expires_at, ...(grace !== undefined ? { grace_until: grace } : {}) }];
+        }),
+      );
     }
     return out;
   }
@@ -226,8 +248,10 @@ export class Authority {
   /**
    * Spec: P§6 — a subscription sees the records with no audience, those of its own audience, and, when own, all.
    * Spec: P§12.6 — but no sealed record unless its `subscribe` listed `presence/0.2`, own or not.
+   * Spec: P§13.2 "To whom" — and no resting record unless it listed `presence/0.3`, own or not.
    */
   private sees(s: Subscription, r: PresenceRecord): boolean {
+    if (r.resting === true && s.resting !== true) return false;
     if (r.sealed_state !== undefined && s.sealed !== true) return false;
     return s.own === true || r.audience === undefined || r.audience === s.audience;
   }
@@ -236,11 +260,16 @@ export class Authority {
    * The presence body for one subscription. Spec: §9.3, P§3, P§6 — computed over what the subscription sees: the
    * state is the authority's assertion, `available` when any bound device of the subject holds no record the
    * subscription sees; `records`, ordered by device then audience (none first), when it sees any.
+   * Spec: P§13.2 "In the body" — a resting record takes part while the authority holds no ordinary record for the same
+   * `(subject, device, audience)`, and then stands where that one would. It is what the authority holds that counts, not
+   * what the subscription sees: an ordinary record sealed out of its sight still hides the resting one.
    * Impl: device and audience order is code-point order; a record is carried as the vectors README's
    * `{id, device, state, seq, expires_at, audience?}` summary of the signed envelope.
    */
   private presenceBody(s: Subscription): JsonObject {
-    const visible = [...(this.records.get(s.target)?.values() ?? [])].filter((r) => this.sees(s, r)).sort(recordOrder);
+    const ordinary = this.records.get(s.target);
+    const resting = [...(this.resting.get(s.target) ?? [])].filter(([key]) => !ordinary?.has(key)).map(([, r]) => r);
+    const visible = [...(ordinary?.values() ?? []), ...resting].filter((r) => this.sees(s, r)).sort(recordOrder);
     const asserted = [...this.bound].some(([device, identity]) => identity === s.target && !visible.some((r) => r.device === device));
     const body: JsonObject = { event: "presence", state: asserted ? "available" : "offline" };
     if (visible.length > 0) {
@@ -248,6 +277,7 @@ export class Authority {
         id: r.id, device: r.device, seq: r.seq, expires_at: r.expires_at,
         ...(r.state !== undefined ? { state: r.state } : { kid: r.kid!, sealed_state: r.sealed_state! }),
         ...(r.audience !== undefined ? { audience: r.audience } : {}),
+        ...(r.resting ? { resting: true } : {}),
       }));
     }
     return body;
@@ -318,6 +348,10 @@ export class Authority {
         if (r.expires_at <= this.now || (grace !== undefined && grace <= this.now)) held.delete(key);
       }
     }
+    // P§13.2 "Kept until": a resting record goes at its own expires_at; the end of a grace leaves it.
+    for (const held of this.resting.values()) {
+      for (const [key, r] of [...held]) if (r.expires_at <= this.now) held.delete(key);
+    }
     // P§3: the grace is the device's, from its first unbind; it outlives a record that expires meanwhile, so a record
     // accepted within it is still dropped when it runs out.
     for (const [key, until] of this.graceUntil) if (until <= this.now) this.graceUntil.delete(key);
@@ -355,6 +389,25 @@ export class Authority {
   }
 
   /**
+   * The authority took a wake registration of a device, in place of any earlier one, or the registration ended.
+   * Spec: P§13.2 (2.0, spec-gap 275) — it can wake a device whose registration's `kinds` are absent or include `call`;
+   * once it cannot, the device's resting records are dropped, which notifies like any drop.
+   */
+  private registration(e: JsonObject): void {
+    const device = e["device"] as string;
+    const kinds = e["kinds"];
+    if (e["wake"] === "registered" && (kinds === undefined || (Array.isArray(kinds) && kinds.includes("call")))) {
+      this.wakeable.add(device);
+      return;
+    }
+    this.wakeable.delete(device);
+    for (const held of this.resting.values()) {
+      for (const [key, r] of [...held]) if (r.device === device) held.delete(key);
+    }
+    this.notifyChanged();
+  }
+
+  /**
    * End a device's binding: its records there enter their grace, and the identity's retention window starts.
    * Spec: §9.3, §13.3 (2.0, spec-gap 249) — the window runs from the end of the identity's last binding.
    */
@@ -365,7 +418,10 @@ export class Authority {
     this.notifyChanged();
   }
 
-  /** Spec: P§3 — the grace runs from the first unbind; 0 drops the device's records at once. */
+  /**
+   * Spec: P§3 — the grace runs from the first unbind; 0 drops the device's records at once.
+   * Spec: P§13.2 — it is of the ordinary records only: a resting record is not dropped by an unbind and starts none.
+   */
   private startGrace(device: string, identity: string): void {
     const held = this.records.get(identity);
     const mine = [...(held ?? [])].filter(([, r]) => r.device === device);
@@ -389,6 +445,7 @@ export class Authority {
    * subscriptions end with the process (… a subscriber renews, §9.3)".
    * Spec: §9.3, §13.3 (2.0, spec-gap 249) — a target seen through a binding stays seen: a binding live at the restart
    * ended then, and the time an earlier one ended is kept, so each window runs on.
+   * Spec: P§13.2 (2.0, spec-gap 275) — "Resting records are kept over a restart, as registrations are".
    */
   private restart(): void {
     // Subscriptions first: with none left, the unbinds below have nobody to notify.
@@ -403,6 +460,9 @@ export class Authority {
    * body it changes is notified.
    * Spec: P§3 rule 4, P§6 — the publish interval runs per device and audience from the last accepted record,
    * whether or not that record is still held.
+   * Spec: P§13.2 "Accepting" (2.0, spec-gap 275) — a resting record lives 60–86,400 s, and after that rule it is refused
+   * `presence.not-wakeable` when the authority cannot wake the device; it is stale against the resting record held only,
+   * and its publish interval runs apart from the ordinary records'.
    */
   private presence(m: JsonObject): void {
     const from = m["from"] as string;
@@ -415,17 +475,21 @@ export class Authority {
     if (typeof m["device"] !== "string" || m["device"] !== from || subject !== this.identityOf(from)) {
       return refuse("presence.signer-mismatch");
     }
-    // P§3 rule 2, P§8: lifetime 60–3,600 s.
+    const resting = m["resting"] === true;
+    // P§3 rule 2, P§8: lifetime 60–3,600 s; P§13.2: a resting record's, 60–86,400 s.
     const lifetime = (m["expires_at"] as number) - (m["issued_at"] as number);
-    if (lifetime < PRESENCE_LIFETIME_MIN_S || lifetime > PRESENCE_LIFETIME_MAX_S) return refuse("presence.lifetime");
+    if (lifetime < PRESENCE_LIFETIME_MIN_S || lifetime > (resting ? PRESENCE_REST_MAX_S : PRESENCE_LIFETIME_MAX_S)) return refuse("presence.lifetime");
+    if (resting && !this.wakeable.has(from)) return refuse("presence.not-wakeable");
+    const store = resting ? this.resting : this.records;
+    const accepted = resting ? this.lastResting : this.lastAccepted;
     // P§3 rule 3, P§4, P§6: seq is ordered per (subject, device, audience).
     const key = recordKey(from, audience);
-    const held = this.records.get(subject) ?? new Map<string, PresenceRecord>();
+    const held = store.get(subject) ?? new Map<string, PresenceRecord>();
     const current = held.get(key);
     if (current && current.seq >= (m["seq"] as number)) return refuse("presence.stale");
     // P§3 rule 4, P§6, P§8: at most one accepted record per device and audience every 5 s; retry_after is the
     // whole seconds left.
-    const last = this.lastAccepted.get(key);
+    const last = accepted.get(key);
     if (last !== undefined && this.now - last < PRESENCE_PUBLISH_INTERVAL_S) {
       return refuse("policy.rate-limited", { retry_after: PRESENCE_PUBLISH_INTERVAL_S - (this.now - last) });
     }
@@ -435,9 +499,10 @@ export class Authority {
       // P§12.6: a sealed record is checked and kept as any other; its state stays sealed.
       ...(typeof m["state"] === "string" ? { state: m["state"] } : { kid: m["kid"] as string, sealed_state: m["sealed_state"] as string }),
       seq: m["seq"] as number, expires_at: m["expires_at"] as number,
+      ...(resting ? { resting: true } : {}),
     });
-    this.records.set(subject, held);
-    this.lastAccepted.set(key, this.now);
+    store.set(subject, held);
+    accepted.set(key, this.now);
     this.notifyChanged();
   }
 
@@ -533,6 +598,15 @@ export class Authority {
     return undefined;
   }
 
+  /**
+   * Whether the authority holds a resting record of the target, shown or not: while it does, it has seen the target, however
+   * long ago the last binding ended. An ordinary record in its grace does not count.
+   * Spec: §9.3, P§13.2 "A target it has seen" (2.0, spec-gap 275)
+   */
+  private holdsResting(target: string): boolean {
+    return (this.resting.get(target)?.size ?? 0) > 0;
+  }
+
   /** Whether a device is bound for the target, or its last binding ended within retention. Spec: §9.3, §13.3 (spec-gap 249) */
   private seenBound(target: string): boolean {
     return [...this.bound.values()].includes(target) || this.lastEnded.has(target);
@@ -545,7 +619,7 @@ export class Authority {
    * audience); with no policy, only (1)–(3) admit. A `subscribe` naming only `publication` keeps the publication
    * rules: a policy (public or allow) or a capability, under a policy.
    * Spec: §9.3 (spec-gap 149 (a)) — a target is "seen" when a policy or an issued capability names it, a device of it
-   * is bound here or was within the retention window (spec-gap 249), or it is an identity of `context.identities` (the identities the authority knows its devices by);
+   * is bound here or was within the retention window (spec-gap 249), or a resting record of it is held (spec-gap 275), or it is an identity of `context.identities` (the identities the authority knows its devices by);
    * a publication target must also be published.
    * Spec: §9.3 (2.0, spec-gap 238) — a class this authority does not serve (it serves `presence` and
    * `publication`), an unregistered one included, admits nothing: a `subscribe` is admitted only when it names at
@@ -556,7 +630,7 @@ export class Authority {
     Pick<Subscription, "own" | "grant" | "audience"> | undefined {
     const policy = this.policy.get(target);
     const capability = this.capabilities.get(m["capability"] as string) === target;
-    const known = policy !== undefined || this.seenBound(target) || Object.values(this.ctx.identities ?? {}).includes(target)
+    const known = policy !== undefined || this.seenBound(target) || this.holdsResting(target) || Object.values(this.ctx.identities ?? {}).includes(target)
       || [...this.capabilities.values()].includes(target);
     const byPolicy = policy !== undefined && (policy.mode === "public" || policy.allow.includes(subscriber));
     // §9.3 (spec-gap 238): an unserved class contributes nothing; with no served class named, nothing admits
@@ -608,6 +682,7 @@ export class Authority {
       id: m["id"] as string, device: m["from"] as string, subscriber, target, events, seq: 0,
       expires_at: this.now + (m["expires_in"] as number), ...admitted,
       ...(Array.isArray(m["profiles"]) && m["profiles"].includes("presence/0.2") ? { sealed: true } : {}),
+      ...(Array.isArray(m["profiles"]) && m["profiles"].includes("presence/0.3") ? { resting: true } : {}),
     };
     this.subscriptions.push(s);
     // §9.3: the first notify carries current state; its body is that of a served class named (spec-gap 238)

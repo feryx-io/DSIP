@@ -86,6 +86,8 @@ REASONS: dict[str, tuple[str, ...]] = {
     "presence.signer-mismatch": ("error",),  # v0.17 (spec-gap 134): the record's device/subject is not its signer's (P§3)
     "presence.sealed-invalid": ("error",),  # v0.17 (spec-gaps 152, 157): a sealed record without presence/0.2 or a kid for its audience (P§12.2)
     "presence.lifetime": ("error",),  # v0.17 (spec-gap 134): a record's lifetime outside 60–3,600 s (P§8)
+    "presence.not-wakeable": ("error",),  # 2.0 (spec-gap 275): a resting record of a device the authority cannot wake (P§13.2)
+    "presence.resting-invalid": ("error",),  # 2.0 (spec-gap 275): a resting record that does not name presence/0.3 (P§13.1)
     "presence.stale": ("error",),  # v0.17 (spec-gap 134): a record not newer than the one held for its device (P§3)
 }
 
@@ -111,7 +113,7 @@ MESSAGE_TYPES = (
     "presence",                                          # v0.17: §9.4 / Presence Profile P§3 (spec-gap 134)
     "grant-revocation",                                  # v0.17: §19.4 / P§7 (spec-gap 147)
 )
-PRESENCE_STATES = ("available", "busy", "away", "dnd", "offline")  # dsip-presence-state (P§5, v0.17, spec-gap 136)
+PRESENCE_STATES = ("available", "busy", "away", "dnd", "offline", "reachable")  # dsip-presence-state (P§5, v0.17, spec-gap 136; reachable: 2.0, spec-gap 275)
 PRESENCE_STATE_FALLBACK = "available"                              # P§5: never makes a reachable person look unreachable
 INTEGRITY_MODES = ("metadata-only", "derivative-bound")   # dsip-integrity-mode (§22.2); unknown → metadata-only
 ROTATION_REASONS = ("scheduled", "compromised", "lost", "policy")   # dsip-rotation-reason (§7.5)

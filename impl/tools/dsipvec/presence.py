@@ -18,11 +18,12 @@ from .wire import parse_payload
 
 RECORD_MIN_LIFETIME_S = 60      # P§8
 RECORD_MAX_LIFETIME_S = 3600    # P§8, §12.9
+REST_MAX_LIFETIME_S = 86400     # P§8 T-Presence-Rest (2.0, spec-gap 275)
 PRESENCE_GRACE_S = 60           # P§8 T-Presence-Grace default (bounds 0–300)
 PUBLISH_INTERVAL_S = 5          # P§8: between two accepted records of one device
 
 # P§4 starting order, highest first
-RANK = {"dnd": 4, "busy": 3, "available": 2, "away": 1, "offline": 0}
+RANK = {"dnd": 5, "busy": 4, "available": 3, "away": 2, "reachable": 1, "offline": 0}
 
 
 def effective_state(token: str) -> str:
@@ -52,6 +53,7 @@ def aggregate(records: list[dict], asserted: str | None, now: int) -> dict:
 # ---------------------------------------------------------------- sealed records (P§12)
 
 PROFILE_SEALED = "presence/0.2"
+PROFILE_RESTING = "presence/0.3"  # P§13.1
 PLAINTEXT_LEN = 128           # P§12.2: every sealed state is this long before encryption
 NONCE_LEN, TAG_LEN = 12, 16   # AES-256-GCM as M§11.1
 SEALED_LEN = NONCE_LEN + PLAINTEXT_LEN + TAG_LEN

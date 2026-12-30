@@ -1043,7 +1043,7 @@ def gen_roster_change(r: random.Random):
 
 def gen_presence_aggregate(r: random.Random):
     """A subscriber's held records and the body's assertion (P§4, P§5; README kind `presence`, check `aggregate`)."""
-    states = ["available", "busy", "away", "dnd", "offline", "in-transit", "zz-later", "a"]
+    states = ["available", "busy", "away", "dnd", "offline", "reachable", "in-transit", "zz-later", "a"]
     records = []
     for _ in range(r.randint(0, 4)):
         rec = {"state": r.choice(states), "expires_at": NOW + r.choice([-1, 0, 0, 1, 100])}
@@ -1107,19 +1107,29 @@ def gen_presence_sealed(r: random.Random):
     return "presence", "view", {"now": NOW}, body
 
 
+def gen_wake(r: random.Random) -> dict:
+    """A wake registration taken or ended at the authority (P§13.2)."""
+    ev = {"wake": r.choice(["registered", "registered", "ended"]), "device": r.choice([B1, B1, B2])}
+    if ev["wake"] == "registered" and r.random() < 0.4:
+        ev["kinds"] = r.choice([["call"], ["message"], ["call", "call-ended"], []])
+    return ev
+
+
 def gen_presence_authority(r: random.Random):
     """Records, bindings and the clock at a subject's authority (P§3, P§4, P§8; README authority "Presence records")."""
     sub = ulid(20)
     ev = [{"local": "policy", "target": BOB, "mode": "public"},
           {"recv": {"type": "subscribe", "id": sub, "from": A1, "to": RELAY, "target": BOB, "events": ["presence"],
-                    "expires_in": 3600}}]
+                    "expires_in": 3600, "profiles": r.choice([["presence/0.3"], ["presence/0.3"], []])}}]
     counter, clock = [2000], [NOW]
     for _ in range(r.randint(3, 12)):
         x = r.random()
         if x < 0.25:
             d = r.choice([B1, B2])
             ev.append({"relay": r.choice(["bind", "bind", "unbind"]), "device": d, "identity": BOB})
-        elif x < 0.7:
+        elif x < 0.37:
+            ev.append(gen_wake(r))
+        elif x < 0.72:
             counter[0] += 1
             d = r.choice([B1, B1, B2])
             m = {"type": "presence", "id": ulid(counter[0]), "from": d, "to": RELAY,
@@ -1128,6 +1138,9 @@ def gen_presence_authority(r: random.Random):
                  "expires_at": clock[0] + r.choice([59, 60, 61, 120, 300, 3600, 3601])}
             if r.random() < 0.9:
                 m["device"] = r.choice([d] * 8 + [B2 if d == B1 else B1])
+            if r.random() < 0.35:  # P§13
+                m["resting"] = True
+                m["expires_at"] = clock[0] + r.choice([59, 60, 61, 300, 3601, 86400, 86401])
             ev.append({"recv": m})
         else:
             step = r.choice([1, 2, 4, 5, 6, 59, 60, 61, 120, 300])
@@ -1136,7 +1149,7 @@ def gen_presence_authority(r: random.Random):
     ctx = {"component": "authority", "start": NOW, "identities": IDENTITY}
     if r.random() < 0.4:
         ctx["presence_grace"] = r.choice([0, 0, 1, 30, 300])
-    snapshot = {"presence": {}, "subscriptions": {}}
+    snapshot = {"presence": {}, "resting": {}, "subscriptions": {}}
     return "state", None, ctx, [(e, snapshot) for e in ev]
 
 
@@ -1171,7 +1184,9 @@ def gen_presence_admission(r: random.Random):
         counter[0] += 1
         if x < 0.12:
             ev.append({"relay": r.choice(["bind", "bind", "unbind"]), "device": r.choice([B1, B2]), "identity": BOB})
-        elif x < 0.15:
+        elif x < 0.14:
+            ev.append(gen_wake(r))
+        elif x < 0.17:
             ev.append({"local": "issue_capability", "token": r.choice(["t1", "t2"]), "target": r.choice([BOB, DAVE, DAVE])})
         elif x < 0.4:
             frm = r.choice([A1, A2, C1, M1, B2])
@@ -1182,7 +1197,7 @@ def gen_presence_admission(r: random.Random):
             if r.random() < 0.3:
                 m["capability"] = r.choice(["t1", "t2", "nope"])
             if r.random() < 0.5:
-                m["profiles"] = r.choice([["presence/0.2"], ["presence/0.1", "presence/0.2"], ["presence/0.1"], []])
+                m["profiles"] = r.choice([["presence/0.2"], ["presence/0.1", "presence/0.2"], ["presence/0.3"], ["presence/0.2", "presence/0.3"], ["presence/0.1"], []])
             ev.append({"recv": m})
         elif x < 0.7:
             d = r.choice([B1, B1, B2])
@@ -1195,6 +1210,8 @@ def gen_presence_admission(r: random.Random):
                 del m["state"]
                 m["kid"] = f"{a or 'main'}.{r.choice([0, 1])}"
                 m["sealed_state"] = r.choice(["c2VhbGVk", "b3RoZXI"])
+            if r.random() < 0.35:  # P§13
+                m["resting"] = True
             ev.append({"recv": m})
         elif x < 0.8:
             g = r.choice(grants)
@@ -1207,7 +1224,7 @@ def gen_presence_admission(r: random.Random):
     ctx = {"component": "authority", "start": NOW, "identities": IDENTITY}
     if r.random() < 0.4:
         ctx["presence_grace"] = r.choice([0, 1, 30])
-    snapshot = {"presence": {}, "subscriptions": {}}
+    snapshot = {"presence": {}, "resting": {}, "subscriptions": {}}
     return "state", None, ctx, [(e, snapshot) for e in ev]
 
 

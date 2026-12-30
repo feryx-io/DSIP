@@ -7,6 +7,7 @@ combining rule (P§4, P§5). Every expectation is written from the draft, not fr
 from __future__ import annotations
 
 from .. import fixtures as F
+from . import presence_resting
 from .common import NOW, base, signed, default_context, vector, accept, reject, uid
 
 APH, BPH, BLA = F.did("alice-phone"), F.did("bob-phone"), F.did("bob-laptop")
@@ -56,7 +57,7 @@ def envelope_vectors() -> list[dict]:
         ev("presence-signer-mismatch", "A record signed by bob-phone naming bob-laptop as its device fails the payload "
            "check after the pipeline's own stages pass (P§3).", ["P§3", "§9.4"],
            signed(record("phm", device=BLA, frm=BPH), "bob-phone"), reject("presence-signer-mismatch", "presence.signer-mismatch")),
-    ]
+    ] + presence_resting.envelope_vectors()
 
 
 # ---------------------------------------------------------------- payload: the schema (P§5)
@@ -91,7 +92,7 @@ def payload_vectors() -> list[dict]:
            {**r, "audience": "Family"}, ok=False),
         pv("presence-audience-too-long", "An audience is at most 64 characters (P§6).", ["P§6"], {**r, "audience": "a" * 65},
            ok=False),
-    ] + grant_payload_vectors()
+    ] + grant_payload_vectors() + presence_resting.payload_vectors()
 
 
 def grant_payload_vectors() -> list[dict]:
@@ -150,7 +151,7 @@ def semantic_vectors() -> list[dict]:
     out.append(sv("reason-presence-unknown-condition", "presence is a reason category (P§9): an unregistered condition falls "
                   "back by category, not to session.failed.", ["§15.1", "§15.3", "P§9"], {**err, "reason": "presence.too-detailed"},
                   accept(effective={"reason": "presence.too-detailed", "fallback": "category"})))
-    return out
+    return out + presence_resting.semantic_vectors()
 
 
 # ---------------------------------------------------------------- state: the authority (P§3, P§4, P§8)
@@ -396,7 +397,7 @@ def state_vectors() -> list[dict]:
         step({"recv": x2}, [notify(4, body("offline", x1, x2))]),
         adv(120, [notify(5, body("available"))], presence={}),
     ]))
-    return out + admission_vectors()
+    return out + admission_vectors() + presence_resting.state_vectors()
 
 
 # ---------------------------------------------------------------- state: who may watch, audiences, shares (P§6, P§7)
@@ -928,4 +929,4 @@ def presence_vectors() -> list[dict]:
             "available, from the assertion.", P4, [r("offline")], win("available", source="assertion"), asserted="available"),
         agg("aggregate-legacy-record-no-device", "A v0.16-form record without device counts as one unnamed device's.", P4,
             [r("busy", device=None), r("away")], win("busy")),
-    ]
+    ] + presence_resting.presence_vectors()

@@ -12,7 +12,7 @@ Every `Impl:` comment marks a choice the spec leaves open (impl/docs/spec-gaps.m
 from __future__ import annotations
 
 from .registry import SUBSCRIPTION_EVENTS, resolve_reason
-from .presence import RECORD_MIN_LIFETIME_S, RECORD_MAX_LIFETIME_S, PRESENCE_GRACE_S, PUBLISH_INTERVAL_S
+from .presence import RECORD_MIN_LIFETIME_S, RECORD_MAX_LIFETIME_S, REST_MAX_LIFETIME_S, PRESENCE_GRACE_S, PUBLISH_INTERVAL_S
 
 INTEGRITY_MODES = ("metadata-only", "derivative-bound")           # §22.2 core; others reserved
 PROVENANCE_OPERATIONS = ("transcode", "relay", "repackage")        # dsip-provenance-operation (§22.3, v0.7)
@@ -44,8 +44,11 @@ class Authority:
         self.retention = ctx.get("offline_retention_s", 86400)
         # (subject, device, audience) → the device's current record for that audience (P§3, P§6; "" = no audience)
         self.records: dict[tuple[str, str, str], dict] = {}
+        self.resting: dict[tuple[str, str, str], dict] = {}  # as `records`: what is shown of a device that sleeps (P§13)
+        self.wakeable: set[str] = set()  # the devices with a wake registration for calls (P§13.2, W§4.2)
         self.grace_until: dict[tuple[str, str], int] = {}  # (identity, device) → when its records are dropped, after an unbind (P§3)
-        self.last_accepted: dict[tuple[str, str], int] = {}  # (device, audience) → its last accepted record (P§8, P§6)
+        # (device, audience, resting?) → its last accepted record (P§8, P§6, P§13.2)
+        self.last_accepted: dict[tuple[str, str, bool], int] = {}
         self.revoked: dict[tuple[str, str], int] = {}  # (granting identity, grant id) → the grant's valid_until (P§7)
         self.grace = ctx.get("presence_grace", PRESENCE_GRACE_S)  # P§8 T-Presence-Grace, the authority's choice
         self.out: list[dict] = []
@@ -78,6 +81,18 @@ class Authority:
                 for device in sorted(self.bound[identity]):
                     self.start_grace(identity, device)
             self.bound = {}
+        elif "wake" in event:
+            # P§13.2, W§4.3: a registration taken, replaced or ended; one without `call` wakes for no call
+            device = event["device"]
+            if event["wake"] == "registered" and "call" in event.get("kinds", ["call"]):
+                self.wakeable.add(device)
+            else:
+                self.wakeable.discard(device)
+                gone = [k for k in self.resting if k[1] == device]
+                for k in gone:
+                    del self.resting[k]
+                for subject in sorted({k[0] for k in gone}):
+                    self.presence_changed(subject)
         elif "relay" in event:
             identity, device = event["identity"], event["device"]
             if event["relay"] == "bind":
@@ -170,14 +185,18 @@ class Authority:
         device = m.get("device")
         if device is None or device != m["from"] or m["subject"] != identity:
             return refuse("presence.signer-mismatch")
-        if not RECORD_MIN_LIFETIME_S <= m["expires_at"] - m["issued_at"] <= RECORD_MAX_LIFETIME_S:
+        resting = m.get("resting", False)
+        if not RECORD_MIN_LIFETIME_S <= m["expires_at"] - m["issued_at"] <= (REST_MAX_LIFETIME_S if resting else RECORD_MAX_LIFETIME_S):
             return refuse("presence.lifetime")  # P§8
+        if resting and device not in self.wakeable:
+            return refuse("presence.not-wakeable")  # P§13.2
+        kept = self.resting if resting else self.records  # P§13.2: beside one another, each with its own seq and interval
         audience = m.get("audience", "")
         key = (identity, device, audience)
-        held = self.records.get(key)
+        held = kept.get(key)
         if held is not None and m["seq"] <= held["seq"]:
             return refuse("presence.stale")  # P§4, P§6: seq is ordered per (subject, device, audience)
-        last = self.last_accepted.get((device, audience))
+        last = self.last_accepted.get((device, audience, resting))
         if last is not None and self.now - last < PUBLISH_INTERVAL_S:
             return refuse("policy.rate-limited", retry_after=PUBLISH_INTERVAL_S - (self.now - last))  # P§8, per audience
         rec = {"id": m["id"], "device": device, "seq": m["seq"], "expires_at": m["expires_at"]}
@@ -185,8 +204,10 @@ class Authority:
         rec.update({k: m[k] for k in ("state", "kid", "sealed_state") if k in m})
         if audience:
             rec["audience"] = audience
-        self.records[key] = rec
-        self.last_accepted[(device, audience)] = self.now
+        if resting:
+            rec["resting"] = True
+        kept[key] = rec
+        self.last_accepted[(device, audience, resting)] = self.now
         self.presence_changed(identity)
 
     def recv_revocation(self, m: dict, identity: str) -> None:
@@ -231,9 +252,13 @@ class Authority:
             # P§12.6 (spec-gap 156): a subscription that did not list presence/0.2 is given no sealed record
             if "sealed_state" in rec and sub is not None and not sub.get("sealed"):
                 return False
+            # P§13.2: nor a resting one to a subscription that did not list presence/0.3
+            if "resting" in rec and sub is not None and not sub.get("resting"):
+                return False
             a = rec.get("audience")
             return sub is None or sub.get("own") or a is None or a == sub.get("audience")
-        recs = [r for (subj, _, _), r in sorted(self.records.items()) if subj == subject and sees(r)]
+        # P§13.2: a resting record stands in place of the ordinary one that is not held
+        recs = [r for (subj, _, _), r in sorted((self.resting | self.records).items()) if subj == subject and sees(r)]
         bound = self.bound.get(subject, set())
         asserted = "available" if any(all(r["device"] != d for r in recs) for d in bound) else "offline"
         body: dict = {"event": "presence", "state": asserted}
@@ -276,6 +301,7 @@ class Authority:
         if "publication" in events:
             return target in self.publications
         return (target in self.identities.values() or bool(self.bound.get(target)) or target in self.policy
+                or any(subject == target for subject, _, _ in self.resting)  # P§13.2 (spec-gap 275)
                 or (target in self.unbound_at and self.unbound_at[target] + self.retention >= self.now)
                 or target in self.capabilities.values())
 
@@ -313,6 +339,8 @@ class Authority:
                "expires_at": self.now + lifetime, "seq": 0, **{k: v for k, v in admitted.items() if v is not None}}
         if "presence/0.2" in m.get("profiles", []):
             sub["sealed"] = True  # P§12.6: the subscriber reads sealed records
+        if "presence/0.3" in m.get("profiles", []):
+            sub["resting"] = True  # P§13.2
         self.subscriptions[m["id"]] = sub
         # Acceptance is signaled by the first notify, which carries the current state
         self.notify(m["id"], "active")
@@ -376,6 +404,10 @@ class Authority:
             elif rec["expires_at"] <= self.now:
                 del self.records[(subject, device, audience)]
                 changed.add(subject)
+        for key, rec in sorted(self.resting.items()):
+            if rec["expires_at"] <= self.now:
+                del self.resting[key]  # P§13.2
+                changed.add(key[0])
         # P§3: a grace that ran out is over even when the device's records expired first; a later record has none
         self.grace_until = {d: until for d, until in self.grace_until.items() if until > self.now}
         for subject in sorted(changed):
@@ -397,13 +429,21 @@ class Authority:
             out.setdefault(subject, {})[f"{device}/{audience}" if audience else device] = snap
         return out
 
+    def snapshot_resting(self) -> dict:
+        """P§13.2: the resting records held, as `snapshot_presence` keys them; no grace is theirs."""
+        out: dict = {}
+        for (subject, device, audience), r in sorted(self.resting.items()):
+            out.setdefault(subject, {})[f"{device}/{audience}" if audience else device] = {
+                "seq": r["seq"], **({"state": r["state"]} if "state" in r else {"kid": r["kid"]}), "expires_at": r["expires_at"]}
+        return out
+
     def snapshot_subscriptions(self) -> dict:
         out = {}
         for sid, s in sorted(self.subscriptions.items()):
             snap = {"subscriber": s["subscriber"], "target": s["target"], "events": s["events"], "seq": s["seq"],
                     "expires_at": s["expires_at"]}
             # P§6: how a presence subscription was admitted, when it was not by policy or a capability
-            snap.update({k: s[k] for k in ("own", "grant", "audience", "sealed") if k in s})
+            snap.update({k: s[k] for k in ("own", "grant", "audience", "sealed", "resting") if k in s})
             out[sid] = snap
         return out
 

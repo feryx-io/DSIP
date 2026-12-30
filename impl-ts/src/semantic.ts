@@ -2,7 +2,7 @@
  * Checks on a decoded payload: version negotiation, shape, and the stateless semantic checks.
  *
  * Spec: §11 (versions), §10.3 (schemas), §10.4 (sealed bodies), §15.1 (reason fallback), and the schema README's semantic checks
- * 5, 7, 9, 11, 12; P§3 (the `presence` record's `device`), P§5 (`dsip-presence-state` fallback).
+ * 5, 7, 9, 11, 12; P§3 (the `presence` record's `device`), P§13.1 (a resting record names `presence/0.3`), P§5 (`dsip-presence-state` fallback).
  */
 import { didOf, type Json, type JsonObject } from "./did.js";
 import { b64urlDecode } from "./encoding.js";
@@ -273,6 +273,11 @@ export function checkSemantics(payload: JsonObject, ctx: SemanticContext): Verdi
     if (!Array.isArray(profiles) || !profiles.includes("presence/0.2") || audience === "main" || scope !== (audience ?? "main")) {
       return reject("presence-sealed-invalid", "presence.sealed-invalid");
     }
+  }
+  if (type === "presence" && "resting" in payload) {
+    // P§13.1 (2.0, spec-gap 275): a resting record names presence/0.3, beside presence/0.2 when it is sealed.
+    const profiles = (payload["dsip"] as JsonObject | undefined)?.["profiles"];
+    if (!Array.isArray(profiles) || !profiles.includes("presence/0.3")) return reject("presence-resting-invalid", "presence.resting-invalid");
   }
   if (type === "key-rotation") {
     // §7.5

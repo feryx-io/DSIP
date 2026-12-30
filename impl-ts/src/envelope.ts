@@ -28,6 +28,8 @@ export const MAX_GRANT_VALIDITY_S = 604800;
 export const MAX_HINT_VALIDITY_S = 3600;
 /** Spec: §12.9 (v0.17, spec-gap 134), P§3, P§8 — longest presence-record validity, seconds. */
 export const MAX_PRESENCE_VALIDITY_S = 3600;
+/** Spec: §12.9 (2.0, spec-gap 275), P§8 (T-Presence-Rest), P§13 — longest validity of a resting presence record, seconds. */
+export const MAX_RESTING_PRESENCE_VALIDITY_S = 86_400;
 /** Spec: §7.2 — a `dsip_keys` of more than 4 entries is a failure of the header's shape. */
 export const MAX_HEADER_KEY_RECORDS = 4;
 /** Spec: §7.4 (2.0, spec-gap 232) — a protected header's `revocations` of more than 4 entries is a failure of the header. */
@@ -623,7 +625,9 @@ export function bindAndWindow(
   } else if (type === "presence") {
     // §12.9 (v0.17, spec-gap 134), P§3: the authority keeps and forwards a record for its whole
     // lifetime, so its age is bounded by expires_at under a 3,600 s cap; the future bound stays.
-    if (expires - issued > MAX_PRESENCE_VALIDITY_S) return reject("presence-validity");
+    // P§13 (2.0, spec-gap 275): a resting record's cap is 86,400 s. Only `true` makes one; any other value is the
+    // schema's concern (stage 13) and leaves the ordinary cap.
+    if (expires - issued > (core.payload["resting"] === true ? MAX_RESTING_PRESENCE_VALIDITY_S : MAX_PRESENCE_VALIDITY_S)) return reject("presence-validity");
     if (issued > ctx.now + REPLAY_WINDOW_S) return reject("replay-window");
   } else if (issued < ctx.now - REPLAY_WINDOW_S || issued > ctx.now + REPLAY_WINDOW_S) {
     return reject("replay-window");

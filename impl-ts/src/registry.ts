@@ -76,6 +76,8 @@ const REASONS: Record<string, string[]> = {
   "presence.signer-mismatch": ["error"], // P§9 (v0.17, spec-gap 134); not in the core §15.4 table
   "presence.sealed-invalid": ["error"], // P§9, P§12.2 (v0.17, spec-gaps 152, 157)
   "presence.lifetime": ["error"], // P§9
+  "presence.not-wakeable": ["error"], // P§9, P§13.2 (2.0, spec-gap 275)
+  "presence.resting-invalid": ["error"], // P§9, P§13.1 (2.0, spec-gap 275)
   "presence.stale": ["error"], // P§9
 };
 
@@ -127,8 +129,8 @@ export function isRegisteredSubscriptionEvent(token: unknown): boolean {
   return typeof token === "string" && SUBSCRIPTION_EVENTS.includes(token);
 }
 
-/** Spec: P§5 — the initial values of `dsip-presence-state`, ranked for P§4 (higher wins). */
-export const PRESENCE_STATE_RANK: Readonly<Record<string, number>> = { dnd: 4, busy: 3, available: 2, away: 1, offline: 0 };
+/** Spec: P§5 — the values of `dsip-presence-state` (`reachable`: 2.0, spec-gap 275), ranked for P§4 (higher wins). */
+export const PRESENCE_STATE_RANK: Readonly<Record<string, number>> = { dnd: 5, busy: 4, available: 3, away: 2, reachable: 1, offline: 0 };
 
 /** True when `token` is a registered `dsip-presence-state` value. Spec: P§5 */
 export function isRegisteredPresenceState(token: string): boolean {

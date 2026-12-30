@@ -8558,8 +8558,8 @@ mailbox. The wait itself is pinned by `messaging/document-wait-*`.
 
 ## 275. P§3, P§4, P§5, P§8, W§4.3 — a phone that sleeps is shown as offline
 
-**Found** 2026-12-30, using the app between a desktop and a phone. **Decided (2026-12-30, user): (c) with (3), as constructed below. Not yet in
-the spec's text or the vectors.**
+**Found** 2026-12-30, using the app between a desktop and a phone. **Decided (2026-12-30, user): (c) with (3), as constructed below. In
+the spec's text (P§13, `presence/0.3`), the schema and the vectors.**
 
 A phone's system stops an app soon after the screen locks. Its connection goes, or its relay closes it after W-Silent (W§5.1), and the
 binding ends. T-Presence-Grace later (60 s by default) the authority drops the phone's record (P§3 "Unbinding"), and whoever watches
@@ -8644,6 +8644,11 @@ authority does not advertise resting records and gets none.
   gone `reachable` for as long.
 - T-Presence-Grace stays at 60 s by default, to be judged with the app.
 
-Vectors to write, by hand: a resting record accepted, and refused without a registration; in the body after the grace and after expiry of the
-ordinary record, and not before; a binding without an ordinary record; dropped at each cause of (5); withdrawn; per audience; a
-restart; its lifetime at the authority and at a subscriber; `reachable` in the combining rule; the sealed form.
+Vectors: `state/presence-resting-*`, `envelope/presence-resting-*`, `payload/presence-resting-*`, `semantic/presence-re*`,
+`presence/aggregate-*-reachable`.
+
+**Settled while writing it** (`impl-ts`'s reading of the text raised each): an ordinary record a subscription may not see still stands before the resting
+one; the publish interval of resting records runs on after a drop and over a restart; an authority that keeps none refuses each
+`presence.not-wakeable`; an identity whose resting record is held has been seen (§9.3), as a phone may sleep for longer than the relay's retention;
+a device seals its resting records where it seals its ordinary ones; a push that binds a phone within the grace keeps the ordinary record, at most until
+that record's `expires_at`.
