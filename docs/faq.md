@@ -223,7 +223,7 @@ back is quick, and a hold has no time limit. Either of you can still hang up.
 When you resume, both microphones go on as they were. A camera stays off until its owner turns it on again. The relay does not
 learn that a call is on hold when the call's setup is sealed.
 
-The DSIP browser client has hold from version 0.5.0. The DSIP app does not have it yet.
+The DSIP browser client has hold from version 0.5.0, and the DSIP app from version 0.14.0.
 
 *Spec: §12.8 "Hold", §10.4.*
 
@@ -233,14 +233,16 @@ Whatever your app plays, such as music, or nothing. It comes from your device ov
 other person's app is never asked to fetch it from somewhere else. Their app should show that the call is on hold, and may silence
 the music.
 
-The DSIP browser client plays nothing.
+The DSIP app plays a tune of its own; in its settings you can choose silence or a music file of yours instead. The DSIP browser client
+plays nothing.
 
 *Spec: §12.8 "Hold".*
 
 ### Can I hold one call and answer another?
 
 DSIP allows it: each call is a session of its own, and holding one does nothing to the others. Whether you can depends on the
-app. The DSIP browser client has one call at a time.
+app. The DSIP app can, from version 0.14.0: it holds any number of calls while you talk on one, and lets you answer another call and
+switch between them. The DSIP browser client has one call at a time.
 
 *Spec: §12.8 "Hold".*
 
