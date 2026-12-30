@@ -8555,3 +8555,95 @@ item. How many are kept is bounded (RECOMMENDED: 64, the oldest gives way). A us
 
 No wire change. `dsip-messaging-device` (dsip-rs) does this, with tests; `impl-ts` has no device that receives first contact from a
 mailbox. The wait itself is pinned by `messaging/document-wait-*`.
+
+## 275. P§3, P§4, P§5, P§8, W§4.3 — a phone that sleeps is shown as offline
+
+**Found** 2026-12-30, using the app between a desktop and a phone. **Decided (2026-12-30, user): (c) with (3), as constructed below. Not yet in
+the spec's text or the vectors.**
+
+A phone's system stops an app soon after the screen locks. Its connection goes, or its relay closes it after W-Silent (W§5.1), and the
+binding ends. T-Presence-Grace later (60 s by default) the authority drops the phone's record (P§3 "Unbinding"), and whoever watches
+sees `offline`. The next look at the phone makes it `available` again. So a person who has only a phone goes on and off all day,
+and is `offline` most of it, while a call to them would ring: their relay holds a wake registration for the phone (W§4.2).
+
+The text gives a device no way to say anything else. The state is of its own choosing, `away` for example, but the grace
+ends that record as it ends any other, and its bound is 300 s. P§5 says of new states that one "must never make a reachable person
+look unreachable"; the unbind rule does that to every phone.
+
+How others do it: Cisco documents that Jabber, once its app is in the background or the phone is locked, shows the user as Away, with
+push to wake it. Its administrators have complained that nearly everybody is then Away, a word that says the person has left.
+
+### What is shown
+
+- **(a)** Nothing changes in the protocol; a client shows "last seen 5 minutes ago" for `offline`. Softer, but it cannot tell a phone that
+  sleeps from one that is switched off or signed out.
+- **(b)** `away`, as Jabber does. A registered state that every client knows. It says "has stepped out" of somebody whose phone is
+  in their pocket, and it no longer tells a person who left their desk from a phone that sleeps.
+- **(c)** A new registered state, `reachable`: no app of theirs is open, and a call will ring.
+- **(d)** The phone stays connected. It costs battery, needs a standing notification on Android, and iOS does not allow it.
+
+**Chosen: (c).** A client shows it apart from `available`, with a hollow mark or a phone beside it. In P§4's order it comes after `away` and
+before `offline`: `dnd` > `busy` > `available` > `away` > `reachable` > `offline`. So a desktop in use decides, and a phone in a
+pocket counts only when nothing else speaks.
+
+### Who says it
+
+- **(1)** The authority asserts it for a device that is not bound and has a wake registration. Nothing to publish; but the authority would be
+  the author of a state that P§2.3 leaves to the device, in clear also for a subject that seals its records (P§12), and a person
+  who is invisible would have to be known to it as such.
+- **(2)** The device publishes it when it goes to sleep. The system may stop the app before the record is out, and the publish interval
+  (P§8) may refuse it.
+- **(3)** The device leaves it with the authority beforehand, while it is awake, and the authority uses it when the device is gone. The
+  hint schedule (W§4.5) does the same for hints.
+
+**Chosen: (3).**
+
+### Construction
+
+1. **A resting record** is a `presence` record with `"resting": true`, signed by the device like any other, and sealed like any other for a
+   subject that seals. The member is in clear: the authority acts on it. A device sends one only to an authority whose `hello` capabilities
+   say that it keeps them. It names a new version of the profile.
+2. **Kept beside the device's record,** one per `(subject, device, audience)`, with its own `seq` order. The authority accepts it only
+   while it holds a wake registration of the device whose `kinds` allow `call`; otherwise it refuses it, with a new `presence` token.
+3. **Used when the device has no record of the ordinary kind:** once the grace has run out, or the record has expired. The authority then puts
+   the resting record in its place in the body. A device that has a resting record is never counted in the assertion. So one that a push
+   woke, and that is bound for some seconds without anybody looking at it, does not become `available`. A device publishes an ordinary record
+   when its app is opened, not because it was woken.
+4. **Lifetime:** up to 86,400 s (new timer T-Presence-Rest) in place of 3,600 s. The device leaves a new one whenever it is bound and the
+   one it left is more than an hour old, also when a push woke it.
+5. **Dropped** at its `expires_at`; when the wake registration ends for any reason of W§4.3, so at once when Apple or Google says that the app is
+   gone, or when the device signs out; when the delegation is revoked or expires; and when the device withdraws it.
+6. **Invisible stays invisible.** A device that goes invisible MUST withdraw its resting record, or replace it by one that says `offline`,
+   before it shows itself as invisible to its user. The same holds when notifications are turned off on the device: a call would
+   ring nowhere.
+7. **Restart:** resting records are kept with the wake registrations, which outlive one.
+
+What a viewer sees when the phone is locked: the state it had until W-Silent and the grace have passed, about two and a half minutes, then
+`reachable`. A longer grace (the bound is 300 s) makes that calmer still. A client needs no waiting of its own.
+
+### What it does not solve
+
+- **A flat battery** looks like sleep: neither Apple nor Google says whether a push arrived. T-Presence-Rest bounds how long a phone that is gone is
+  called `reachable`. A client SHOULD NOT word it as a promise.
+- **A phone left alone for longer than T-Presence-Rest** becomes `offline` though a call would ring, unless something woke it in between.
+- **Whom it rings for.** With `callers: granted` (W§5.1) the phone is woken for a caller whose grant has `dsip.invite`. A viewer admitted to presence
+  alone sees `reachable`, and a call of theirs wakes nothing.
+- **What it reveals.** A viewer can tell when the app is open on the phone and when it is not. They can today, from `available` and `offline`.
+
+### Older software
+
+A subscriber of today's version refuses a record that lives longer than 3,600 s (`presence-validity`, P§3), so it goes on showing `offline`.
+Keeping the lifetime at an hour would let it show `available` instead (P§5's fallback), but the device would have to leave a day's
+records in advance, one for each hour and audience, and an older client would then call a sleeping phone `available`. Not recommended. An older
+authority does not advertise resting records and gets none.
+
+### Decided (2026-12-30, user)
+
+- The state is `reachable`, not `away`.
+- T-Presence-Rest is 86,400 s. Longer would keep a phone left alone over a weekend from being `offline`, at the price of calling one that is
+  gone `reachable` for as long.
+- T-Presence-Grace stays at 60 s by default, to be judged with the app.
+
+Vectors to write, by hand: a resting record accepted, and refused without a registration; in the body after the grace and after expiry of the
+ordinary record, and not before; a binding without an ordinary record; dropped at each cause of (5); withdrawn; per audience; a
+restart; its lifetime at the authority and at a subscriber; `reachable` in the combining rule; the sealed form.
