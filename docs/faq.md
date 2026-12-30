@@ -32,6 +32,12 @@ together, see [the overview](overview.md).
 **Calls**
 
 - [Why does a call to a sleeping phone take longer to ring?](#why-does-a-call-to-a-sleeping-phone-take-longer-to-ring)
+- [What happens when I put a call on hold?](#what-happens-when-i-put-a-call-on-hold)
+- [What does the other person hear on hold?](#what-does-the-other-person-hear-on-hold)
+- [Can I hold one call and answer another?](#can-i-hold-one-call-and-answer-another)
+- [What if we both put the call on hold?](#what-if-we-both-put-the-call-on-hold)
+- [What if the other person's app is older?](#what-if-the-other-persons-app-is-older)
+- [Does hold work with ordinary phone calls?](#does-hold-work-with-ordinary-phone-calls)
 
 ## Identities and addresses
 
@@ -208,3 +214,51 @@ it rings, the caller's app cannot know whether the phone is asleep or out of rea
 tone yet.
 
 *Spec: §12.9, §12.10, W§5.1.*
+
+### What happens when I put a call on hold?
+
+Your microphone, camera and screen stop at once, whatever the other side answers. The call itself stays open, so taking it
+back is quick, and a hold has no time limit. Either of you can still hang up.
+
+When you resume, both microphones go on as they were. A camera stays off until its owner turns it on again. The relay does not
+learn that a call is on hold when the call's setup is sealed.
+
+The DSIP browser client has hold from version 0.5.0. The DSIP app does not have it yet.
+
+*Spec: §12.8 "Hold", §10.4.*
+
+### What does the other person hear on hold?
+
+Whatever your app plays, such as music, or nothing. It comes from your device over the call, encrypted like your voice, and the
+other person's app is never asked to fetch it from somewhere else. Their app should show that the call is on hold, and may silence
+the music.
+
+The DSIP browser client plays nothing.
+
+*Spec: §12.8 "Hold".*
+
+### Can I hold one call and answer another?
+
+DSIP allows it: each call is a session of its own, and holding one does nothing to the others. Whether you can depends on the
+app. The DSIP browser client has one call at a time.
+
+*Spec: §12.8 "Hold".*
+
+### What if we both put the call on hold?
+
+Each hold is its own. Nobody hears anything, music included, and the call goes on only once both of you have resumed.
+
+*Spec: §12.8 "Hold".*
+
+### What if the other person's app is older?
+
+You can still hold the call: your microphone and camera stop on your own device, so it does not depend on theirs. An app that does
+not know the hold mark cannot say that the call is on hold. The other person just hears your music, or silence.
+
+*Spec: §12.8 "Hold".*
+
+### Does hold work with ordinary phone calls?
+
+Yes, through a gateway that follows the current Gateway Profile. A hold is carried both ways, and so is music that either side plays.
+
+*Spec: G§6.*
