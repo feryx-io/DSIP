@@ -36,13 +36,13 @@ python3 ../impl/tools/parity_ts.py       # Python harness vs this implementation
 
 ## Coverage
 
-**Every vector: 3544 of 3544**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
+**Every vector: 3550 of 3550**, no kind skipped. Python/TypeScript parity compares actual with actual on all of them.
 
 | Kind | Vectors | Modules |
 |---|---|---|
-| `envelope`, `transport`, `dht` | 203, 34, 91 | `pq.ts` (2.0: the composite signature, X-Wing, key records and `did:dsip`), `envelope.ts` (key records held or presented in `dsip_keys`; the delegation `mls_key` rule; stage 7's candidates, the latest failure in the check order reported; revocations presented in the header's `revocations`, §7.4, spec-gap 232), `did.ts` (AKP JWKs in documents), `encoding.ts`, `dht.ts` (2.0: thin hints verified through the credential bundle they name, DHT Hints Profile §2.1, §4; the revocations of every held bundle of the subject, spec-gap 232; which bundles a node keeps, Hints Profile §4, spec-gap 244: the `bundle-store` trace; where a record is put, Hints Profile §3, spec-gap 252: the `puts` check) |
-| `payload`, `semantic` | 170, 129 | `schema.ts`, `semantic.ts`, `registry.ts` |
-| `state` | 265 | `endpoint.ts` (v0.17: presence keys in the grants it issues and holds, rotation, re-granting and rotation chains, P§12.3–P§12.5), `relay.ts`, `broadcast-state.ts` (v0.17: the authority's presence records, P§3; who may watch, audiences and the body per subscription, P§6; shares and `grant-revocation`, P§7; sealed records, P§12.6; 2.0, spec-gap 275: resting records, P§13.2), `timers.ts` |
+| `envelope`, `transport`, `dht` | 204, 34, 91 | `pq.ts` (2.0: the composite signature, X-Wing, key records and `did:dsip`), `envelope.ts` (key records held or presented in `dsip_keys`; the delegation `mls_key` rule; stage 7's candidates, the latest failure in the check order reported; revocations presented in the header's `revocations`, §7.4, spec-gap 232), `did.ts` (AKP JWKs in documents), `encoding.ts`, `dht.ts` (2.0: thin hints verified through the credential bundle they name, DHT Hints Profile §2.1, §4; the revocations of every held bundle of the subject, spec-gap 232; which bundles a node keeps, Hints Profile §4, spec-gap 244: the `bundle-store` trace; where a record is put, Hints Profile §3, spec-gap 252: the `puts` check) |
+| `payload`, `semantic` | 171, 129 | `schema.ts`, `semantic.ts`, `registry.ts` |
+| `state` | 269 | `endpoint.ts` (v0.17: presence keys in the grants it issues and holds, rotation, re-granting and rotation chains, P§12.3–P§12.5), `relay.ts`, `broadcast-state.ts` (v0.17: the authority's presence records, P§3; who may watch, audiences and the body per subscription, P§6; shares and `grant-revocation`, P§7; sealed records, P§12.6; 2.0, spec-gap 275: resting records, P§13.2), `timers.ts` |
 | `presence` | 66 | `presence/presence.ts` (Presence Profile draft P§4–P§5: the subscriber's combining rule), `presence/sealed.ts` (P§12: keys, sealing and opening a record, a grant's keys, the subscriber's view); the authority's side is `broadcast-state.ts` |
 | `broadcast`, `trust`, `media-binding` | 21, 23, 78 | `broadcast.ts`, `trust.ts`, `binding.ts` |
 | `gateway` | 72 | `gateway.ts` |

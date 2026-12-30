@@ -598,6 +598,15 @@ export class Authority {
     return undefined;
   }
 
+  /**
+   * Whether the authority holds a resting record of the target, shown or not: while it does, it has seen the target, however
+   * long ago the last binding ended. An ordinary record in its grace does not count.
+   * Spec: §9.3, P§13.2 "A target it has seen" (2.0, spec-gap 275)
+   */
+  private holdsResting(target: string): boolean {
+    return (this.resting.get(target)?.size ?? 0) > 0;
+  }
+
   /** Whether a device is bound for the target, or its last binding ended within retention. Spec: §9.3, §13.3 (spec-gap 249) */
   private seenBound(target: string): boolean {
     return [...this.bound.values()].includes(target) || this.lastEnded.has(target);
@@ -610,7 +619,7 @@ export class Authority {
    * audience); with no policy, only (1)–(3) admit. A `subscribe` naming only `publication` keeps the publication
    * rules: a policy (public or allow) or a capability, under a policy.
    * Spec: §9.3 (spec-gap 149 (a)) — a target is "seen" when a policy or an issued capability names it, a device of it
-   * is bound here or was within the retention window (spec-gap 249), or it is an identity of `context.identities` (the identities the authority knows its devices by);
+   * is bound here or was within the retention window (spec-gap 249), or a resting record of it is held (spec-gap 275), or it is an identity of `context.identities` (the identities the authority knows its devices by);
    * a publication target must also be published.
    * Spec: §9.3 (2.0, spec-gap 238) — a class this authority does not serve (it serves `presence` and
    * `publication`), an unregistered one included, admits nothing: a `subscribe` is admitted only when it names at
@@ -621,7 +630,7 @@ export class Authority {
     Pick<Subscription, "own" | "grant" | "audience"> | undefined {
     const policy = this.policy.get(target);
     const capability = this.capabilities.get(m["capability"] as string) === target;
-    const known = policy !== undefined || this.seenBound(target) || Object.values(this.ctx.identities ?? {}).includes(target)
+    const known = policy !== undefined || this.seenBound(target) || this.holdsResting(target) || Object.values(this.ctx.identities ?? {}).includes(target)
       || [...this.capabilities.values()].includes(target);
     const byPolicy = policy !== undefined && (policy.mode === "public" || policy.allow.includes(subscriber));
     // §9.3 (spec-gap 238): an unserved class contributes nothing; with no served class named, nothing admits
