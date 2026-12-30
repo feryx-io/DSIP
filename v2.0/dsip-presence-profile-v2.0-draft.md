@@ -449,7 +449,8 @@ resting records are kept beside the ordinary ones. So `presence.stale` compares 
 `(subject, device, audience)` only, and the publish interval runs apart for resting records and ordinary ones: a device may send one of
 each at once. As for ordinary records, the interval runs on when the record is dropped, and over a restart.
 
-An authority that keeps no resting records refuses one `presence.not-wakeable`: there, nothing would wake the device either.
+An authority that keeps no resting records makes the same checks in the same order, with the lifetime of a resting record, and can wake no device: it
+refuses each one `presence.not-wakeable`.
 
 **In the body.** A resting record takes part in a body (P§3, P§6) only while the authority holds no ordinary record for the same
 `(subject, device, audience)`. It then stands where the ordinary one would: it is one of the `records`, and a device it is seen of does not count in the

@@ -2077,8 +2077,8 @@ side. `input.check` selects:
 
 `aggregate`: a record is valid while `expires_at` > now. The candidates are each valid record's `state` (source
 `record`) and, when `asserted` is `available`, `available` (source `assertion`). With none the result is
-`{"state": "offline", "token": "offline", "source": "none"}`. Otherwise the winner has the highest rank — `dnd` 4,
-`busy` 3, `available` 2, `away` 1, `offline` 0, any other token ranking as `available` — and among equal ranks a
+`{"state": "offline", "token": "offline", "source": "none"}`. Otherwise the winner has the highest rank — `dnd` 5,
+`busy` 4, `available` 3, `away` 2, `reachable` 1, `offline` 0, any other token ranking as `available` — and among equal ranks a
 record before the assertion, then a registered token (`available`, `busy`, `away`, `dnd`, `offline`, `reachable`) before an
 unknown one, then unknown tokens in code-point order. `token` is the winner's token, `state` the winner itself when registered and
 `available` otherwise (P§5), `source` the winner's source. A record's `device` plays no part.
