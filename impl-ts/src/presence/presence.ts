@@ -36,7 +36,7 @@ interface Candidate {
 /**
  * The P§4 combining rule. Candidates: the state of every record still valid (`expires_at` after now),
  * plus `available` when the body's assertion is `available`. None → `offline` from nothing. Otherwise the
- * highest rank wins (`dnd` > `busy` > `available` > `away` > `offline`, unknown as `available`); among equal
+ * highest rank wins (`dnd` > `busy` > `available` > `away` > `reachable` > `offline`, unknown as `available`); among equal
  * ranks a record before the assertion, then a registered state before an unknown one, then unknown states in
  * code-point order.
  *
