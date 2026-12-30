@@ -1,0 +1,244 @@
+{
+  "vector": "state/presence-resting-behind-an-unseen-record",
+  "format": 1,
+  "kind": "state",
+  "description": "An ordinary record a subscription may not see still stands before the resting one: the sealed record is held, so a subscription that lists presence/0.3 alone is shown neither, and the bound phone counts in its assertion. The grace ends and it is shown the resting one.",
+  "spec_ref": [
+    "P§13.1",
+    "P§13.2",
+    "P§12.6"
+  ],
+  "context": {
+    "component": "authority",
+    "start": 1760000000,
+    "identities": {
+      "did:dsip:wqspqv77rdu2zsy6g2pu43u2tznx6wcjjc4btgptxeiv3qxwybeq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:gbdc43pzrhabibyj3u6f7zop3t4tnpg2iwxpe2ikqtubhtfviewq": "did:dsip:gdq73bc3cmkpm6pbbbp7c7aj3ykxd4kbkznrxxwikoa4ysuge2nq",
+      "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:eql2xy7iyf5w3e6p7ub5cluaahmj5kjcb57dptypolaejrtptoka": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+      "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva": "did:dsip:wdze45mlkzt7l2525h3silhspt4wvm3kblxsk72s7gy73rlfcrlq"
+    }
+  },
+  "input": {
+    "steps": [
+      {
+        "event": {
+          "local": "policy",
+          "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+          "mode": "public"
+        },
+        "expect": {
+          "emit": []
+        }
+      },
+      {
+        "event": {
+          "wake": "registered",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a"
+        },
+        "expect": {
+          "emit": []
+        }
+      },
+      {
+        "event": {
+          "relay": "bind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": []
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "subscribe",
+            "id": "01K742SG00M1PD9Y45P07AVZQG",
+            "from": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "target": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "events": [
+              "presence"
+            ],
+            "expires_in": 3600,
+            "profiles": [
+              "presence/0.1",
+              "presence/0.3"
+            ]
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "subscription": "01K742SG00M1PD9Y45P07AVZQG",
+                "seq": 1,
+                "state": "active",
+                "body": {
+                  "event": "presence",
+                  "state": "available"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "presence",
+            "id": "01K742SG00GKKDPAKRR179EKK5",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "seq": 1,
+            "issued_at": 1760000000,
+            "expires_at": 1760086400,
+            "state": "reachable",
+            "resting": true
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "subscription": "01K742SG00M1PD9Y45P07AVZQG",
+                "seq": 2,
+                "state": "active",
+                "body": {
+                  "event": "presence",
+                  "state": "offline",
+                  "records": [
+                    {
+                      "id": "01K742SG00GKKDPAKRR179EKK5",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                      "seq": 1,
+                      "expires_at": 1760086400,
+                      "state": "reachable",
+                      "resting": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "recv": {
+            "type": "presence",
+            "id": "01K742SG00BBJ20XSV70R6RDXW",
+            "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "to": "did:dsip:authorityrelayxxxxxxxxxxxxxxxxxxxxxxxxxxaaaaaaaaaaaa",
+            "subject": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq",
+            "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+            "seq": 1,
+            "issued_at": 1760000000,
+            "expires_at": 1760000300,
+            "kid": "main.0",
+            "sealed_state": "c2VhbGVk"
+          }
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "subscription": "01K742SG00M1PD9Y45P07AVZQG",
+                "seq": 3,
+                "state": "active",
+                "body": {
+                  "event": "presence",
+                  "state": "available"
+                }
+              }
+            }
+          ],
+          "presence": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": {
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": {
+                "seq": 1,
+                "kid": "main.0",
+                "expires_at": 1760000300
+              }
+            }
+          },
+          "resting": {
+            "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq": {
+              "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a": {
+                "seq": 1,
+                "state": "reachable",
+                "expires_at": 1760086400
+              }
+            }
+          }
+        }
+      },
+      {
+        "event": {
+          "relay": "unbind",
+          "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+          "identity": "did:dsip:3ezehonxvym3dppqxiyxlzldtu2warzzzklqeptazd5g2umzskbq"
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "subscription": "01K742SG00M1PD9Y45P07AVZQG",
+                "seq": 4,
+                "state": "active",
+                "body": {
+                  "event": "presence",
+                  "state": "offline"
+                }
+              }
+            }
+          ]
+        }
+      },
+      {
+        "event": {
+          "advance": 60
+        },
+        "expect": {
+          "emit": [
+            {
+              "send": {
+                "type": "notify",
+                "to": "did:dsip:zvopnbryx74k7lespdr342rt6rvhdobrgks54qaugrybphj4bxva",
+                "subscription": "01K742SG00M1PD9Y45P07AVZQG",
+                "seq": 5,
+                "state": "active",
+                "body": {
+                  "event": "presence",
+                  "state": "offline",
+                  "records": [
+                    {
+                      "id": "01K742SG00GKKDPAKRR179EKK5",
+                      "device": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+                      "seq": 1,
+                      "expires_at": 1760086400,
+                      "state": "reachable",
+                      "resting": true
+                    }
+                  ]
+                }
+              }
+            }
+          ]
+        }
+      }
+    ]
+  },
+  "expect": {}
+}

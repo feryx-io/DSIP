@@ -311,7 +311,7 @@ Registry membership (check 5) never rejects a well-formed token. It yields an
 known category), `unknown-category` (→ `session.failed`). For `answered_by`,
 `effective.answered_by` is `service` for unknown values; for `progress`,
 `effective.status` is `trying` for unknown values; for `presence` (P§5, v0.17), `effective.state` is the record's
-`state` when registered (a sealed record, P§12, has no `state`: no `effective` is reported for it) (`available`, `busy`, `away`, `dnd`, `offline`) and otherwise `available`, with
+`state` when registered (a sealed record, P§12, has no `state`: no `effective` is reported for it) (`available`, `busy`, `away`, `dnd`, `offline`, `reachable`) and otherwise `available`, with
 `warnings: ["presence-state-unknown"]`. A registered token that the
 registry does not list as valid on the carrying message type is accepted with
 `warnings: ["reason-not-valid-on-type"]` (Impl decision; see spec-gap list). `effective.reason` is
@@ -749,7 +749,7 @@ what a renewal and a termination match). At the semantic stage a `subscribe` nam
 accepted with `warnings: ["event-unknown"]`, once however many it names. The target-exists check
 is the existing one: for presence, a target is known when it is an identity in `context.identities`, has a bound device, or
 the last binding of any of its devices ended no more than `context.offline_retention_s` ago (default 86,400; at exactly that it is
-still known; spec-gap 249; an envelope a relay holds for it, or a presence record still in its grace, does not count),
+still known; spec-gap 249; an envelope a relay holds for it, or a presence record still in its grace, does not count; while a resting record of it is held it is known, P§13.2, spec-gap 275),
 or the authority holds a policy or an issued capability for it (spec-gap 149 (a): what an authority issued or was told
 about a target is knowledge of it, so a capability admits before its target ever binds); for publication, when it is
 a published stream. A refused renewal leaves the earlier subscription as it
@@ -792,7 +792,7 @@ device (W§4.2), in place of any earlier one, and `{"wake":"ended","device"}` th
 The authority can wake a device whose latest registration has not ended and whose `kinds` are absent or include `call`. A received `presence` with
 `"resting": true` is checked as above, except: `presence.lifetime` bounds it to 60–86,400 s; then `presence.not-wakeable` when the authority cannot wake
 `device`; `presence.stale` compares it with the resting record held for the same `(subject, device, audience)`; the publish interval
-runs per `(device, audience)` and apart from the ordinary records'. A resting record is given to a subscription only when its `subscribe` listed `presence/0.3` in `profiles`
+runs per `(device, audience)` and apart from the ordinary records', and goes on when the record is dropped or the authority restarts. A resting record is given to a subscription only when its `subscribe` listed `presence/0.3` in `profiles`
 (snapshot `resting: true`; `own` included), and only while no ordinary record is held for the same `(subject, device, audience)`, whether or not
 the subscription sees that one. It is then one of the body's `records`, in the same order, its summary with `resting: true`, and its device does
 not count in that subscription's assertion. It is dropped at `expires_at`, and as soon as the authority cannot wake the device, which notifies like any drop. An
@@ -2079,7 +2079,7 @@ side. `input.check` selects:
 `record`) and, when `asserted` is `available`, `available` (source `assertion`). With none the result is
 `{"state": "offline", "token": "offline", "source": "none"}`. Otherwise the winner has the highest rank — `dnd` 4,
 `busy` 3, `available` 2, `away` 1, `offline` 0, any other token ranking as `available` — and among equal ranks a
-record before the assertion, then a registered token (`available`, `busy`, `away`, `dnd`, `offline`) before an
+record before the assertion, then a registered token (`available`, `busy`, `away`, `dnd`, `offline`, `reachable`) before an
 unknown one, then unknown tokens in code-point order. `token` is the winner's token, `state` the winner itself when registered and
 `available` otherwise (P§5), `source` the winner's source. A record's `device` plays no part.
 

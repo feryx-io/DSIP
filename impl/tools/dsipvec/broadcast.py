@@ -301,6 +301,7 @@ class Authority:
         if "publication" in events:
             return target in self.publications
         return (target in self.identities.values() or bool(self.bound.get(target)) or target in self.policy
+                or any(subject == target for subject, _, _ in self.resting)  # P§13.2 (spec-gap 275)
                 or (target in self.unbound_at and self.unbound_at[target] + self.retention >= self.now)
                 or target in self.capabilities.values())
 

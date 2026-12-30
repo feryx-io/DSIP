@@ -114,7 +114,7 @@ a binding change of a device that holds no record. A binding change that leaves 
 ## P§4 Several devices, one identity (spec-gap 135)
 
 - The §9.4 record carries `device`, the DID of the device it describes, which MUST equal the signer (P§3). `seq` is
-  ordered per `(subject, device)`: one device's counter never makes another's record stale.
+  ordered per `(subject, device)`, and within that per audience (P§6) with resting records apart (P§13.2): one device's counter never makes another's record stale.
 - A presence `notify` body carries the current record of every device the subscriber may see. The subscriber's client
   computes the identity's presence from them; the authority does not.
 - **Combining rule**, deterministic so every subscriber agrees. The candidates are the state of every record that is
@@ -219,7 +219,7 @@ records (P§12): the authority then routes by an opaque tag and never sees a sta
 | Record lifetime | 300 s | 60–3,600 s | A record's `expires_at` minus `issued_at`. Devices publish again before expiry. |
 | T-Presence-Rest | 86,400 s | 60–86,400 s | A resting record's `expires_at` minus `issued_at` (P§13; spec-gap 275). |
 | T-Presence-Grace | 60 s | 0–300 s | After a device unbinds, how long the authority keeps its record. |
-| Publish interval | — | ≥ 5 s per device | Between two accepted records of one device; sooner is refused `policy.rate-limited`. Keeps presence from being a traffic channel. |
+| Publish interval | — | ≥ 5 s per device and audience | Between two accepted records of one device for one audience, resting records apart (P§6, P§13.2); sooner is refused `policy.rate-limited`. Keeps presence from being a traffic channel. |
 | T-Presence-Rotate | 60 s | 0–3,600 s | The least time between two rotations of one key scope by one device (P§12.5). Grants ending meanwhile are rotated together when it has passed. |
 
 The grace is the authority's choice within its bounds; the lifetime bounds and the publish interval are checked as P§3
@@ -447,11 +447,14 @@ It **can wake** a device when it holds a registration of the device whose `kinds
 `presence.lifetime`); after rule 2, one of a device that the authority cannot wake is refused `presence.not-wakeable`; and
 resting records are kept beside the ordinary ones. So `presence.stale` compares a resting record with the resting record held for the same
 `(subject, device, audience)` only, and the publish interval runs apart for resting records and ordinary ones: a device may send one of
-each at once.
+each at once. As for ordinary records, the interval runs on when the record is dropped, and over a restart.
+
+An authority that keeps no resting records refuses one `presence.not-wakeable`: there, nothing would wake the device either.
 
 **In the body.** A resting record takes part in a body (P§3, P§6) only while the authority holds no ordinary record for the same
 `(subject, device, audience)`. It then stands where the ordinary one would: it is one of the `records`, and a device it is seen of does not count in the
-assertion. This holds whether or not the device is bound. So a device that a push woke, and that is bound for a moment without anybody
+assertion. This holds whether or not the subscription sees the ordinary record
+(P§6, P§12.6): what the device says while it is awake is not told by what it left for its sleep. It also holds whether or not the device is bound. So a device that a push woke, and that is bound for a moment without anybody
 looking at it, does not become `available`.
 
 **Kept until.** The authority drops a resting record
@@ -463,6 +466,12 @@ looking at it, does not become `available`.
 An unbind does not drop it, and starts no grace for it. The end of a grace drops the device's ordinary records only. Resting records are
 kept over a restart, as registrations are.
 
+**A bind within the grace** keeps the ordinary record as P§3 says, also when a push caused it. A phone woken again and again
+is therefore shown by its ordinary record for longer than one grace, and at most until that record's own `expires_at`.
+
+**A target it has seen.** While the authority holds a resting record of an identity, it has seen that identity (core §9.3): a subscriber
+that renews is not refused because the phone has slept for longer than the relay's retention.
+
 **To whom.** A subscription whose `subscribe` does not list `presence/0.3` in `dsip.profiles` is given no resting record, and its
 body is what it would be if there were none.
 
@@ -471,6 +480,8 @@ body is what it would be if there were none.
 - A device that has registered to be woken for calls leaves a resting record for each audience it publishes to, `main` included, with an authority that keeps them. It
   leaves a new one when it is bound and the one it left is more than an hour old, also when it was bound by a push; and at once when the state its user chose
   changes, or a key or tag it was sealed under does (P§12.5).
+- A device MUST NOT leave a plain resting record for an audience whose ordinary records it seals, nor the reverse (P§12.6): the plain one would tell the
+  authority what the other hides. The authority does not check it.
 - While its app is in use, a device that has left a resting record publishes an ordinary record, `available` when its user chose no state: the
   authority's assertion no longer speaks for it. A device that was woken and is not in use publishes none.
 - **Invisible.** A device whose user becomes invisible MUST replace its resting records by ones that say `offline` when it replaces its ordinary ones.

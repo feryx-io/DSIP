@@ -38,6 +38,8 @@ def envelope_vectors() -> list[dict]:
            r("rvc", ttl=DAY + 1), reject("presence-validity")),
         ev("presence-resting-expired", "A resting record signed a day ago with a day's lifetime is expired: neither its age nor its "
            "lifetime refuses it first.", r("rvx", at=NOW - DAY), reject("expired")),
+        ev("presence-resting-false-keeps-the-ordinary-cap", "Only resting true raises the cap: with false the validity rule refuses it, before the "
+           "schema does.", {**r("rvf", at=NOW - 5000), "resting": False}, reject("presence-validity")),
         ev("presence-resting-names-its-profile", "A resting record that names presence/0.1 alone passes the age rule, which reads resting, and is "
            "refused by the payload check after it.", r("rvp", profiles=("presence/0.1",), at=NOW - 5000),
            reject("presence-resting-invalid", "presence.resting-invalid")),
@@ -56,6 +58,7 @@ def payload_vectors() -> list[dict]:
         pv("presence-resting-valid", "A resting record: a presence record with resting true.", r),
         pv("presence-resting-false-invalid", "resting is true or absent.", {**r, "resting": False}, ok=False),
         pv("presence-resting-not-boolean-invalid", "resting is the boolean true, not 1.", {**r, "resting": 1}, ok=False),
+        pv("presence-resting-other-token-invalid", "resting is not a string.", {**r, "resting": "true"}, ok=False),
         pv("presence-resting-without-state-invalid", "A resting record names its state, as any record does.",
            {k: v for k, v in r.items() if k != "state"}, ok=False),
     ]
@@ -194,10 +197,12 @@ def state_vectors() -> list[dict]:
     n1 = rest("rs-n1")
     out.append(trace("presence-resting-needs-a-registration",
                      "A resting record of a device the authority cannot wake is refused presence.not-wakeable: with no registration, with one "
-                     "whose kinds leave out call, and with one that has ended. With one that names call it is accepted.", REFS + ["P§9", "W§4.2"], [
+                     "whose kinds leave out call or are empty, and with one that has ended. With one that names call it is accepted.", REFS + ["P§9", "W§4.2"], [
         bind(),
         recv(n1, [error(n1, "presence.not-wakeable")], resting={}),
         registered(kinds=["message"]),
+        recv(n1, [error(n1, "presence.not-wakeable")]),
+        registered(kinds=[]),
         recv(n1, [error(n1, "presence.not-wakeable")]),
         registered(), ended(),
         recv(n1, [error(n1, "presence.not-wakeable")]),
@@ -347,6 +352,61 @@ def state_vectors() -> list[dict]:
         recv(k1, [notify(both, 2, body("offline", k1))], resting=snap(k1)),
         unbind([notify(only3, 2, body("offline"))]),
     ]))
+
+    so = rec("rs-so", sealed="main.0")
+    three = subscribe("rs-three", frm=F.did("carol-phone"))
+    out.append(trace("presence-resting-behind-an-unseen-record",
+                     "An ordinary record a subscription may not see still stands before the resting one: the sealed record is held, so a subscription "
+                     "that lists presence/0.3 alone is shown neither, and the bound phone counts in its assertion. The grace ends and "
+                     "it is shown the resting one.", REFS + ["P§12.6"], [
+        policy, registered(), bind(),
+        recv(three, [notify(three, 1, body("available"))]),
+        recv(r1, [notify(three, 2, body("offline", r1))]),
+        recv(so, [notify(three, 3, body("available"))], presence=snap(so), resting=snap(r1)),
+        unbind([notify(three, 4, body("offline"))]),
+        adv(60, [notify(three, 5, body("offline", r1))]),
+    ]))
+
+    v2, v3 = rest("rs-v2", seq=2, at=NOW + 2), rest("rs-v3", seq=2, at=NOW + 5)
+    out.append(trace("presence-resting-interval-outlives-the-record",
+                     "The publish interval of resting records runs on when the record is dropped with its registration, and over a restart: 2 s after "
+                     "the last accepted one, 3 s are left.", REFS + ["P§8", "§12.9"], [
+        registered(), bind(),
+        recv(r1), ended(resting={}), registered(),
+        step({"restart": True}), adv(2),
+        recv(v2, [error(v2, "policy.rate-limited", retry_after=3)], resting={}),
+        adv(3), recv(v3, resting=snap(v3)),
+    ]))
+
+    out.append(trace("presence-resting-push-within-the-grace",
+                     "A push wakes the phone 30 s into the grace: its ordinary record stays, as at any bind within the grace, and the next unbind begins a new "
+                     "grace. The resting record is shown 60 s after that one.", REFS + ["P§3"], [
+        policy, watch, registered(), up,
+        recv(o1, [notify(W, 3, body("offline", o1))]), recv(r1),
+        unbind(presence=snap(o1, grace=NOW + 60)), adv(30),
+        bind(presence=snap(o1)), unbind(presence=snap(o1, grace=NOW + 90)),
+        adv(59), adv(1, [notify(W, 4, body("offline", r1))], presence={}),
+    ]))
+
+    # mallory: an identity that is its own device, with no policy, no capability and no other device here
+    MAL = F.did("mallory")
+    late = NOW + 3601
+    g = {"id": uid("rs-seen-g", NOW - 1000), "from": MAL, "identity": MAL, "to": ALICE, "scope": ["dsip.subscribe"], "valid_until": NOW + 604800}
+    ask = lambda label, at: {**subscribe(label, at=at), "target": MAL, "claims": [{"type": "dsip-grant", "grant": g}]}
+    mr = {**rest("rs-mr", device=MAL), "subject": MAL}
+    m1, m2 = ask("rs-m1", late), ask("rs-m2", late)
+    out.append(trace("presence-resting-keeps-its-target-seen",
+                     "A phone has slept for longer than offline_retention_s (3600): while its resting record is held the authority has still seen its "
+                     "identity, and a grant of that identity admits. The registration ends, the record goes, and the next subscribe is "
+                     "answered policy.blocked.", ["P§13.2", "§9.3"], [
+        registered(MAL),
+        step({"relay": "bind", "device": MAL, "identity": MAL}), recv(mr),
+        step({"relay": "unbind", "device": MAL, "identity": MAL}), adv(3601),
+        recv(m1, [notify(m1, 1, body("offline", mr))]),
+        ended(MAL, [notify(m1, 2, body("offline"))], resting={}),
+        recv(m2, [{"send": {"type": "reject", "to": APH, "session": m2["id"], "reason": "policy.blocked"}}]),
+    ]))
+    out[-1]["context"]["offline_retention_s"] = 3600
     return out
 
 
