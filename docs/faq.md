@@ -32,6 +32,8 @@ together, see [the overview](overview.md).
 **Calls**
 
 - [Why does a call to a sleeping phone take longer to ring?](#why-does-a-call-to-a-sleeping-phone-take-longer-to-ring)
+- [What does "Reachable" mean?](#what-does-reachable-mean)
+- [Why does it still ring for a moment after they answer?](#why-does-it-still-ring-for-a-moment-after-they-answer)
 - [What happens when I put a call on hold?](#what-happens-when-i-put-a-call-on-hold)
 - [What does the other person hear on hold?](#what-does-the-other-person-hear-on-hold)
 - [Can I hold one call and answer another?](#can-i-hold-one-call-and-answer-another)
@@ -214,6 +216,31 @@ it rings, the caller's app cannot know whether the phone is asleep or out of rea
 tone yet.
 
 *Spec: §12.9, §12.10, W§5.1.*
+
+### What does "Reachable" mean?
+
+The person's phone is asleep or locked, or its app is closed, and a call should still make it ring. Phones stop apps soon after the
+screen locks, so without this the person would look offline most of the day.
+
+Before it sleeps, the phone leaves a signed note with its relay, which shows it while the phone is away, for a day at most
+unless the phone renews it. The note goes when the phone stops being woken for calls. It means that a call can be tried,
+not that it will be answered: a phone that is switched off or has no signal can still show as reachable for a while. A state the
+person chose, such as do not disturb, is shown instead of it, and someone who chose to be invisible shows as offline. Only the people allowed to see your presence see any of this.
+
+It takes a relay of dsip-rs release 2026-12-30 or later. The DSIP browser client shows it from version 0.6.0, and the DSIP app from
+version 0.15.0; an older app shows such a person as offline.
+
+*Spec: P§13, P§6.*
+
+### Why does it still ring for a moment after they answer?
+
+The two devices agree on the call's encryption only once it is answered, and until then no sound can pass. The DSIP app, from version
+0.15.0, goes on ringing until the other side's first sound, for ten seconds at most, so that you do not talk into silence.
+
+What the person who answers says in that moment is not lost. Their app keeps up to the last five seconds on the device, and
+sends it a little faster than it was said once the call is connected. Muting discards it.
+
+*Spec: B§7. The rest is up to the app.*
 
 ### What happens when I put a call on hold?
 
