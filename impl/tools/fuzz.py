@@ -905,6 +905,9 @@ def gen_profile_card_object(r: random.Random):
                      {"picture": pic(40)}, {"display_name": "Alice", "picture": pic(5462)}, {"picture": pic(5463)},
                      {"picture": pic(41)}, {"picture": pic(40, "image/gif")}, {"picture": {"data": "AAAA"}},
                      {"picture": pic(40), "motto": "x"}, {"picture": {**pic(40), "width": 4}}, "Alice", None, [], 3])
+    if isinstance(card, dict) and r.random() < 0.4:  # spec-gap 276
+        card = {**card, "greeting": r.choice([{"text": "Text me."}, {"text": ""}, {"text": "\U0001F600" * r.choice([280, 281])}, {"text": None},
+                                               {"text": "Text me.", "audio": {}}, {"audio": {}}, {}, "Text me.", None, ["Text me."]])}
     o = {"object": "profile-card", "id": ulid(1), "conversation": r.choice([conv, conv, conv, ulid(8)]),
          "sender": r.choice([ALICE, ALICE, ALICE, BOB]), "sent_at": at, "profile": card}
     if r.random() < 0.08:

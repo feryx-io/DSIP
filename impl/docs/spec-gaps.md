@@ -8655,8 +8655,8 @@ that record's `expires_at`.
 
 ## 276. M§13, M§4.2, M§8.4, M§8.6, core §19.4 — a greeting before a voicemail
 
-**Found** 2026-12-31, using the app. **Decided (2026-12-31, user), as constructed below. Not yet in the spec's text, the schemas or the
-vectors.**
+**Found** 2026-12-31, using the app. **Decided (2026-12-31, user), as constructed below. In the spec's text and
+the vectors: the line of text, and leaving a message while a call rings (core §19.4, M§8.6, M§13.2, M§13.4). The recordings are not yet.**
 
 A voicemail is recorded by the caller's client after the call has ended (M§13.1). Callers expect something else first: the voice of the person they
 called, and then their turn. M§13.2 has one line for it: "A greeting, if the callee publishes one, is an optional unencrypted
@@ -8821,7 +8821,8 @@ greeting, apart from what (A) says of the retention.
 - A recording is kept by uploading it again (A).
 - "Leave a message instead" is offered from `ringing` on.
 
-Vectors to come: the card's `greeting` taken, ignored alone, and ignored on an introduction (`messaging/profile-card-object-greeting-*`,
-`messaging/grant-profile-greeting-*`, `messaging/sealed-introduction-profile-card-greeting-*`); `user.cancelled` before and after `ringing`
-(`messaging/voicemail-offer-cancelled-*`); what is shown and played for which outcome, kind of call and greeting held, and
+Vectors: the card's `greeting` taken, ignored by itself, and ignored on an introduction (`messaging/profile-card-object-greeting-*`,
+`messaging/grant-profile-greeting*`, `messaging/sealed-introduction-profile-card-greeting-*`); `user.cancelled` before and after `ringing`
+(`messaging/voicemail-offer-cancelled-*`); the greeting shown with an offer only (`messaging/voicemail-offer-greeting-*`). To come, with the
+recordings: what is played for which outcome, kind of call and greeting held, and
 which `uri` is fetched (`messaging/voicemail-greeting-*`); the retention after a repeated `blob-put` (`messaging/blob-put-*`).

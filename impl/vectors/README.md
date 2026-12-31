@@ -937,7 +937,7 @@ digest of the MLS bytes), just as relay traces abstract signatures. `input.check
 | `mls-conversation-bytes` | `data_hex` | `payload-not-utf8` → `payload-not-json` → `payload-float` → `schema-invalid`, or `effective.kind` (M§6.3) |
 | `seal` | `use` (`blob`\|`activity`\|`archive`), `key_hex`, `nonce_hex`, `plaintext_hex`, `group_hex` + `epoch`/`seq` | `{sealed_hex}` = nonce ‖ AES-256-GCM ciphertext ‖ tag; AAD none / `group ‖ u64be(epoch)` / `group ‖ u64be(seq)` (M§8.4, M§11.1, M§12.2) |
 | `open` | as `seal` with `sealed_hex`; blobs add `size`, `sha256` | `accept {plaintext_hex}` or `blob-size-mismatch` → `blob-hash-mismatch` (blobs) → `sealed-too-short` → `aead-open-failed` |
-| `voicemail-offer` | `voicemail` (the callee's advertisement or null), `can_send`, `outcome {type: reject\|cancel, reason}`, optional `call_video` (the attempt's `invite` offered video; absent is false) and `accepts` (the callee's entry's; absent lists nothing) | `{offer, kind?, max_duration_s?}` — reject `user.no-answer`/`user.declined`/`endpoint.busy`/`endpoint.unavailable`, the caller's `cancel session.timeout`, or an **unregistered** `endpoint.*` token (M§13.2); with an offer, `kind` is `video` when `call_video` and `accepts` has `video`, else `audio` (spec-gap 184) |
+| `voicemail-offer` | `voicemail` (the callee's advertisement or null), `can_send`, `outcome {type: reject\|cancel, reason}`, optional `call_video` (the attempt's `invite` offered video; absent is false) and `accepts` (the callee's entry's; absent lists nothing), optional `greeting` (that of the callee's card, as taken) | `{offer, kind?, max_duration_s?, greeting?}` — reject `user.no-answer`/`user.declined`/`endpoint.busy`/`endpoint.unavailable`, the caller's `cancel session.timeout`, the caller's `cancel user.cancelled` with `outcome.rang` true (a `progress` `ringing` had arrived; absent is false; it changes no other reason; spec-gap 276), or an **unregistered** `endpoint.*` token (M§13.2); with an offer, `kind` is `video` when `call_video` and `accepts` has `video`, else `audio` (spec-gap 184), and `greeting` is the input's, if there is one (M§13.4, spec-gap 276) |
 | `direct-select` | `candidates [{conversation, issued_at}]` | `{winner, discarded}` — lowest ULID among candidates passing the 300 s ULID/`issued_at` check (M§7.2) |
 | `successor-check` | `predecessor_roster`, `creator`, `roster` | `accept` or `successor-invalid` (M§7.5) |
 | `successor-select` | `candidates [group_id base64url]` | `{winner, discarded}` — lowest decoded ULID; non-ULID ids discarded (M§7.5) |
@@ -989,12 +989,14 @@ A carried envelope that cannot be read that way stays at 32,768. This only choos
 that §10.3 refuses (spec-gap 255) included: such an envelope is refused when it is verified.
 
 **Profile cards** (§19.4 `profile-card/1.0`, spec-gap 186). A card is **taken** as the object of its known members
-(`display_name`, `picture`), any other member dropped, and **ignored** whole when it is not a JSON object; when
+(`display_name`, `picture`, `greeting`), any other member dropped, and **ignored** whole when it is not a JSON object; when
 `display_name` is present and is not a string of 1 to 256 Unicode code points (not UTF-16 units); or when `picture` is
 present and is not an object of exactly `content_type` and `data`, both strings, with `content_type` `image/jpeg` or
 `image/png` and `data` matching `^[A-Za-z0-9_-]+$`, of a length that is not 1 mod 4, encoding 1 to 4,096 bytes. The
 bytes `data` encodes are counted as ⌊3n/4⌋ for its n characters: the string is not decoded, so its unused trailing bits
-are not looked at, and the image is not parsed. `{}` is a card.
+are not looked at, and the image is not parsed. `{}` is a card. `greeting` (2.0, spec-gap 276) never makes a card ignored: it is taken as
+`{text}` when it is an object whose `text` is a string of 1 to 280 Unicode code points, its other members dropped, and is dropped
+otherwise; on an introduction (`sealed-introduction-open`) it is always dropped.
 
 `external-join-from` (spec-gap 220) is the test of the GroupInfo, made before an external commit is built. The
 reference is `held` or `record`, the one at the higher `epoch` (`held` on a tie); `hub` is a DID. It runs: no

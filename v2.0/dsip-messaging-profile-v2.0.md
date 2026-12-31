@@ -1689,10 +1689,10 @@ card (core §19.4) goes there, as an object of its own:
 ```
 
 `id`, `conversation`, `sender` and `sent_at` obey the rules of a content object (M§8.1). `profile` is the
-sender's card as §19.4 defines it, whole: what the sender asks to be shown as from now on.
+sender's card as §19.4 defines it, whole, its `greeting` (M§13.4) included: what the sender asks to be shown as from now on.
 
 **Sending.** A device sends its identity's card this way only in a direct conversation, only to an identity that
-holds a live grant its identity issued, and only while its user's choice to share a card with a grant given stands
+holds a live grant its identity issued, and only while its user's choice to share a card with a grant given, or their greeting, stands
 (§19.4 "Consent"): it is the card that grant would carry, sent after the grant. It needs no knowledge of what the
 other party supports: a receiver that does not know the object ignores it (M§8.1). An application message is
 ordered and delivered like any other (M§9) and is not a first-contact deposit, so the rate limits of M§14.3 do not
@@ -2109,6 +2109,9 @@ hold:
 3. The attempt ended with one of:
    - `reject` `user.no-answer`, `user.declined`, `endpoint.busy`, or `endpoint.unavailable`
    - the caller's own `cancel` `session.timeout` (T-Establish or T-Ring expiry, §12.9)
+   - *(2.0, spec-gap 276)* the caller's own `cancel` `user.cancelled`, when a `progress` with status `ringing` had arrived for that
+     attempt. A client MAY therefore offer, while a call rings, to end it and leave a message. Before `ringing` it offers nothing:
+     the callee may be about to refuse, for a reason that forbids the offer
 
 It MUST NOT offer voicemail after `user.blocked`, any `policy.*`, `identity.*`, or `media.*` reason,
 `session.answered-elsewhere`, or any other registered token not listed above (e.g.
@@ -2124,6 +2127,10 @@ unregistered condition in any other category does not, because it may be block-l
   offers to leave a voice one instead.
 - A greeting, if the callee publishes one, is an optional unencrypted `voicemail.greeting`
   `{uri, sha256, size}` in the service entry. It is public by the owner's choice.
+
+*(2.0, spec-gap 276)* The offer is made at once and whole: a recorded message of the kinds above, a written one, or none. Recording
+starts only when the caller has chosen it, never by itself, and with a sign that cannot be missed: visible, and announced to assistive
+technology. A tone MAY be added.
 
 ### M§13.3 Call history across devices
 
@@ -2151,6 +2158,21 @@ and content into one conversation timeline by peer identity.
 - **Interleaving.** A peer's timeline is its direct conversation's content in `seq` order (M§8.5) with
   the personal group's call events for that peer placed before the first content item whose `sent_at`
   is later than the call's `at`. Time places calls; it never reorders content.
+
+### M§13.4 A greeting *(2.0, spec-gap 276)*
+
+An identity can leave its contacts a line of text for when it does not answer: the member `greeting` of its profile card (core §19.4),
+which reaches them with a grant or in the direct conversation (M§8.6) before any call. Nothing answers the call, and no service is
+involved.
+
+- A caller's client shows the greeting of the callee's card it holds where it offers a voicemail (M§13.2), and nowhere else: not after a
+  reason that forbids the offer.
+- The greeting MUST NOT delay the offer. It is shown beside it, and the caller need not wait for it, close it or read it.
+- It is shown as the callee's own words, as plain text: no part of it is made a link or formatting.
+- Without one the client says in its own words that the call was not answered, and never as if the callee had said so.
+- It ends with the card: with the grant that carried it, or when a later card has none (§19.4 "Keeping it").
+
+A recorded greeting for contacts, and what the `voicemail.greeting` of M§13.2 leaves open, are decided in spec-gap 276 and not yet in this text.
 
 ## M§14 First contact and abuse
 
@@ -2664,3 +2686,4 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
+| 276 | M§13.2, M§13.4 | the line of text a contact is shown when nobody answers: on the profile card, beside the offer of a voicemail, never in its way; a message offered while the call rings |

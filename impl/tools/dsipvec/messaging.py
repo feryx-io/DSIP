@@ -1414,7 +1414,8 @@ def peer_timeline(inp: dict) -> dict:
 
 def voicemail_offer(inp: dict) -> dict:
     """M§13.2: may the caller's client offer to record a voicemail after this attempt outcome, and of which kind:
-    `video` only when the attempt offered video (`call_video`) and the callee's entry `accepts` `video` (spec-gap 184)."""
+    `video` only when the attempt offered video (`call_video`) and the callee's entry `accepts` `video` (spec-gap 184).
+    The callee's `greeting` is shown with an offer and only then (M§13.4, spec-gap 276)."""
     from .registry import REASONS
     vm = inp.get("voicemail")
     if not isinstance(vm, dict) or not inp.get("can_send"):
@@ -1424,13 +1425,16 @@ def voicemail_offer(inp: dict) -> dict:
     if t == "reject":
         ok = reason in VOICEMAIL_REJECT_REASONS or (reason not in REASONS and reason.split(".")[0] == "endpoint")
     else:
-        ok = t == "cancel" and reason == "session.timeout"
+        # spec-gap 276: or the caller gave up on a call that had rung, to leave a message instead
+        ok = t == "cancel" and (reason == "session.timeout" or (reason == "user.cancelled" and out.get("rang") is True))
     if not ok:
         return {"offer": False}
     video = inp.get("call_video") is True and "video" in (inp.get("accepts") or [])
     res = {"offer": True, "kind": "video" if video else "audio"}
     if "max_duration_s" in vm:
         res["max_duration_s"] = vm["max_duration_s"]
+    if inp.get("greeting"):
+        res["greeting"] = inp["greeting"]
     return res
 
 
@@ -2621,7 +2625,7 @@ def open_sealed_introduction(p: dict, recipient_seed: bytes) -> dict:
     succ = {"successor_of": body["successor_of"]} if "successor_of" in body else {}
     if "profile" not in body:
         return accept(purpose=body["purpose"], **succ)
-    card = take_card(body["profile"]) if lists_profile_card(p) else None  # a card that fails leaves the purpose
+    card = take_card(body["profile"], introduction=True) if lists_profile_card(p) else None  # a card that fails leaves the purpose
     if card is None:
         return accept(purpose=body["purpose"], profile_ignored=True, **succ)
     return accept(purpose=body["purpose"], profile=card, **succ)
@@ -2630,6 +2634,7 @@ def open_sealed_introduction(p: dict, recipient_seed: bytes) -> dict:
 PROFILE_INFO = b"dsip profile card v1"
 CARD_NAME_MAX_CHARS = 256
 CARD_PICTURE_MAX_BYTES = 4096
+GREETING_MAX_CHARS = 280
 CARD_PICTURE_TYPES = ("image/jpeg", "image/png")
 
 
@@ -2637,8 +2642,9 @@ def lists_profile_card(p: dict) -> bool:
     return PROFILE_CARD_EXT in p["dsip"].get("extensions", [])
 
 
-def take_card(card) -> dict | None:
-    """§19.4 (profile-card/1.0): the card as taken (its known members), or None when it is ignored. Whole or not at all."""
+def take_card(card, introduction: bool = False) -> dict | None:
+    """§19.4 (profile-card/1.0): the card as taken (its known members), or None when it is ignored. Whole or not at all,
+    but for `greeting`, which is ignored by itself, and always on an introduction (spec-gap 276)."""
     if not isinstance(card, dict):
         return None
     out = {}
@@ -2658,6 +2664,11 @@ def take_card(card) -> dict | None:
         if not re.fullmatch(r"[A-Za-z0-9_-]+", data) or len(data) % 4 == 1 or not 1 <= len(data) * 3 // 4 <= CARD_PICTURE_MAX_BYTES:
             return None
         out["picture"] = {"content_type": ct, "data": data}
+    greeting = card.get("greeting")
+    if not introduction and isinstance(greeting, dict):
+        text = greeting.get("text")
+        if isinstance(text, str) and 1 <= len(text) <= GREETING_MAX_CHARS:  # Unicode code points
+            out["greeting"] = {"text": text}
     return out
 
 

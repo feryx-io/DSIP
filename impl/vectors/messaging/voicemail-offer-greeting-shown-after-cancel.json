@@ -1,0 +1,33 @@
+{
+  "vector": "messaging/voicemail-offer-greeting-shown-after-cancel",
+  "format": 1,
+  "kind": "messaging",
+  "description": "So it is when the caller ended a ringing call.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "cancel",
+      "reason": "user.cancelled",
+      "rang": true
+    },
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  },
+  "expect": {
+    "offer": true,
+    "kind": "audio",
+    "max_duration_s": 180,
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  }
+}

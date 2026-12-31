@@ -481,6 +481,26 @@ def object_vectors():
       ["M§8.6", "§19.4"], pc({}), kept({}), ctx=pc_ctx)
     o("profile-card-object-unknown-member-dropped", "A card member the receiver does not know is ignored; the rest is taken.",
       ["M§8.6", "§19.4"], pc({**pc_card, "motto": "Carpe diem"}), kept(pc_card), ctx=pc_ctx)
+    # M§13.4, §19.4 (spec-gap 276): the greeting on a card, ignored by itself when it breaks a rule
+    hi = {"text": "In meetings today, best to text me."}
+    GR = ["M§13.4", "M§8.6", "§19.4"]
+    def gr(vid, desc, card, taken):
+        o(f"profile-card-object-greeting-{vid}", desc, GR, pc(card), kept(taken), ctx=pc_ctx)
+    gr("taken", "A card with a greeting: the line of text is kept with the rest.", {**pc_card, "greeting": hi}, {**pc_card, "greeting": hi})
+    gr("alone", "A greeting is a choice of its own: a card may hold nothing else.", {"greeting": hi}, {"greeting": hi})
+    gr("unknown-member-dropped", "A member of the greeting the receiver does not know is ignored; the text is taken.",
+       {"greeting": {**hi, "audio": {"duration_ms": 28400}}}, {"greeting": hi})
+    gr("without-text-ignored", "Nothing the receiver knows is in the greeting: there is none, and the card stands.",
+       {**pc_card, "greeting": {"audio": {"duration_ms": 28400}}}, pc_card)
+    gr("at-limit", "280 characters, counted as Unicode code points: 280 characters outside the BMP are taken.",
+       {"greeting": {"text": "\U0001F600" * 280}}, {"greeting": {"text": "\U0001F600" * 280}})
+    gr("too-long-ignored", "281 characters: the greeting is ignored by itself, and the name and the picture are taken.",
+       {**pc_card, "greeting": {"text": "x" * 281}}, pc_card)
+    gr("empty-ignored", "A greeting's text is at least one character.", {**pc_card, "greeting": {"text": ""}}, pc_card)
+    gr("text-not-string-ignored", "And it is a string.", {**pc_card, "greeting": {"text": 7}}, pc_card)
+    gr("not-an-object-ignored", "A greeting is an object, not the text itself.", {**pc_card, "greeting": "Text me."}, pc_card)
+    o("profile-card-object-greeting-with-bad-picture-ignored", "A card that is ignored takes its greeting with it.", GR,
+      pc({"greeting": hi, "picture": {"content_type": "image/gif", "data": pc_pic["data"]}}), unkept, ctx=pc_ctx)
     o("profile-card-object-bad-name-ignored", "A card that is not one (an empty display_name) is ignored whole; the object "
       "is not an error.", ["M§8.6", "§19.4"], pc({"display_name": "", "picture": pc_pic}), unkept, ctx=pc_ctx)
     o("profile-card-object-picture-over-limit-ignored", "A picture over 4,096 bytes makes the card ignored.",
@@ -1664,6 +1684,28 @@ def voicemail_offer_vectors():
        {"type": "reject", "reason": "user.no-answer"}, no, can_send=False)
     vo("no-max-duration", "An advertisement without max_duration_s still offers, with no duration bound in the result.",
        {"type": "reject", "reason": "user.no-answer"}, {"offer": True, "kind": "audio"}, voicemail={})
+    # spec-gap 276: the caller gives up on a call that rings, to leave a message instead
+    vo("cancelled-while-ringing", "The caller ended a call that was ringing: a voicemail is offered (\"leave a message instead\").",
+       {"type": "cancel", "reason": "user.cancelled", "rang": True}, yes)
+    vo("cancelled-before-ringing", "Ended before any ringing progress, nothing is offered: the callee may have been about to refuse.",
+       {"type": "cancel", "reason": "user.cancelled", "rang": False}, no)
+    vo("cancelled-ringing-unsaid", "Not said to have rung, it has not.", {"type": "cancel", "reason": "user.cancelled"}, no)
+    vo("cancelled-while-ringing-not-advertised", "The other conditions hold as ever: no voicemail advertisement, no offer.",
+       {"type": "cancel", "reason": "user.cancelled", "rang": True}, no, voicemail=None)
+    vo("cancelled-while-ringing-cannot-send", "Nor to a callee the caller cannot send to.",
+       {"type": "cancel", "reason": "user.cancelled", "rang": True}, no, can_send=False)
+    vo("answered-elsewhere-after-ringing", "Having rung makes no other reason one that offers.",
+       {"type": "cancel", "reason": "session.answered-elsewhere", "rang": True}, no)
+    vo("policy-after-ringing", "Nor a refusal after it rang.", {"type": "reject", "reason": "policy.blocked", "rang": True}, no)
+    # M§13.4: the greeting is shown with the offer and only then
+    hi = {"text": "In meetings today, best to text me."}
+    vo("greeting-shown", "The callee's card holds a greeting: it is shown with the offer.", {"type": "reject", "reason": "user.no-answer"},
+       {**yes, "greeting": hi}, greeting=hi)
+    vo("greeting-shown-after-cancel", "So it is when the caller ended a ringing call.",
+       {"type": "cancel", "reason": "user.cancelled", "rang": True}, {**yes, "greeting": hi}, greeting=hi)
+    vo("greeting-not-shown-when-blocked", "No offer, no greeting: user.blocked.", {"type": "reject", "reason": "user.blocked"}, no, greeting=hi)
+    vo("greeting-not-shown-without-voicemail", "Nor for a callee that takes no voicemail.",
+       {"type": "reject", "reason": "user.no-answer"}, no, voicemail=None, greeting=hi)
     # spec-gap 184: video only after an attempt that offered video, to a callee whose entry accepts it
     no_answer = {"type": "reject", "reason": "user.no-answer"}
     video = {"offer": True, "kind": "video", "max_duration_s": 180}
@@ -3018,6 +3060,11 @@ def first_contact_vectors():
     cardv("sealed-introduction-profile-card-whole-or-nothing",
           "A card is taken whole or not at all: a good name with a bad picture leaves no name.",
           {"display_name": name, "picture": pic(64, "image/svg+xml")}, None)
+    cardv("sealed-introduction-profile-card-greeting-ignored",
+          "A greeting is for contacts: on an introduction it is ignored, and the rest of the card is taken (spec-gap 276).",
+          {**card, "greeting": {"text": "Text me."}}, card)
+    cardv("sealed-introduction-profile-card-greeting-alone-ignored", "A card that held only a greeting claims nothing.",
+          {"greeting": {"text": "Text me."}}, {})
     so("sealed-introduction-profile-card-extension-unlisted",
        "A card on an introduction that does not list profile-card/1.0 is ignored; the purpose stands.",
        sealed(intro("card-unlisted"), body(card)), accept(purpose=purpose, profile_ignored=True), refs=P)
@@ -3058,6 +3105,10 @@ def first_contact_vectors():
        accept(profile=card))
     go("grant-profile-name-only", "A card without a picture.", grant_card("gp-name", {"display_name": "Bob"}),
        accept(profile={"display_name": "Bob"}))
+    go("grant-profile-greeting", "A grant's card carries the grantor's greeting (spec-gap 276).",
+       grant_card("gp-greeting", {**card, "greeting": {"text": "Text me."}}), accept(profile={**card, "greeting": {"text": "Text me."}}))
+    go("grant-profile-greeting-too-long", "A greeting that breaks its rule is ignored by itself.",
+       grant_card("gp-greeting-long", {**card, "greeting": {"text": "x" * 281}}), accept(profile=card))
     go("grant-profile-absent", "A grant without profile carries no card.",
        {k: v for k, v in gok.items() if k != "profile"}, accept(profile=None))
     go("grant-profile-wrong-recipient", "Only the grantee identity's key opens it. The card is ignored and the grant stands.", gok,

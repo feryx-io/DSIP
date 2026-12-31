@@ -1,0 +1,27 @@
+{
+  "vector": "messaging/voicemail-offer-greeting-not-shown-when-blocked",
+  "format": 1,
+  "kind": "messaging",
+  "description": "No offer, no greeting: user.blocked.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "reject",
+      "reason": "user.blocked"
+    },
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  },
+  "expect": {
+    "offer": false
+  }
+}

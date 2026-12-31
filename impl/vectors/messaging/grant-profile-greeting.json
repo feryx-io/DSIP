@@ -1,0 +1,56 @@
+{
+  "vector": "messaging/grant-profile-greeting",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A grant's card carries the grantor's greeting (spec-gap 276).",
+  "spec_ref": [
+    "§19.4"
+  ],
+  "context": {},
+  "input": {
+    "check": "grant-profile-open",
+    "grant": {
+      "dsip": {
+        "core": "2.0",
+        "min_core": "2.0",
+        "profiles": [
+          "messaging/2.0"
+        ],
+        "extensions": [
+          "profile-card/1.0"
+        ],
+        "critical": []
+      },
+      "type": "grant",
+      "id": "01K742SG00XE4BK4K9XVB7DAZD",
+      "from": "did:dsip:dfac5mnnoazmojdzobnyhcd6umg7hjxr5d44uj6h2kxlwhaqcu7a",
+      "to": "did:web:alice.example",
+      "session": "01K742QND0E7B94DRCE04HWJNG",
+      "scope": [
+        "dsip.invite"
+      ],
+      "valid_until": 1760086400,
+      "issued_at": 1760000000,
+      "expires_at": 1760000030,
+      "profile": {
+        "alg": "hpke-base-xwing-sha256-aes256gcm",
+        "enc": "nHl12cKmyHz9Ddpbv_fHkQX0c_6bzNR76bAR3W4JAJJOSrajppxKUBzfTS3w5ieW1wdCjLfzrVhvIZjwDfybWdpfgRlQ3s7Sa4BL9hDAUmteeoHSjp88V5mOC-tBwW3uuTARirM1Pqa7CcHTVBq_8svJwDbCzSQOYHhwYC8_vZHnj1OzEHAgzRH5c4Yj8nJPyaqe4EhKZIGtHALx0H9ekEeApbfCfEWqf_Oc6HlwNGjVsK8STszz0K_ux_qy2KkAYbIXGzMG9psfVebBoZe6GfG-pBdHju0qkaTWrrkroQHWN1BQzp_di4qbGJBI1TNaNtxIZKtdDAOFal4CrzTN4a0KnAXs1Do2EzBa9Z6eIXEVlhCv7-aF4BOVY_FbX0IY4hNpHtkRXUzUF63IFzqpjqYXBfUn3Q8lOF_9Ri5SPRq9jruok-RCCadERJJmgThDbRZILCSSKRyWWlVfcKfGe712o0oGuDMad34SLxg2JsH5PTxhfVO5Prbjcx5a42N4UNvOv6L2v5qE-LJl-YCfogsCa51gr5Xcc0T4sGQUotsiV_PNxnDq-Hr8nZx2d0tNGJITziR2BIZ2nMwik1IBCCKLEP5Qgx5C_culgtwoeEe_IwBjLHIuUDgBr3i2Nc4Q4zjM7vsXEpPMjHCDZ-zbYtP54yxGoDQwAAXdsOseT42buUfsVX0w5XmwyKH5biw5K5Rp8_mwCO_6iFIA_Wd0-LL9AWO939hDayuznQW6lEIRPGzgC5l0tMKnh394hZuYsh3LJ1LsJaj2ujXOWaQiQKd1jEQUkZPGPLD0WUc9p1bxBWc7XvRrxneFJd-IFvS2udXVSlkOKd5MlQj_XSu0qDMcnmI9-tpBu2SG1UgfPjHb_TTyJwiUxYtkjvwGMh8iawQ74sSyX3BsRqGVB7xLTjD3yfQeEe5QJWgpHSd6rwBQdd00hva3xSEHBnwgh0BG3HyfIxfV7rqB4ysDmeJWqVDcRwRFtnhJlI19Cysm-qvK6QbsRin20JHKhIiSFq-h_Ohqb-8ga4CNKQFWHCilgzwNrMJj-IDoBEVm8hGiXU9da89GXplUm4EczmD0lbKrOtkJq6HuVPOYTFGh7tjnLBBRDEFwwSEZSmCQufE36a0OsRVq2Ypbq8_4mA-ZdMIFNCw__5sQTED4RMNkSe7_sI9WgrmnW872C-u0sfJo_ZZ4a-UZEpCUJt9cD1HCYVKCu6YLhNNjIQ8Fb4taVIfqI7DSA_l-2WlatHY-P2RYkVXYYZnZjuOceO1B_Bk_aoZswlqOwfdpsGTy1pwX5S2vNAaVUF4PUpZBzXkElAPysfNk5XJ7-0rb24KwSmjXaOscS1HQGjsAfarQZJnLKT_dU2De-n99eH8HJ9YOL_rxM61kZBFsoXuLgF2uqpPQoFDhGgEwvdHHp1MGD774-oT2JHE6gVNoPUty4YEDUg5Uii3oIKTHN024trykxCZaeeiAlvTgNytHZkGJt93gRMc2Lg",
+        "ct": "lMAaxWPVSb-E3SmpVMKuumREamvEspSH6u8MX1QGXCOBzn6_qJCg9Wna_V2dgp-m-jDELIQjuoC1YeHcDMvlGJh7MA07y6m0s9zaBta2kC6f_MQugFVRdN1qvE6iWCOO74fsfC1ywmrPbjc0w6DtIw9xfjxCnZWYsn-qz69eh65mQSCSX4yHC3gR6PPDtLvVzofmrW8ZYhhtgHmMxuxht7Kw7T0oRkTJ3WvUVgzH-lv-1l_qjzWs_Tdy6nUD9EMgJy3f4cJpIGSM9TNrxf1OhvSI_ekjLwV_wSmzfsUoJdZZemMx24qKBLZYxw_X"
+      }
+    },
+    "recipient_seed_hex": "228617daf44a58a05819b3a7483fe73abec4debea9975ac4b89a37a8388d400f"
+  },
+  "expect": {
+    "verdict": "accept",
+    "profile": {
+      "display_name": "Alice Example",
+      "picture": {
+        "content_type": "image/jpeg",
+        "data": "_9j_4AIBwTP3IZPvLR6uO2Ja78JQcxYNG-OrVj4E__RpL9S2AgHBM_chk-8tHq47YlrvwlBzFg0b46tWPgT_9A"
+      },
+      "greeting": {
+        "text": "Text me."
+      }
+    }
+  }
+}

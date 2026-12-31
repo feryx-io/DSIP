@@ -1,0 +1,27 @@
+{
+  "vector": "messaging/voicemail-offer-cancelled-while-ringing",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The caller ended a call that was ringing: a voicemail is offered (\"leave a message instead\").",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "cancel",
+      "reason": "user.cancelled",
+      "rang": true
+    }
+  },
+  "expect": {
+    "offer": true,
+    "kind": "audio",
+    "max_duration_s": 180
+  }
+}

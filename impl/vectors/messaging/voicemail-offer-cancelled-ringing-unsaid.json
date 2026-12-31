@@ -1,0 +1,24 @@
+{
+  "vector": "messaging/voicemail-offer-cancelled-ringing-unsaid",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Not said to have rung, it has not.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "cancel",
+      "reason": "user.cancelled"
+    }
+  },
+  "expect": {
+    "offer": false
+  }
+}

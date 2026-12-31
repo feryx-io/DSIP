@@ -1,0 +1,25 @@
+{
+  "vector": "messaging/voicemail-offer-greeting-not-shown-without-voicemail",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Nor for a callee that takes no voicemail.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": null,
+    "can_send": true,
+    "outcome": {
+      "type": "reject",
+      "reason": "user.no-answer"
+    },
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  },
+  "expect": {
+    "offer": false
+  }
+}
