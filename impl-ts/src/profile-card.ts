@@ -1,10 +1,10 @@
 /**
  * Profile cards: the extension `profile-card/1.0`. A card is the name and small picture an identity asks to be shown
  * as, sealed to the other party on an `introduction` (in the sealed plaintext, beside `purpose`) or on a `grant`
- * (member `profile`). This module holds the card's own rules, the introduction cap the extension raises, opening a
+ * (member `profile`); its `greeting` is the line of text a contact is shown when the identity does not answer. This module holds the card's own rules, the introduction cap the extension raises, opening a
  * grant's card, and the sender's decision whether a card may go.
  *
- * Spec: §19.4 (Profile cards), §11.4, §18.2
+ * Spec: §19.4 (Profile cards), §11.4, §18.2, M§13.4 (the greeting)
  */
 
 import type { Json, JsonObject } from "./did.js";
@@ -22,6 +22,8 @@ export const MAX_CARD_INTRODUCTION_BYTES = 45056;
 
 const MAX_NAME_CHARS = 256;
 const MAX_PICTURE_BYTES = 4096;
+/** Spec: §19.4 (2.0, spec-gap 276) — a greeting's `text`, Unicode code points. */
+const MAX_GREETING_CHARS = 280;
 const PICTURE_TYPES = ["image/jpeg", "image/png"];
 const PROFILE_INFO = Buffer.from("dsip profile card v1");
 
@@ -68,15 +70,30 @@ export function introductionCapCompact(envelope: string): number {
 }
 
 /**
+ * A greeting as taken: `{text}`, its other members dropped, or `null` when it is ignored: not an object, or a `text` that
+ * is absent or not a string of 1 to 280 characters.
+ *
+ * Spec: §19.4 (2.0, spec-gap 276), M§13.4
+ */
+function takeGreeting(greeting: Json | undefined): JsonObject | null {
+  const text = isObject(greeting) ? greeting["text"] : undefined;
+  if (typeof text !== "string") return null;
+  const chars = [...text].length; // Unicode code points, not UTF-16 units
+  return chars < 1 || chars > MAX_GREETING_CHARS ? null : { text };
+}
+
+/**
  * A card as taken: its known members, any other dropped. `null` when the card is ignored, which is whole or not at
  * all: not an object, a `display_name` that is not 1 to 256 characters, or a `picture` that is not exactly a listed
  * `content_type` and unpadded base64url `data` of 1 to 4,096 bytes.
+ * A `greeting` alone is judged by itself: one that fails is dropped and the rest of the card taken, as by a receiver that
+ * does not know the member. On an introduction it is dropped whatever it holds: the other party has accepted nothing yet.
  *
- * Spec: §19.4
+ * Spec: §19.4 (Receiving; 2.0, spec-gap 276: `greeting`)
  * Impl: the picture's bytes are counted from the length of `data`, ⌊3n/4⌋, as the vectors README fixes; the string is
  * not decoded and the image is not parsed (spec-gap 186).
  */
-export function takeCard(card: Json | undefined): JsonObject | null {
+export function takeCard(card: Json | undefined, carrier: "introduction" | "contact" = "contact"): JsonObject | null {
   if (!isObject(card)) return null;
   const taken: JsonObject = {};
   if ("display_name" in card) {
@@ -97,6 +114,8 @@ export function takeCard(card: Json | undefined): JsonObject | null {
     if (bytes < 1 || bytes > MAX_PICTURE_BYTES) return null;
     taken["picture"] = { content_type: contentType, data };
   }
+  const greeting = carrier === "introduction" ? null : takeGreeting(card["greeting"]);
+  if (greeting !== null) taken["greeting"] = greeting;
   return taken;
 }
 
