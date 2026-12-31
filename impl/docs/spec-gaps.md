@@ -8655,8 +8655,8 @@ that record's `expires_at`.
 
 ## 276. M§13, M§4.2, M§8.4, M§8.6, core §19.4 — a greeting before a voicemail
 
-**Found** 2026-12-31, using the app. **Draft, revised the same day: the direction is the user's; the points under "To decide" are open. Nothing of it is in the
-spec's text, the schemas or the vectors yet.**
+**Found** 2026-12-31, using the app. **Decided (2026-12-31, user), as constructed below. Not yet in the spec's text, the schemas or the
+vectors.**
 
 A voicemail is recorded by the caller's client after the call has ended (M§13.1). Callers expect something else first: the voice of the person they
 called, and then their turn. M§13.2 has one line for it: "A greeting, if the callee publishes one, is an optional unencrypted
@@ -8708,7 +8708,7 @@ A caller who has both plays (2).
 - **(x)** A new object in the direct conversation, and a new sealed member on the grant for a contact without a conversation.
 - **(y)** A member of the profile card (core §19.4).
 
-**Recommended: (y).** The card is what an identity asks to be shown as. It already goes with a grant, follows as M§8.6's object when it changes, is replaced
+**Chosen: (y).** The card is what an identity asks to be shown as. It already goes with a grant, follows as M§8.6's object when it changes, is replaced
 whole, is kept with the grant and ends with it, and reaches a device added later through the archive. "A receiver ignores card members it does
 not know", so a client of today takes such a card and drops the greeting. No carrier, schema of a carrier or mailbox rule changes.
 
@@ -8785,7 +8785,7 @@ A greeting may stand for years, and rule 8 lets the mailbox drop it after 30 day
   `blob_retention_s` anew.
 - **(B)** `mailbox-config` lists the blobs to keep, as it lists `grants_held`. Exact, and it needs a member, a bound and state at every mailbox.
 
-**Recommended: (A),** when half of `blob_retention_s` has passed. An owner who is away for longer loses the greeting until a device of theirs is back; callers are
+**Chosen: (A),** when half of `blob_retention_s` has passed. An owner who is away for longer loses the greeting until a device of theirs is back; callers are
 left with the text, or the client's own words. The blob counts against the owner's quota once.
 
 ### What it reveals
@@ -8814,12 +8814,12 @@ left with the text, or the client's own words. The blob counts against the owner
 A caller's client of today plays no greeting and offers a voicemail as before. A callee's client of today sends none. Mailboxes and relays need no change for the contacts'
 greeting, apart from what (A) says of the retention.
 
-### To decide
+### Decided (2026-12-31, user)
 
-1. The carrier: a member of the profile card (y), or an object of its own (x).
-2. The bounds: 280 characters of text, 30 s, 512 KiB of audio, 8 MiB of video.
-3. Keeping the file: uploaded again (A), or listed at the mailbox (B).
-4. "Leave a message instead": offered from `ringing` on (rule 2), or not at all before the attempt has ended by itself.
+- The carrier is a member of the profile card (y).
+- The bounds: 280 characters of text, 30 s, 512 KiB of audio, 8 MiB of video.
+- A recording is kept by uploading it again (A).
+- "Leave a message instead" is offered from `ringing` on.
 
 Vectors to come: the card's `greeting` taken, ignored alone, and ignored on an introduction (`messaging/profile-card-object-greeting-*`,
 `messaging/grant-profile-greeting-*`, `messaging/sealed-introduction-profile-card-greeting-*`); `user.cancelled` before and after `ringing`
