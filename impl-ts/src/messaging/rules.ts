@@ -7,7 +7,7 @@
  * (external joins, spec-gap 62; the GroupInfo a device joins from, spec-gap 220), M§6.2 (the leaves a commit brings
  * and the leaf it comes from, a lapsed leaf's removal; spec-gap 222), M§6.4 (an item is held to its class, spec-gap 223),
  * M§6.5 rule 3 (whose a message of the epoch before is, spec-gap 223), M§7.2 (direct-conversation convergence), M§7.5 (successor groups),
- * M§13.2 (voicemail offer), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
+ * M§13.2 (voicemail offer), M§13.4 (the greeting shown beside it, spec-gap 276), M§13.3 (call history, spec-gap 63), M§5.7 (registration on removal, spec-gap 53),
  * M§7.1 (what makes a group the personal group, spec-gap 225), M§6.5 rule 2 (the one standalone proposal is a leave,
  * spec-gap 224; what a commit carries, spec-gap 261), M§7.2 (two identities in a direct conversation, spec-gap 263),
  * M§6.8 (whose `group-record` counts, spec-gap 264), M§6.2 (the leaves of a Welcome, spec-gap 265; a leaf whose document is not held, spec-gap 269).
@@ -23,22 +23,34 @@ import { messagingSchemas } from "./schemas.js";
 /** Spec: M§13.2 rule 3 — attempt outcomes after which a caller MAY offer voicemail. */
 const VOICEMAIL_REJECTS = ["user.no-answer", "user.declined", "endpoint.busy", "endpoint.unavailable"];
 
-/** Spec: M§13.2 — and the voicemail's kind: video only after an attempt that offered video, to a callee that accepts it
- * (spec-gap 184). */
+/**
+ * Whether a caller may offer a voicemail after an attempt, of which kind, and the greeting shown beside the offer.
+ *
+ * Spec: M§13.2 — the kind is video only after an attempt that offered video, to a callee that accepts it (spec-gap 184);
+ * the caller's own `cancel` `user.cancelled` allows the offer once a `progress` `ringing` had arrived (2.0, spec-gap 276).
+ * Spec: M§13.4 (2.0, spec-gap 276) — the greeting of the callee's card is shown with the offer and nowhere else.
+ */
 export function voicemailOffer(
   voicemail: JsonObject | null,
   canSend: boolean,
-  outcome: { type: string; reason: string },
+  outcome: { type: string; reason: string; rang?: boolean },
   callVideo = false,
   accepts: readonly string[] = [],
+  greeting?: JsonObject,
 ): JsonObject {
   const { type, reason } = outcome;
-  const listed = type === "reject" ? VOICEMAIL_REJECTS.includes(reason) : type === "cancel" && reason === "session.timeout";
+  // M§13.2: a call given up before it rang offers nothing, as the callee may be about to refuse for a reason that forbids it
+  const cancelled = reason === "session.timeout" || (reason === "user.cancelled" && outcome.rang === true);
+  const listed = type === "reject" ? VOICEMAIL_REJECTS.includes(reason) : type === "cancel" && cancelled;
   // §15.1 fallback: an unregistered endpoint.* condition is endpoint state, like busy; any other category may be block-like
   const byCategory = type === "reject" && !isRegisteredReason(reason) && reason.startsWith("endpoint.");
   if (voicemail === null || !canSend || !(listed || byCategory)) return { offer: false };
   const kind = callVideo && accepts.includes("video") ? "video" : "audio";
-  return { offer: true, kind, ...("max_duration_s" in voicemail ? { max_duration_s: voicemail["max_duration_s"]! } : {}) };
+  return {
+    offer: true, kind,
+    ...("max_duration_s" in voicemail ? { max_duration_s: voicemail["max_duration_s"]! } : {}),
+    ...(greeting !== undefined ? { greeting } : {}),
+  };
 }
 
 // ---- M§13.3 call history

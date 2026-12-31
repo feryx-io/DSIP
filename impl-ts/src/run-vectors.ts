@@ -157,6 +157,7 @@ function messaging(v: Vector): Json | undefined {
         i["outcome"] as never,
         i["call_video"] === true,
         (i["accepts"] as string[] | undefined) ?? [],
+        i["greeting"] as JsonObject | undefined,
       );
     case "call-event":
       return rules.callEvent(i as never);
