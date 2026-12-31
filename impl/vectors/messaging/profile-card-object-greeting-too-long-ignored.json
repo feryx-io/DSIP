@@ -1,0 +1,51 @@
+{
+  "vector": "messaging/profile-card-object-greeting-too-long-ignored",
+  "format": 1,
+  "kind": "messaging",
+  "description": "281 characters: the greeting is ignored by itself, and the name and the picture are taken.",
+  "spec_ref": [
+    "M§13.4",
+    "M§8.6",
+    "§19.4"
+  ],
+  "context": {
+    "conversation": "01K742SG00AX1F6HVTRWBW227R",
+    "conversation_kind": "direct",
+    "leaf_identity": "did:web:alice.example",
+    "grant_from_sender": true
+  },
+  "input": {
+    "check": "object",
+    "object": {
+      "object": "profile-card",
+      "id": "01K742SG00CBT9QFXBSNFKMR85",
+      "conversation": "01K742SG00AX1F6HVTRWBW227R",
+      "sender": "did:web:alice.example",
+      "sent_at": 1760000000,
+      "profile": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        },
+        "greeting": {
+          "text": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      }
+    }
+  },
+  "expect": {
+    "verdict": "accept",
+    "effective": {
+      "render": "ignore",
+      "store": "profile-card",
+      "card": {
+        "display_name": "Alice Example",
+        "picture": {
+          "content_type": "image/jpeg",
+          "data": "_9j_4AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        }
+      }
+    }
+  }
+}

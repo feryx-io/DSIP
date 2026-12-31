@@ -1,0 +1,32 @@
+{
+  "vector": "messaging/voicemail-offer-greeting-shown",
+  "format": 1,
+  "kind": "messaging",
+  "description": "The callee's card holds a greeting: it is shown with the offer.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "reject",
+      "reason": "user.no-answer"
+    },
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  },
+  "expect": {
+    "offer": true,
+    "kind": "audio",
+    "max_duration_s": 180,
+    "greeting": {
+      "text": "In meetings today, best to text me."
+    }
+  }
+}

@@ -1,0 +1,25 @@
+{
+  "vector": "messaging/voicemail-offer-cancelled-before-ringing",
+  "format": 1,
+  "kind": "messaging",
+  "description": "Ended before any ringing progress, nothing is offered: the callee may have been about to refuse.",
+  "spec_ref": [
+    "M§13.2"
+  ],
+  "context": {},
+  "input": {
+    "check": "voicemail-offer",
+    "voicemail": {
+      "max_duration_s": 180
+    },
+    "can_send": true,
+    "outcome": {
+      "type": "cancel",
+      "reason": "user.cancelled",
+      "rang": false
+    }
+  },
+  "expect": {
+    "offer": false
+  }
+}

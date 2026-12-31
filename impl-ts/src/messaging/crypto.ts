@@ -201,8 +201,9 @@ export function openIntroduction(payload: JsonObject, recipientSk: Buffer): Verd
   // M§7.5: the dead group the sender names, carried beside the purpose
   const successor: JsonObject = "successor_of" in (value as JsonObject) ? { successor_of: (value as JsonObject)["successor_of"] as string } : {};
   if (!("profile" in (value as JsonObject))) return { verdict: "accept", purpose, ...successor };
-  // §19.4: a card that fails, or one on an introduction that does not list the extension, leaves the purpose as it is
-  const card = listsProfileCard(payload) ? takeCard((value as JsonObject)["profile"]) : null;
+  // §19.4: a card that fails, or one on an introduction that does not list the extension, leaves the purpose as it is;
+  // an introduction's card never has a greeting (2.0, spec-gap 276)
+  const card = listsProfileCard(payload) ? takeCard((value as JsonObject)["profile"], "introduction") : null;
   return card === null
     ? { verdict: "accept", purpose, profile_ignored: true, ...successor }
     : { verdict: "accept", purpose, profile: card, ...successor };

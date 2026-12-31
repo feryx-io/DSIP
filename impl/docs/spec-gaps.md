@@ -8652,3 +8652,177 @@ one; the publish interval of resting records runs on after a drop and over a res
 `presence.not-wakeable`; an identity whose resting record is held has been seen (§9.3), as a phone may sleep for longer than the relay's retention;
 a device seals its resting records where it seals its ordinary ones; a push that binds a phone within the grace keeps the ordinary record, at most until
 that record's `expires_at`.
+
+## 276. M§13, M§4.2, M§8.4, M§8.6, core §19.4 — a greeting before a voicemail
+
+**Found** 2026-12-31, using the app. **Decided (2026-12-31, user), as constructed below. In the spec's text and
+the vectors: the line of text, and leaving a message while a call rings (core §19.4, M§8.6, M§13.2, M§13.4). The recordings are not yet.**
+
+A voicemail is recorded by the caller's client after the call has ended (M§13.1). Callers expect something else first: the voice of the person they
+called, and then their turn. M§13.2 has one line for it: "A greeting, if the callee publishes one, is an optional unencrypted
+`voicemail.greeting` `{uri, sha256, size}` in the service entry. It is public by the owner's choice." It leaves open:
+
+- the format, and how long and how large a greeting may be;
+- where the file may be, although every caller's device is sent there;
+- how long it is kept: a mailbox may drop a blob after `blob_retention_s`, 30 days as recommended (M§8.4 rule 8);
+- when a client fetches it, and what it does when it cannot;
+- a greeting for contacts only. A recording of somebody's voice or face, readable by everyone who looks them up, is the only kind there is.
+
+### What is kept of the old voicemail, and what is not
+
+Core §5.7: "The user-facing convention survives; the mechanism beneath it must re-earn its place."
+
+- **Kept:** a call that nobody answers ends with a word from the person called, and the caller can leave one. It tells the caller that they reached the right
+  person, and may tell them something of use ("away until Monday").
+- **Not kept:** a service that answers, plays and records. Below, "Who plays it".
+- **Not kept: the greeting as a gate.** The caller's choices are there at once, and the greeting goes on beside them.
+- **Not kept: the greeting as a recording only.** A line of text says the same at once, costs nothing to carry, and reaches those who cannot hear it.
+- **Not kept: the beep as the rule.** What matters is that the caller cannot miss that they are being recorded.
+- **Not kept: waiting for the ringing to run out** before a message can be left.
+
+### Who plays it
+
+- **(a)** The caller's client, on the caller's device, after the attempt has ended.
+- **(b)** The mailbox answers the call, plays the greeting and records.
+
+**Chosen: (a).** (b) is the voicemail *service* that M§13.1 already allows (`answered_by: service`). It hears every message, so it stays outside the end-to-end
+guarantee. With (a) no call is answered, the callee's devices may all be off, and M§13.1 stands as it is. The mailbox stores a file and does nothing else.
+
+### Who may hear it
+
+- **(1)** Everyone: the service entry, as today (a recording only, see below).
+- **(2)** Contacts: whoever holds a live grant of the callee, encrypted for them.
+
+**Chosen: both, with (2) as what a client offers first.** A caller may leave a voicemail only where they can send to the callee (M§13.2 rule 2), so for a
+callee whose `admit` is `grant` the contacts are nearly everyone who gets that far. (1) is for a callee whom anyone may write to, a business for example.
+A caller who has both plays (2).
+
+### How a contact gets it
+
+- **(i)** The recording is sent to every contact and kept there. With 1,000 contacts, 30 seconds each at 24 kbit/s, that is about 90 MB on a device,
+  and about 2 GB for video at 500 kbit/s, nearly all of it never played.
+- **(ii)** A reference is sent to every contact, a few hundred bytes, and the recording is fetched when it is needed.
+
+**Chosen: (ii).** The reference, and the text of a greeting, need a carrier:
+
+- **(x)** A new object in the direct conversation, and a new sealed member on the grant for a contact without a conversation.
+- **(y)** A member of the profile card (core §19.4).
+
+**Chosen: (y).** The card is what an identity asks to be shown as. It already goes with a grant, follows as M§8.6's object when it changes, is replaced
+whole, is kept with the grant and ends with it, and reaches a device added later through the archive. "A receiver ignores card members it does
+not know", so a client of today takes such a card and drops the greeting. No carrier, schema of a carrier or mailbox rule changes.
+
+### Construction: contacts
+
+1. **The card's optional member `greeting`:**
+
+   ```json
+   "greeting": {
+     "text": "In meetings today, best to text me.",
+     "audio": {
+       "blob": { "uri": "https://mbx.example.net/blobs/9f86d0…", "sha256": "9f86d0…", "size": 91240,
+                 "key": "<base64url 32 bytes>", "alg": "A256GCM", "content_type": "audio/ogg; codecs=opus" },
+       "duration_ms": 28400
+     },
+     "video": { "blob": { … }, "duration_ms": 27900 }
+   }
+   ```
+
+   Each member is optional; there is at least one, and `video` only beside `text` or `audio`, for a caller who placed a voice call. `text` is 1 to 280 characters (Unicode code
+   points), plain, shown as the callee's own words and never as a link or as formatting. It travels in the card itself: nothing is uploaded, fetched or kept
+   alive for it. A client that has a recording SHOULD ask its user for the text too, for callers who cannot hear. `blob` is M§8.4's. One recording is encrypted once, under one key, and the same reference goes to every contact.
+2. **Bounds:** 30,000 ms. The stored `size` is at most 524,288 bytes for audio and 8,388,608 for video. Audio is `audio/ogg; codecs=opus`; video is
+   `video/mp4` as M§8.2 has it. A player stops at 30 seconds whatever the reference says.
+3. **A `greeting` that breaks a rule is ignored by itself,** and the rest of the card is taken. Otherwise a new client would drop a card that an old
+   one shows. A member of it that breaks a rule is ignored without the others; a `greeting` with none left
+   is no greeting.
+4. **On a grant and in M§8.6's object only.** A sender MUST NOT put a greeting on an introduction: the other party has accepted nothing yet. A receiver
+   ignores one there.
+5. **Consent is its own choice.** Setting a greeting for contacts is the user's choice to share it, apart from sharing a name and a picture. A card may hold the
+   greeting alone.
+6. **Not in the manifest.** The deposit that carries the card MUST NOT list a blob of the greeting in `blobs`. A mailbox replicates what is listed there (M§8.4 rule 6),
+   and one greeting would become a copy for each contact, paid from their quotas.
+7. **Changing it** is a changed card, with a new blob and a new key for a new recording. A sender with many contacts SHOULD spread those cards over time. **Removing it** is a card without
+   the member. **Ending the share** ends the greeting with the card (§19.4 "Keeping it"). A client then deletes what it cached. What has been sent cannot be
+   taken back; a user who wants a former contact not to hear the next one records it after they are gone.
+
+### Construction: everyone
+
+1. `voicemail.greeting` stays exactly `{uri, sha256, size}`. The schema of the entry is closed, so another member would make the entry unusable to a client of
+   today (M§4.2), which could then not write to the callee at all. The format is therefore fixed: `audio/ogg; codecs=opus`, unencrypted, within the audio bounds
+   above. There is no public video greeting, and no public text one, for the same reason. A later version of the
+   entry may take both.
+2. It is uploaded with `blob-put` like any blob. M§13.1's "The mailbox never receives plaintext audio" is about voicemails and is to say so.
+
+### Construction: the caller
+
+1. **The choices come first.** When an attempt ends in a way that offers a voicemail (M§13.2), the client offers at once, together: a voice message, a video message where M§13.2
+   allows one, a written message, and leaving it. The greeting is shown or played beside them. It MUST NOT delay any of them, and it stops when the caller chooses.
+2. **Leave a message instead.** While a call rings, a client MAY offer to end it and leave a message. It sends `cancel` `user.cancelled`, as for any abandoned call (§12.4), and
+   goes on as in rule 1. M§13.2 rule 3 is to take a third case: the caller's own `cancel` `user.cancelled`, after a `progress` `ringing` of that attempt. Before `ringing` it
+   offers nothing: the callee may be about to refuse, for a reason that forbids the offer. The callee's devices stop alerting and show a missed call, as they do
+   today, and a voicemail carries the attempt's `session` (M§13.2), so the two can be shown together.
+3. **What is shown and played.** `text` whenever there is one. Of the recordings one: the `video` when the attempt's `invite` offered video, else the `audio`. Only where
+   M§13.2 offers a voicemail, so never after a block that says so or after a `policy.*` reason. A client MAY leave the playing to a tap; it SHOULD NOT play aloud while the
+   sound of the call was off.
+4. **When a recording is fetched.** Not before the call has rung or has ended with an outcome that offers a voicemail. A client SHOULD fetch on the first `progress`
+   `ringing`, so that the greeting is there when it is wanted. The callee's side has then seen the call already, and a caller who is refused fetches nothing.
+5. **From where.** Only from the callee's own mailbox: `uri` MUST lie under the `blob_endpoint` that the `hello` of a mailbox the callee lists states. Any
+   other `uri` is not fetched. It is the exception to "What is fetched without the user" (M§8.4, spec-gap 268), which leaves foreign hosts until the user asks:
+   here the user has just called.
+6. **Checked** as M§8.4 rule 7 says, before it is decrypted or played, and never larger than the reference says.
+7. **Recording is never a surprise.** It starts only when the caller has chosen it, with a sign that cannot be missed: visible, and announced to assistive technology. A tone is one
+   way more and is the client's choice. Nothing is recorded while the greeting plays.
+8. **Without a greeting** (none given, not there yet, a mismatch) the client says in its own words that the call was not answered, never as if the callee had
+   spoken them. A recording that arrives while the choices are still open may be played then.
+9. **Cached,** not collected: a client SHOULD keep the recordings of recent calls up to a bound (RECOMMENDED 20 MB), the least recently played leaving first.
+
+### Keeping the file of a recording
+
+A greeting may stand for years, and rule 8 lets the mailbox drop it after 30 days.
+
+- **(A)** The owner's device uploads it again in time. `blob-put` is idempotent (M§5.6). The text would add that a `blob-put` answered `duplicate: true` starts
+  `blob_retention_s` anew.
+- **(B)** `mailbox-config` lists the blobs to keep, as it lists `grants_held`. Exact, and it needs a member, a bound and state at every mailbox.
+
+**Chosen: (A),** when half of `blob_retention_s` has passed. An owner who is away for longer loses the greeting until a device of theirs is back; callers are
+left with the text, or the client's own words. The blob counts against the owner's quota once.
+
+### What it reveals
+
+- The callee's mailbox learns the address of the caller's device and when it asked, so it can tell that this address called or was about to leave a message. Today M§15.1
+  keeps a recipient's device away from a sender's mailbox. It is the server the callee chose, and the relay of the call knows as much.
+- Not the greeting, for contacts: it holds ciphertext, and the key is in the card.
+- A callee could give each contact a file of its own and learn who fetched it. They were called by that contact already (rule 4 of the caller).
+- A contact can pass a greeting on, like any recording. A client SHOULD say so where it is recorded.
+
+### What it does not solve
+
+- **How long it rings first.** T-Ring-Local is 120 s by default, 30 to 300 (§12.9). A greeting after two minutes is no use to anybody, though
+  "leave a message instead" need not wait for it. No text needs changing: a client can offer its user a ring time from 30 s and advertise it as `ring_timeout`.
+- **A callee's several devices.** Whichever accepts a contact issues the grant, so each needs the greeting. The user's own card has the same need today.
+- **Greetings for busy, for a holiday or for particular people.** A per-contact card allows the last; the others would be further members of `greeting`. Left out.
+
+### Order of building
+
+1. The choices at once, `text`, and "leave a message instead". No file is involved.
+2. `audio`, with the upload, the fetch, the cache and the retention; the public greeting with it.
+3. `video`. It is defined now so that it needs no second change.
+
+### Older software
+
+A caller's client of today plays no greeting and offers a voicemail as before. A callee's client of today sends none. Mailboxes and relays need no change for the contacts'
+greeting, apart from what (A) says of the retention.
+
+### Decided (2026-12-31, user)
+
+- The carrier is a member of the profile card (y).
+- The bounds: 280 characters of text, 30 s, 512 KiB of audio, 8 MiB of video.
+- A recording is kept by uploading it again (A).
+- "Leave a message instead" is offered from `ringing` on.
+
+Vectors: the card's `greeting` taken, ignored by itself, and ignored on an introduction (`messaging/profile-card-object-greeting-*`,
+`messaging/grant-profile-greeting*`, `messaging/sealed-introduction-profile-card-greeting-*`); `user.cancelled` before and after `ringing`
+(`messaging/voicemail-offer-cancelled-*`); the greeting shown with an offer only (`messaging/voicemail-offer-greeting-*`). To come, with the
+recordings: what is played for which outcome, kind of call and greeting held, and
+which `uri` is fetched (`messaging/voicemail-greeting-*`); the retention after a repeated `blob-put` (`messaging/blob-put-*`).
