@@ -536,8 +536,10 @@ An owner's device reads its mailbox with `sync`:
   identity any more: its enrolment ended and began afresh (M§4.1), or the mailbox lost its state. So before that `sync` the
   device MUST register every group it is in, as at a mailbox it moved to: one `mailbox-config`, each entry `state: joined`
   with the group's `hub` and `hub_uri` (M§4.1 "Moving to another mailbox" step 1, M§5.7). A device in no group sends none.
-  What the hubs still hold for the identity is then admitted when they try again. It SHOULD also list again what it had listed
-  there (`grants_held`, `revoked_grants`, M§5.7).
+  It need not wait for the answer before it syncs, and sends one that was not answered again at its next binding. What the
+  hubs still hold for the identity is then admitted when they try again. The same holds for a cursor refused under
+  `ack_through`. Everything else the identity had told the mailbox may be gone too: the device SHOULD upload KeyPackages
+  (M§5.5) and say again what it had set or listed there (M§5.7), `revoked_grants` and `revoked_delegations` first.
 - `ack_through` — this device has durably processed every item up to and including this cursor
   (M§4.4 deletion input). *(2.0, spec-gap 253)* A cursor this mailbox has not issued is refused with
   `mailbox.cursor-invalid`, as for `since`: nothing is acknowledged, deleted or bound, or items that no device has

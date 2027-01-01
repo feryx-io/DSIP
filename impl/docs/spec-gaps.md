@@ -8878,9 +8878,15 @@ Choices considered:
 **Chosen: (a)**, as a MUST in M§4.1 "When an enrolment ends" and M§5.4, before the sync from `null`, so that what the hubs still hold is admitted. What the
 device lists at its mailbox (M§5.7 `grants_held`, `revoked_grants`) it lists again too.
 
-**Not covered by it:** a device that had no cursor, because it never received an item there, is not refused anything. It may have groups only if it
-made them and nothing of them came back to it, its own items included. A mailbox could say in its `hello` that it does not serve the identity; that is a wire change,
-and not proposed.
+**Left open** (the first two found by the author of impl-ts):
+
+1. A device that had no cursor, because it never received an item there, is not refused anything. It is in a group then only if it made it and nothing of
+   it came back, its own items included.
+2. Cursors only have to increase, so an enrolment that began afresh may issue one that the ended one had issued. An identity's first device back is refused
+   and registers the groups. A second device that comes much later may hold a cursor that is known again: the groups are registered by then, but it skips the items before it. A mailbox that never
+   issues a cursor twice for an identity would close this.
+3. A device that has not processed a commit moving a group (M§7.4) names the hub before it. Where a sibling has registered the new one already, that is taken as a
+   move back, until the device has processed the commit and names the new hub.
 
 No wire change, and no change at a mailbox. Vectors: `resume-trace` `cursor_invalid` emits `register` with the joined groups before its `sync`; the traces
 that had such a step with a group joined say so now, and `messaging/resume-cursor-invalid-registers-the-groups` and
