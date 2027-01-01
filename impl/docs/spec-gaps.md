@@ -8826,3 +8826,33 @@ Vectors: the card's `greeting` taken, ignored by itself, and ignored on an intro
 (`messaging/voicemail-offer-cancelled-*`); the greeting shown with an offer only (`messaging/voicemail-offer-greeting-*`). To come, with the
 recordings: what is played for which outcome, kind of call and greeting held, and
 which `uri` is fetched (`messaging/voicemail-greeting-*`); the retention after a repeated `blob-put` (`messaging/blob-put-*`).
+
+## 277. M§5.5, M§6.7 — what a device does with its `last_resort` KeyPackage
+
+**Found** 2027-01-01, testing the app: a device that had stayed bound to its mailbox while it was added to several conversations did not
+show the last of them, nor the messages in it. **Decided (2027-01-01, user), as below.**
+
+M§5.5 says what the mailbox does: a device with no one-time KeyPackage left contributes its `last_resort`, "which is not removed". It does not say
+what follows for the device. In MLS a KeyPackage is used once, and a client deletes its private keys when it has joined by it (RFC 9420 §16.8). A device
+that does so with its `last_resort` joins one group by it. The mailbox goes on serving it, and every further `welcome` is to a KeyPackage the
+device no longer knows. It takes such a one for a sibling's (M§12.3) and says nothing, and neither does anything tell the sender.
+
+Choices considered:
+
+- **(a)** Say nothing: a one-time KeyPackage's rule holds, and a device has to upload in time. It cannot know when it is time: the mailbox does not say
+  how many are left, and several people may add it at the same moment.
+- **(b)** The device keeps the private keys.
+- **(c)** As (b), and the KeyPackage is marked with the MLS `last_resort` extension (0x000A).
+
+**Chosen: (c), with the keys a MUST and the mark a SHOULD.** What loses messages is the keys being gone. The mark is how an MLS library is told to keep
+them, and tells others that the KeyPackage is not fresh; a device that keeps them by other means loses nothing. It follows that nobody
+may refuse one for the mark or for its absence, or those of today's devices would stop working.
+
+**How long.** Keys that are kept open every `welcome` made with them, for whoever takes the device. So they are not kept for good: until `mls_retention_s` after
+the KeyPackage ended or was replaced. A `welcome` waits in a mailbox no longer than that (M§4.4). Deleting is a SHOULD.
+
+**Fresh ones sooner.** A device SHOULD upload again once it has joined by one of its KeyPackages, so that the `last_resort` is seldom needed.
+
+No wire change, and no change at a mailbox. No vector: what is asked for is which private keys a device holds, which no verdict of the suite shows; what
+the mailbox serves, and when, is pinned already (`messaging/mailbox-key-packages-single-use-then-last-resort`). dsip-rs marks the KeyPackage and keeps its keys (dsip-rs #205), with a
+test in which three identities add one device by the same one. It does not delete the keys of one that was replaced yet.
