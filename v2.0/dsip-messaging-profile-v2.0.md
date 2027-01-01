@@ -1186,6 +1186,14 @@ A mailbox accepts hub fan-out only for groups registered for its owner:
 
 - Each messaging device keeps KeyPackages uploaded (M§5.5), each with the MLS lifetime extension set
   no later than its delegation's `expires_at`.
+- *(2.0, spec-gap 277)* **The `last_resort` is used more than once.** A mailbox serves it to everyone while the device has no
+  other, and does not remove it (M§5.5), so several groups may add the device by the same one. The device MUST keep its
+  private keys when it joins a group by it, and MUST be able to join each further group it is added to by it. It keeps
+  them until `mls_retention_s` (M§4.4) after the KeyPackage has ended or the mailbox has accepted the one that replaces
+  it, whichever is first: a `welcome` made with it may wait that long. It SHOULD delete them then. The KeyPackage SHOULD
+  carry the MLS `last_resort` extension (0x000A, empty), which its leaf then lists among its capabilities; whoever adds the
+  device, and its mailbox, MUST NOT refuse it for having the extension or for lacking it. A device SHOULD upload fresh
+  KeyPackages when it has joined a group by one, and not only when it binds.
 - **A new device of an existing member identity** is added by any existing device of the **same**
   identity (Add + Welcome), first to the personal group, then to that identity's conversation
   groups. A device MAY defer adding itself to rarely used conversations until they are next active.
@@ -2689,4 +2697,5 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
+| 277 | M§6.7 | a device keeps the private keys of its `last_resort` KeyPackage when it is used, and joins every group it is added to by it |
 | 276 | M§13.2, M§13.4 | the line of text a contact is shown when nobody answers: on the profile card, beside the offer of a voicemail, never in its way; a message offered while the call rings |
