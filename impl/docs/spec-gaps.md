@@ -8856,3 +8856,32 @@ the KeyPackage ended or was replaced. A `welcome` waits in a mailbox no longer t
 No wire change, and no change at a mailbox. No vector: what is asked for is which private keys a device holds, which no verdict of the suite shows; what
 the mailbox serves, and when, is pinned already (`messaging/mailbox-key-packages-single-use-then-last-resort`). dsip-rs marks the KeyPackage and keeps its keys (dsip-rs #205), with a
 test in which three identities add one device by the same one. It does not delete the keys of one that was replaced yet.
+
+## 278. M§4.1, M§5.4, M§6.6 — what a device does when its mailbox has forgotten its identity
+
+**Found** 2027-01-01, trying what an expired enrolment does to two apps. **Decided (2027-01-01, user), as below.**
+
+An enrolment may end (M§4.1: idle expiry, or the operator), and then "a later owner operation enrols afresh, with nothing kept". The groups the
+identity is in are not kept either. M§6.6 has the mailbox refuse every delivery for a group that is not registered, and M§5.2 the deposits
+its own device sends to a hub elsewhere. M§4.1 tells a device to register its groups when it moves to *another* mailbox, and says nothing of
+coming back to the same one. A device that only follows M§5.4 (on `mailbox.cursor-invalid`, sync from `null`) is served again at once, and its
+existing conversations are silent in both directions: nobody is told. A mailbox that lost its state does the same.
+
+Choices considered:
+
+- **(a)** The device registers every group it is in, as after a move, when a `sync` is refused `mailbox.cursor-invalid`: a mailbox that does not know a
+  cursor it issued holds nothing of the identity.
+- **(b)** The device registers them at every binding. It needs no sign, but each binding carries the whole list, and a device that has not yet
+  processed a commit moving a group names the hub before it (M§7.4) where the mailbox knows the new one.
+- **(c)** The mailbox keeps the registrations when an enrolment ends. That is what M§4.1 promises not to do.
+
+**Chosen: (a)**, as a MUST in M§4.1 "When an enrolment ends" and M§5.4, before the sync from `null`, so that what the hubs still hold is admitted. What the
+device lists at its mailbox (M§5.7 `grants_held`, `revoked_grants`) it lists again too.
+
+**Not covered by it:** a device that had no cursor, because it never received an item there, is not refused anything. It may have groups only if it
+made them and nothing of them came back to it, its own items included. A mailbox could say in its `hello` that it does not serve the identity; that is a wire change,
+and not proposed.
+
+No wire change, and no change at a mailbox. Vectors: `resume-trace` `cursor_invalid` emits `register` with the joined groups before its `sync`; the traces
+that had such a step with a group joined say so now, and `messaging/resume-cursor-invalid-registers-the-groups` and
+`messaging/resume-other-syncs-register-nothing` are new. In dsip-rs (#206), with tests for a member and for the creator of a conversation over two mailboxes.

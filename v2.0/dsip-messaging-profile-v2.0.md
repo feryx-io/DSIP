@@ -143,7 +143,8 @@ Which mailbox an identity uses is what it advertises (M§4.2), never where it en
 enrolled ones do, each from its enrolment until it ends. It ends in one of three ways, and each way the mailbox deletes
 everything it holds for the identity (retained items, KeyPackages, blobs, group registrations, held introductions and
 grants, M§5.7 state), closes the identity's bindings, and frees its place. A later owner operation enrols afresh, with
-nothing kept.
+nothing kept. *(2.0, spec-gap 278)* The groups the identity is in are among what is gone, so a device that comes back MUST
+register them again (M§5.4); until it does, every delivery to them is refused (M§6.6).
 
 - **Release.** A device of the identity sends `mailbox-config` with `release: true` (M§5.7). The mailbox answers
   `accepted` and ends the enrolment **T-Release (604,800 s) later** *(2.0, spec-gap 237; it ended at once)*: what a
@@ -531,7 +532,12 @@ An owner's device reads its mailbox with `sync`:
 
 - `since` — an opaque cursor (≤ 64 characters) from a prior `items`; `null` reads from the oldest
   retained item. An unknown or expired cursor is refused with `mailbox.cursor-invalid`; the device
-  re-syncs from `null`.
+  re-syncs from `null`. *(2.0, spec-gap 278)* A mailbox that does not know a cursor it issued may hold nothing of the
+  identity any more: its enrolment ended and began afresh (M§4.1), or the mailbox lost its state. So before that `sync` the
+  device MUST register every group it is in, as at a mailbox it moved to: one `mailbox-config`, each entry `state: joined`
+  with the group's `hub` and `hub_uri` (M§4.1 "Moving to another mailbox" step 1, M§5.7). A device in no group sends none.
+  What the hubs still hold for the identity is then admitted when they try again. It SHOULD also list again what it had listed
+  there (`grants_held`, `revoked_grants`, M§5.7).
 - `ack_through` — this device has durably processed every item up to and including this cursor
   (M§4.4 deletion input). *(2.0, spec-gap 253)* A cursor this mailbox has not issued is refused with
   `mailbox.cursor-invalid`, as for `since`: nothing is acknowledged, deleted or bound, or items that no device has
@@ -2697,5 +2703,6 @@ From 1.0 to 2.0 (draft, post-quantum; core Appendix A.17):
 | 221 | M§6.5 | a hub takes a `group-info` deposit only when it describes the hub's own view (group id, epoch, tree hash, confirmed transcript hash, a signer that is the depositor's leaf); a refused commit changes nothing in the view |
 | 220 | M§6.8, M§8.1, M§8.5, M§12.3 | a device checks the GroupInfo it would join from against what it knows of the group — its own state, or a sibling's `group-record` in the personal group (new object) — and keeps its state until the hub it knew answers `accepted`; pinned as `check: "external-join-from"` |
 | 200 | M§4.3, M§5.1, M§5.5, M§6.4, M§14.1 | the binding is `ws/2.0` (524,288-byte envelopes) and `MAX_MLS_BYTES` is 131,072; MLS values are carried inline as in 1.0; a `key-package-fetch` whose KeyPackages do not fit one envelope is answered in parts with `remaining`; introduction caps 32,768 / 45,056 |
+| 278 | M§4.1, M§5.4 | a device whose cursor its mailbox no longer knows registers its groups again before it syncs from `null` |
 | 277 | M§6.7 | a device keeps the private keys of its `last_resort` KeyPackage when it is used, and joins every group it is added to by it |
 | 276 | M§13.2, M§13.4 | the line of text a contact is shown when nobody answers: on the profile card, beside the offer of a voicemail, never in its way; a message offered while the call rings |

@@ -2279,7 +2279,8 @@ class Resume:
 
     def _cursor_invalid(self, e: dict) -> list:
         self.cursor = None  # M§5.4: re-sync from null; seq positions and joined groups are kept
-        return self._sync(e)
+        # M§4.1, M§5.4 (spec-gap 278): the mailbox may hold nothing of the identity: its groups are registered first
+        return ([{"register": sorted(self.joined)}] if self.joined else []) + self._sync(e)
 
     def snapshot(self) -> dict:
         return {"cursor": self.cursor,

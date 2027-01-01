@@ -2042,6 +2042,9 @@ def resume_vectors():
     def sync(cursor):
         return [{"sync": {"since": None} if cursor is None else {"since": c(cursor), "ack_through": c(cursor)}}]
 
+    def again(*groups):  # spec-gap 278: after a refused cursor
+        return [{"register": sorted(groups)}] + sync(None)
+
     W = it(1, "welcome")
     out.append(trace("resume-rejoin-passes-every-seq-seen",
                      "After re-joining by external commit (M§6.8) the device treats every seq up to the highest it has seen as "
@@ -2079,7 +2082,7 @@ def resume_vectors():
                      refs + ["M§6.5"], T, ctx, [
                          (items(W, it(2, seq=1), it(3, seq=2)), [{"process": c(1)}, {"process": c(2)}, {"process": c(3)}],
                           st(3, {GROUP: (2,)}, [GROUP])),
-                         ({"cursor_invalid": {}}, sync(None), st(None, {GROUP: (2,)}, [GROUP])),
+                         ({"cursor_invalid": {}}, again(GROUP), st(None, {GROUP: (2,)}, [GROUP])),
                          (items(it(7, seq=1), it(8, seq=2), it(9, seq=3)),
                           [{"duplicate": c(7)}, {"duplicate": c(8)}, {"process": c(9)}], st(9, {GROUP: (3,)}, [GROUP])),
                      ]))
@@ -2094,7 +2097,7 @@ def resume_vectors():
                      "A redelivered welcome for a group the device already joined is a duplicate; its KeyPackage is consumed.",
                      refs + ["M§6.6"], T, ctx, [
                          (items(W), [{"process": c(1)}], st(1, joined=[GROUP])),
-                         ({"cursor_invalid": {}}, sync(None), st(None, joined=[GROUP])),
+                         ({"cursor_invalid": {}}, again(GROUP), st(None, joined=[GROUP])),
                          (items(W), [{"duplicate": c(1)}], st(1, joined=[GROUP])),
                      ]))
     out.append(trace("resume-seq-positions-per-group",
@@ -2102,7 +2105,7 @@ def resume_vectors():
                          (items(it(1, "welcome"), it(2, "welcome", group=GROUP2), it(3, seq=1), it(4, seq=1, group=GROUP2)),
                           [{"process": c(1)}, {"process": c(2)}, {"process": c(3)}, {"process": c(4)}],
                           st(4, {GROUP: (1,), GROUP2: (1,)}, sorted([GROUP, GROUP2]))),
-                         ({"cursor_invalid": {}}, sync(None), st(None, {GROUP: (1,), GROUP2: (1,)}, sorted([GROUP, GROUP2]))),
+                         ({"cursor_invalid": {}}, again(GROUP, GROUP2), st(None, {GROUP: (1,), GROUP2: (1,)}, sorted([GROUP, GROUP2]))),
                          (items(it(5, seq=1), it(6, seq=2, group=GROUP2)), [{"duplicate": c(5)}, {"process": c(6)}],
                           st(6, {GROUP: (1,), GROUP2: (2,)}, sorted([GROUP, GROUP2]))),
                      ]))
@@ -2147,7 +2150,7 @@ def resume_vectors():
                          (items(W, it(2, seq=1), it(3, seq=3)), [{"process": c(1)}, {"process": c(2)}, {"process": c(3)}],
                           st(3, {GROUP: (1, [3])}, [GROUP])),
                          ({"restart": {}}, sync(3), st(3, {GROUP: (1, [3])}, [GROUP])),
-                         ({"cursor_invalid": {}}, sync(None), st(None, {GROUP: (1, [3])}, [GROUP])),
+                         ({"cursor_invalid": {}}, again(GROUP), st(None, {GROUP: (1, [3])}, [GROUP])),
                          (items(it(4, seq=1), it(5, seq=2), it(6, seq=3)), [{"duplicate": c(4)}, {"process": c(5)}, {"duplicate": c(6)}],
                           st(6, {GROUP: (3,)}, [GROUP])),
                      ]))
@@ -2200,6 +2203,27 @@ def resume_vectors():
                          ({"removed": {"group": GROUP}}, [], st(1)),
                          ({"restart": {}}, sync(1), st(1)),
                          (items(it(2, "welcome", seq=9)), [{"process": c(2)}], st(2, {GROUP: (9,)}, [GROUP])),
+                     ]))
+    # --- spec-gap 278: a mailbox that does not know the cursor has none of the device's groups registered
+    out.append(trace("resume-cursor-invalid-registers-the-groups",
+                     "A mailbox that does not know a cursor it issued may hold nothing of the identity (its enrolment ended and began "
+                     "afresh): before it syncs from null the device registers every group it is in, one it re-joined included and "
+                     "one it was removed from not (spec-gap 278).", refs + ["M§4.1", "M§5.7", "M§6.6"], T, ctx, [
+                         (items(W), [{"process": c(1)}], st(1, joined=[GROUP])),
+                         ({"rejoined": {"group": GROUP2, "seq": 6}}, [], st(1, {GROUP2: (6,)}, sorted([GROUP, GROUP2]))),
+                         ({"cursor_invalid": {}}, again(GROUP, GROUP2), st(None, {GROUP2: (6,)}, sorted([GROUP, GROUP2]))),
+                         ({"removed": {"group": GROUP}}, [], st(None, {GROUP2: (6,)}, [GROUP2])),
+                         ({"cursor_invalid": {}}, again(GROUP2), st(None, {GROUP2: (6,)}, [GROUP2])),
+                     ]))
+    out.append(trace("resume-other-syncs-register-nothing",
+                     "Only a refused cursor says that the mailbox may have forgotten the identity: a plain sync, one after a restart and "
+                     "one from null before anything was received register nothing (spec-gap 278).", refs + ["M§4.1", "M§5.7"], T,
+                     {**ctx, "joined": [GROUP]}, [
+                         ({"sync": {}}, sync(None), st(None, joined=[GROUP])),
+                         ({"restart": {}}, sync(None), st(None, joined=[GROUP])),
+                         (items(it(2, seq=1)), [{"process": c(2)}], st(2, {GROUP: (1,)}, [GROUP])),
+                         ({"sync": {}}, sync(2), st(2, {GROUP: (1,)}, [GROUP])),
+                         ({"restart": {}}, sync(2), st(2, {GROUP: (1,)}, [GROUP])),
                      ]))
     # --- spec-gap 180: an envelope over the cap from the device's own mailbox
     L = {**ctx, "limit": 200}
