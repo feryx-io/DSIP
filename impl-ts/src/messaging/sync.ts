@@ -3,11 +3,12 @@
  * its history (archive records and MLS copies as one timeline), and its view of successor groups.
  *
  * Spec: M§5.4 / M§8.5 (durable processing, spec-gap 44; own items, spec-gap 47; re-joining,
- * spec-gap 69), M§12.1–M§12.3 (archive keys, archiving, a new device's first sync — spec-gaps 51,
+ * spec-gap 69; groups registered again at a mailbox that does not know the cursor, M§4.1, M§5.7, spec-gap 278), M§12.1–M§12.3 (archive keys, archiving, a new device's first sync — spec-gaps 51,
  * 63, 64, 68; a profile card in a conversation is state too, M§8.6, spec-gap 193), M§7.5 (successor groups,
  * spec-gap 61).
  */
 import type { Json, JsonObject } from "../did.js";
+import { byCodePoint } from "../recording/recording.js";
 import type { Machine, Step } from "./device.js";
 import { successorCheck, successorSelect } from "./rules.js";
 
@@ -66,7 +67,13 @@ export class Resume implements Machine {
       const { group } = e["removed"] as { group: string };
       this.joined = this.joined.filter((g) => g !== group);
     } else {
-      if ("cursor_invalid" in e) this.cursor = null; // mailbox.cursor-invalid: re-sync from null
+      if ("cursor_invalid" in e) {
+        // Spec: M§5.4 (2.0, spec-gap 278), M§4.1, M§5.7 — a mailbox that refuses its own cursor may hold nothing of the
+        // identity any more, registrations included. Every group the device is in is registered again, in one
+        // `mailbox-config`, before it syncs from null; a device in no group sends none.
+        this.cursor = null;
+        if (this.joined.length > 0) emit.push({ register: [...this.joined].sort(byCodePoint) });
+      }
       if ("restart" in e) this.limit = this.baseLimit; // only durable state survives a restart
       if ("too_large" in e) {
         // M§5.4 (spec-gap 180): the same sync would get the same oversized envelope. Halve the limit, at least 1; at 1

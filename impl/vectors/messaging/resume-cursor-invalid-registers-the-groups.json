@@ -1,0 +1,165 @@
+{
+  "vector": "messaging/resume-cursor-invalid-registers-the-groups",
+  "format": 1,
+  "kind": "messaging",
+  "description": "A mailbox that does not know a cursor it issued may hold nothing of the identity (its enrolment ended and began afresh): before it syncs from null the device registers every group it is in, one it re-joined included and one it was removed from not (spec-gap 278).",
+  "spec_ref": [
+    "M§5.4",
+    "M§8.5",
+    "M§4.1",
+    "M§5.7",
+    "M§6.6"
+  ],
+  "context": {
+    "component": "resume",
+    "cursor": null,
+    "groups": {},
+    "joined": []
+  },
+  "input": {
+    "check": "resume-trace",
+    "steps": [
+      {
+        "event": {
+          "items": {
+            "items": [
+              {
+                "cursor": "c:0000000000000001",
+                "class": "welcome",
+                "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "event": {
+          "rejoined": {
+            "group": "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ",
+            "seq": 6
+          }
+        }
+      },
+      {
+        "event": {
+          "cursor_invalid": {}
+        }
+      },
+      {
+        "event": {
+          "removed": {
+            "group": "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+          }
+        }
+      },
+      {
+        "event": {
+          "cursor_invalid": {}
+        }
+      }
+    ]
+  },
+  "expect": {
+    "steps": [
+      {
+        "emit": [
+          {
+            "process": "c:0000000000000001"
+          }
+        ],
+        "state": {
+          "cursor": "c:0000000000000001",
+          "groups": {},
+          "joined": [
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+          ]
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "cursor": "c:0000000000000001",
+          "groups": {
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ": {
+              "contiguous": 6,
+              "seen": []
+            }
+          },
+          "joined": [
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ",
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+          ]
+        }
+      },
+      {
+        "emit": [
+          {
+            "register": [
+              "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ",
+              "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+            ]
+          },
+          {
+            "sync": {
+              "since": null
+            }
+          }
+        ],
+        "state": {
+          "cursor": null,
+          "groups": {
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ": {
+              "contiguous": 6,
+              "seen": []
+            }
+          },
+          "joined": [
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ",
+            "MDFLNzQyU0cwMEhBWlpDS0MxMzFFQzBQR1M"
+          ]
+        }
+      },
+      {
+        "emit": [],
+        "state": {
+          "cursor": null,
+          "groups": {
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ": {
+              "contiguous": 6,
+              "seen": []
+            }
+          },
+          "joined": [
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ"
+          ]
+        }
+      },
+      {
+        "emit": [
+          {
+            "register": [
+              "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ"
+            ]
+          },
+          {
+            "sync": {
+              "since": null
+            }
+          }
+        ],
+        "state": {
+          "cursor": null,
+          "groups": {
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ": {
+              "contiguous": 6,
+              "seen": []
+            }
+          },
+          "joined": [
+            "MDFLNzQyU0cwMDVCWTdRQzVDQkg4MUdSUVQ"
+          ]
+        }
+      }
+    ]
+  }
+}
