@@ -29,6 +29,11 @@ together, see [the overview](overview.md).
 - [What can a relay see?](#what-can-a-relay-see)
 - [What does "key not found" mean?](#what-does-key-not-found-mean)
 
+**Mailboxes**
+
+- [How do I get a mailbox?](#how-do-i-get-a-mailbox)
+- [What happens to my mailbox if I am away for a long time?](#what-happens-to-my-mailbox-if-i-am-away-for-a-long-time)
+
 **Calls**
 
 - [Why does a call to a sleeping phone take longer to ring?](#why-does-a-call-to-a-sleeping-phone-take-longer-to-ring)
@@ -205,6 +210,35 @@ with. It looks again for a few seconds. If you call all the same, relays on the 
 asks you first, each time.
 
 *Spec: §10.4.*
+
+## Mailboxes
+
+### How do I get a mailbox?
+
+Your app asks for one. Whoever runs the mailbox server decides who is let in, in one of three ways:
+
+- **Listed:** only the addresses its operator has named, for a company or a family.
+- **Open:** anyone, until the number of people the operator allows is reached.
+- **By code:** anyone with an admission code from the operator, for example from a sign-up page. A code works once unless the operator says otherwise.
+
+There are no empty mailboxes waiting to be claimed. Your device connects, proves that it belongs to your address, and the server makes a place for
+that address. Your address then says where its mailbox is: a `did:web` in its document, a `did:dsip` in a signed notice that your app keeps fresh.
+That is what others follow, and only you can change it, so nobody can take your mailbox by signing up somewhere else in your name.
+
+*Messaging Profile M§4.1, M§4.2, M§4.3.*
+
+### What happens to my mailbox if I am away for a long time?
+
+A server may give your place to someone else when none of your devices has connected for its retention time, 30 days as recommended. It then deletes what it
+held for you, including messages you had not fetched. An operator who listed your address keeps your place however long you are away.
+
+When you are back, your app asks for a place again by itself. If the server is full, or needs a code, the app says so; a code that was used up does not work
+again. Your address, your contacts and the messages on your device are not affected, as they were never only on the server.
+
+**Not solved yet:** the server has also forgotten which conversations it takes messages for, and the app does not tell it again. New conversations work; those
+from before can stop receiving. Until that is fixed, connect at least once a month.
+
+*Messaging Profile M§4.1, M§4.4, M§6.6.*
 
 ## Calls
 
